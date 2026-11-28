@@ -9,7 +9,7 @@
  */
 import { expect, it } from 'bun:test';
 import { spawnSync } from 'node:child_process';
-import { mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, realpath, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
@@ -71,11 +71,15 @@ it(
         ),
       ).toBe(false);
 
-      // The server config is the same bytes in both modes, apart from the root.
-      const config = (dir: string) =>
-        readFile(join(dir, '.mcp.json'), 'utf8').then((text) =>
-          text.replaceAll(dir.replaceAll('\\', '\\\\'), 'ROOT').replaceAll(dir, 'ROOT'),
-        );
+      // The server config is the same bytes in both modes, apart from the root. Setup
+      // records the resolved root, which can differ in spelling from tmpdir(): the
+      // Windows runners' TEMP is an 8.3 short path (C:\Users\RUNNER~1\...).
+      const config = async (dir: string) => {
+        const text = await readFile(join(dir, '.mcp.json'), 'utf8');
+        const recorded: string = JSON.parse(text).mcpServers.kiln_workspace.env.KILN_WORKSPACE;
+        expect(await realpath(recorded)).toBe(await realpath(dir));
+        return text.replaceAll(JSON.stringify(recorded).slice(1, -1), 'ROOT');
+      };
       expect(await config(mcp)).toBe(await config(files));
 
       const guide = await readFile(join(mcp, 'AGENTS.md'), 'utf8');
