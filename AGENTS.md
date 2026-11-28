@@ -12,10 +12,10 @@ never overrides of code, this guide or the changelog, and never release acceptan
 
 ## Asset authoring
 
-This guide covers engine changes. Author assets in a separate workspace with a live
-`kiln_workspace` server: exposing engine source and examples changes model outputs.
-Before asset authoring, read `kiln-setup-workspace` and create a workspace. Its maintained
-copy is `skills/kiln-setup-workspace/`, registered at `.claude/skills/` and `.agents/skills/`.
+Author assets in a separate workspace with a live `kiln_workspace` server: exposing engine
+source and examples changes model outputs. Before asset authoring, read `kiln-setup-workspace`
+and create a workspace. Its maintained copy is `skills/kiln-setup-workspace/`, registered at
+`.claude/skills/` and `.agents/skills/`.
 
 Feed demonstrated authoring defects back into the maintained skills at the relevant
 boundary: shared shape and fit guidance in
@@ -25,8 +25,9 @@ controllers and asset dimensions in authored workspaces. Interactive proving env
 use the optional `skills/kiln-compose-scene/` workflow and its runtime-scenes reference;
 scene terrain, controllers and optimization derivatives never become requirements for
 standalone assets. Guidance changes do not retroactively qualify an existing asset or
-replace its owner review. Generated workspaces copy these skills; verify the copies and
-package contents without silently rewriting existing authors' installed instructions.
+replace its owner review. Generated workspaces copy these skills or serve them over MCP;
+verify the copies and package contents without silently rewriting existing authors'
+installed instructions.
 
 ## Optional projects
 

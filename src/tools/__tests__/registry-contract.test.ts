@@ -17,7 +17,7 @@
  */
 import { describe, expect, it } from 'bun:test';
 
-import { MCP_SERVER_INSTRUCTIONS } from '../../mcp-core';
+import { MCP_SERVER_INSTRUCTIONS, MCP_SERVER_SKILLS_INSTRUCTIONS } from '../../mcp-core';
 import { packagedMcpManifest } from '../../mcp-manifest';
 
 const MAX_SCHEMA_BYTES = 5_000;
@@ -49,12 +49,15 @@ describe('contract rules 3 to 6: the advertised tool definitions', () => {
   });
 
   it('keeps the server instructions short, with the essentials in the first 512 characters (rule 5)', () => {
-    expect(MCP_SERVER_INSTRUCTIONS.length).toBeLessThanOrEqual(MAX_INSTRUCTIONS_CHARS);
-    // What a client that cuts at 512 must still have read: what Kiln makes, the
-    // reference workflow, where contracts come from, and what an image proves.
-    const opening = MCP_SERVER_INSTRUCTIONS.slice(0, SELF_CONTAINED_INSTRUCTIONS_CHARS);
-    for (const essential of ['GLB', 'programRef', 'kiln_discover', 'viewFidelity'])
-      expect(opening).toContain(essential);
+    // Both variants: the skills-over-MCP one replaces only the closing sentence.
+    for (const text of [MCP_SERVER_INSTRUCTIONS, MCP_SERVER_SKILLS_INSTRUCTIONS]) {
+      expect(text.length).toBeLessThanOrEqual(MAX_INSTRUCTIONS_CHARS);
+      // What a client that cuts at 512 must still have read: what Kiln makes, the
+      // reference workflow, where contracts come from, and what an image proves.
+      const opening = text.slice(0, SELF_CONTAINED_INSTRUCTIONS_CHARS);
+      for (const essential of ['GLB', 'programRef', 'kiln_discover', 'viewFidelity'])
+        expect(opening).toContain(essential);
+    }
   });
 
   it('opens every description with its purpose and stays within 1,024 characters (rule 5)', () => {

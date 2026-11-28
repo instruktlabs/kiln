@@ -35,6 +35,9 @@ const ALLOWED_ENTRY_IMPORTS = [
   '@modelcontextprotocol/server',
   '@modelcontextprotocol/server/stdio',
   '@modelcontextprotocol/ext-apps/server',
+  // Skills over MCP: the catalog builder and its folder adapter (src/mcp-skills.ts).
+  '@modelcontextprotocol/server/ext/skills',
+  '@modelcontextprotocol/server/ext/skills/node',
 ];
 /** The engine bundle alone is about 2.8 MB; the entry must stay a fraction of that. */
 const MAX_ENTRY_BYTES = 400_000;

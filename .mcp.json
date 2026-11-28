@@ -4,7 +4,7 @@
       "type": "stdio",
       "command": "node",
       "args": ["${CLAUDE_PROJECT_DIR:-.}/dist/mcp-server.mjs"],
-      "env": { "KILN_RENDER": "auto" }
+      "env": { "KILN_RENDER": "auto", "KILN_MCP_SKILLS": "off" }
     }
   }
 }

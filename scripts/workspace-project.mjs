@@ -113,6 +113,21 @@ function listValue(content, path) {
   return value;
 }
 
+/**
+ * The folders that hold a copy of each skill: `skills/` always, plus each registered
+ * client's registry. A workspace that chose skills over MCP leaves Claude's
+ * registration to its server.
+ */
+function skillFolders(registrations, skillDelivery) {
+  const folders = new Set(['skills']);
+  for (const name of registrations) {
+    if (name === 'opencode') continue;
+    if (name !== 'claude') folders.add('.agents/skills');
+    else if (skillDelivery !== 'mcp') folders.add('.claude/skills');
+  }
+  return folders;
+}
+
 /** All side effects go through one validated transaction after the complete plan is built. */
 export async function setupProject({
   root,
@@ -127,6 +142,7 @@ export async function setupProject({
   guide,
   startGuide,
   allowedHarnesses,
+  validateSkillDelivery = () => {},
 }) {
   if (
     previous?.schemaVersion === 2 &&
@@ -140,6 +156,7 @@ export async function setupProject({
     previous?.schemaVersion === 2 ? [...previous.harnesses] : previous ? [previous.harness] : [];
   if (options.adopt || !previous) selected.push(harness);
   const registrations = [...new Set(selected)].sort();
+  validateSkillDelivery(registrations);
   const projection = new Map();
   const desired = {};
   const runtimeFiles = new Set();
@@ -226,11 +243,7 @@ export async function setupProject({
     if ((await read(file)) === undefined || original[file]) desired[file] = body;
     else preserved.push(file);
   }
-  const registries = new Set(['skills']);
-  for (const name of registrations) {
-    if (name === 'claude') registries.add('.claude/skills');
-    else if (name !== 'opencode') registries.add('.agents/skills');
-  }
+  const registries = skillFolders(registrations, metadata.skillDelivery);
   const skillHashes = {};
   for (const [name, body] of Object.entries(await skillFiles()).sort(([a], [b]) =>
     a.localeCompare(b),
@@ -334,6 +347,7 @@ export async function setupProject({
     node: metadata.node,
     skills: metadata.skills,
     ...(metadata.progressFile ? { progressFile: metadata.progressFile } : {}),
+    ...(metadata.skillDelivery === undefined ? {} : { skillDelivery: metadata.skillDelivery }),
     skillHashes: options.repair && previous ? previous.skillHashes : skillHashes,
     ownedFiles,
     configEntries,

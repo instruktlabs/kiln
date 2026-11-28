@@ -12,7 +12,7 @@ import { describe, expect, it } from 'bun:test';
 import { stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { MCP_SERVER_INSTRUCTIONS } from '../mcp-core';
+import { MCP_SERVER_INSTRUCTIONS, MCP_SERVER_SKILLS_INSTRUCTIONS } from '../mcp-core';
 
 const repo = fileURLToPath(new URL('../..', import.meta.url));
 
@@ -31,19 +31,41 @@ describe('MCP server instructions', () => {
     }
   });
 
+  it('names the served skills instead when this server serves them over MCP', () => {
+    // Skills over MCP (SEP-2640): the instructions MAY point at skill URIs.
+    expect(MCP_SERVER_SKILLS_INSTRUCTIONS).toContain('skill://kiln-author-asset/SKILL.md');
+    expect(MCP_SERVER_SKILLS_INSTRUCTIONS).not.toContain('skills/ beside');
+    expect(MCP_SERVER_SKILLS_INSTRUCTIONS.length).toBeLessThanOrEqual(700);
+  });
+
+  it('tells a host without MCP skills to read the same skill as a resource', () => {
+    // Measured 2026-11-28: `claude -p` cannot load MCP skills; told to load them
+    // unconditionally, Sonnet 5.5 tried a Skill call that failed before it found the
+    // files. resources/read of the skill URI works in every host and era.
+    expect(MCP_SERVER_SKILLS_INSTRUCTIONS).toMatch(
+      /read skill:\/\/kiln-author-asset\/SKILL\.md as a resource/u,
+    );
+    // The model cannot tell print mode from interactive; it can read its own skill list.
+    expect(MCP_SERVER_SKILLS_INSTRUCTIONS).toContain('skill list');
+  });
+
   it('carries the contract an ad-hoc client cannot learn anywhere else', () => {
     // Re-sending whole programs instead of reusing a ref is the failure this
     // text exists to prevent, and viewFidelity is what stops a CPU image being
     // read as material evidence.
-    expect(MCP_SERVER_INSTRUCTIONS).toContain('programRef');
-    expect(MCP_SERVER_INSTRUCTIONS).toContain('viewFidelity');
-    expect(MCP_SERVER_INSTRUCTIONS).toContain('kiln_discover');
-    // The only channel a hand-wired directory has: no workspace guide exists there.
-    expect(MCP_SERVER_INSTRUCTIONS).toContain('render-service/');
+    for (const text of [MCP_SERVER_INSTRUCTIONS, MCP_SERVER_SKILLS_INSTRUCTIONS]) {
+      expect(text).toContain('programRef');
+      expect(text).toContain('viewFidelity');
+      expect(text).toContain('kiln_discover');
+      // The only channel a hand-wired directory has: no workspace guide exists there.
+      expect(text).toContain('render-service/');
+    }
   });
 
   it('names no absolute path, so the same bytes serve every installation', () => {
-    expect(MCP_SERVER_INSTRUCTIONS).not.toMatch(/[A-Za-z]:[\\/]|\/(?:home|Users)\//u);
+    // A drive letter starts a word; the `l:/` inside `skill://` is a URI scheme.
+    for (const text of [MCP_SERVER_INSTRUCTIONS, MCP_SERVER_SKILLS_INSTRUCTIONS])
+      expect(text).not.toMatch(/(?<![A-Za-z0-9])[A-Za-z]:[\\/]|\/(?:home|Users)\//u);
   });
 
   it('stays an index rather than the skill bodies', () => {

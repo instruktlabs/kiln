@@ -190,6 +190,39 @@ test('adoption never falls back to an older engine that can only create empty wo
   expect(await readdir(f.options.directory)).toEqual(['keep.txt']);
 });
 
+test('skill delivery is forwarded only to a pinned engine that supports it', async () => {
+  const older = await fixture();
+  await expect(setupPluginWorkspace({ ...older.options, skillDelivery: 'mcp' })).rejects.toThrow(
+    'does not support choosing skill delivery',
+  );
+  const f = await fixture();
+  const install = f.options.run;
+  const result = await setupPluginWorkspace({
+    ...f.options,
+    skillDelivery: 'mcp',
+    run: async (...args) => {
+      await install(...args);
+      const module = join(args[1], 'node_modules/@instruktlabs/kiln/scripts/create-workspace.mjs');
+      await writeFile(
+        module,
+        (await readFile(module, 'utf8')) +
+          '\nexport const workspaceSetupCapabilities = {projectAdoption:1,recovery:1,skillDelivery:1};\n',
+      );
+    },
+  });
+  expect(result.workspace.options.skillDelivery).toBe('mcp');
+  expect(parseSetupArguments(['assets', '--skill-delivery', 'mcp'])).toEqual({
+    directory: 'assets',
+    skillDelivery: 'mcp',
+  });
+  expect(() => parseSetupArguments(['assets', '--skill-delivery', 'both'])).toThrow(
+    '--skill-delivery',
+  );
+  expect(() => parseSetupArguments(['assets', '--recover', '--skill-delivery', 'mcp'])).toThrow(
+    'recover',
+  );
+});
+
 test('CLI can preview project adoption and cannot combine recovery with setup changes', () => {
   expect(
     parseSetupArguments(['/project', '--adopt', '--check', '--harness', 'codex']),
