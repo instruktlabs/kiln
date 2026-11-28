@@ -70,6 +70,33 @@ test('updates only planned files and commits the manifest after complete configu
     expect(await readdir(stateDirectory)).toEqual([]);
   }));
 
+test('deleting files removes the folders they leave empty, but never a top-level or non-empty one', () =>
+  fixture(async ({ root, stateDirectory }) => {
+    await put(root, '.claude/skills/kiln-qa-asset/SKILL.md', '# qa');
+    await put(root, '.claude/skills/kiln-qa-asset/references/handoff.md', '# handoff');
+    await put(root, '.claude/skills/mine/SKILL.md', '# mine');
+    await put(root, '.agents/skills/kiln-qa-asset/SKILL.md', '# qa');
+    const result = await applyProjectEdits(
+      root,
+      [
+        { path: '.claude/skills/kiln-qa-asset/SKILL.md', before: '# qa', after: undefined },
+        {
+          path: '.claude/skills/kiln-qa-asset/references/handoff.md',
+          before: '# handoff',
+          after: undefined,
+        },
+        { path: '.agents/skills/kiln-qa-asset/SKILL.md', before: '# qa', after: undefined },
+      ],
+      { stateDirectory },
+    );
+    expect(result.status).toBe('applied');
+    // The emptied Kiln folder goes; the folder still holding the author's skill stays.
+    expect(await readdir(join(root, '.claude/skills'))).toEqual(['mine']);
+    // `.agents/skills` emptied completely, but the top-level `.agents` is never removed.
+    expect(await readdir(root)).toContain('.agents');
+    expect(await readdir(join(root, '.agents'))).toEqual([]);
+  }));
+
 test('a check makes no directories or writes, and a stale plan fails before mutation', () =>
   fixture(async ({ root, stateDirectory }) => {
     await put(root, 'existing.txt', 'owner edit');
