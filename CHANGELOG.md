@@ -12,7 +12,9 @@ does not publish a package.
   packaged skills, each file listed with its SHA-256 digest and checked before it is served. Claude
   Code 2.1.332 and later lists them as `kiln_workspace:kiln-author-asset` and so on. A server added
   by hand serves them; `KILN_MCP_SKILLS=off` turns them off, and Kiln's plugins set it because they
-  load the same skills from disk. Each `SKILL.md` is also listed in `resources/list` for clients
+  load the same skills from disk. The MCP registry entry declares the variable, and the
+  [migration guide](docs/migration.md#changes-in-110) covers a hand-wired server that also has the
+  skills on disk. Each `SKILL.md` is also listed in `resources/list` for clients
   without the extension.
 - **Workspaces choose how skills reach the agent.** `kiln-init --skill-delivery mcp` (Claude Code
   only) leaves registration to the `kiln_workspace` server and keeps an unregistered `skills/` copy

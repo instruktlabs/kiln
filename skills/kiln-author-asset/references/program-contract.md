@@ -54,6 +54,7 @@ const P = defineParams({
 - `createPivot(name, position?, parent?)` is positional and prefixes the node name with `Joint_`. Rotate the returned object directly if needed.
 - The prefixes are a naming convention, not a requirement. When a delivery contract needs an exact node name, assign `.name` after creation; exported node names, selectors and QA all use the final name.
 - `gameMaterial` and `lambertMaterial` default `flatShading` to true, but glTF has no flat-shading flag: the GLB, the local viewer and GPU views shade from the geometry's normals, and CPU views are flat-lit per face whatever the flag. For hard edges in the delivered asset, split vertices at the edge (for example `sweepProfile` `creaseAngle`, or separate faces).
+- Colours are never `[r, g, b, a]` arrays. `gameMaterial` and `lambertMaterial` take `0xRRGGBB` or a colour string (`gameMaterial(0x8a5a33)`); portable material specs take only `0xRRGGBB` integers; `materialRecipe` overrides (`baseColor`, `emissiveColor`) and `color` parameter defaults take `'#rrggbb'` strings.
 - Cached primitives may share geometry. Use `copyGeometry` or `.clone()` before direct vertex/geometry mutation. `copyMaterial` copies material properties while sharing referenced textures.
 - The former `cloneGeometry` and `cloneMaterial` aliases are removed. When migrating saved source, use the original value directly to preserve sharing, or `copyGeometry`/`copyMaterial` when an independent copy is intended.
 

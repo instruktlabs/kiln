@@ -94,6 +94,14 @@ it(
       expect(start).toContain('Skills over MCP');
       expect(start).toContain('--skill-delivery workspace');
       expect(await readFile(join(files, 'AGENTS.md'), 'utf8')).not.toContain('kiln_workspace:');
+      // Measured 2026-11-28: asked to have the skills come from the server, Sonnet 5.5 in a
+      // workspace-mode Claude workspace found no way to switch. Both files now name it.
+      expect(await readFile(join(files, 'AGENTS.md'), 'utf8')).toContain(
+        '--upgrade --skill-delivery mcp',
+      );
+      expect(await readFile(join(files, 'START.md'), 'utf8')).toMatch(
+        /create-workspace\.mjs \S+ --upgrade --skill-delivery mcp/u,
+      );
 
       // Check and repair keep the choice.
       const check = run([mcp, '--check'], root);
@@ -141,6 +149,9 @@ it(
         run([explicit, '--harness', 'codex', '--skill-delivery', 'workspace'], root).status,
       ).toBe(0);
       expect(await manifestOf(explicit)).not.toHaveProperty('skillDelivery');
+      // A harness that cannot use the option is not told about it.
+      for (const name of ['AGENTS.md', 'START.md'])
+        expect(await readFile(join(explicit, name), 'utf8')).not.toContain('--skill-delivery');
     } finally {
       await rm(root, { recursive: true, force: true });
     }

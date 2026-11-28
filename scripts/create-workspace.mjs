@@ -425,29 +425,37 @@ function startGuide(
         : harness === 'codex'
           ? 'Codex reads this directory\'s `.codex/config.toml` only once your $CODEX_HOME/config.toml marks the project trusted, so `node codex.mjs` passes the same server, program store and directory as per-invocation `-c` overrides. It writes nothing outside this directory and leaves your $CODEX_HOME and its authentication untouched. Bare `codex` here reaches the Kiln tools only after you trust the project. For headless runs, add the prompt: node codex.mjs "Read AGENTS.md and the project skills, then YOUR TASK.".'
           : `This directory is configured for ${harness}.`;
-  return `# Start making assets\n\n\`\`\`bash\ncd ${root}\n${command}\n\`\`\`\n\n${launch} Accept the project/MCP trust prompts. Ask the agent to read AGENTS.md and create an asset. Kiln needs no separate model key.\n\n${skillDelivery === 'mcp' ? mcpSkillsStart(runtime, root) : 'Core author/refine/QA skills are installed and registered for this harness. Optional compose/batch skills are selected at setup with --skills compose,batch.'}\n\nThese are shared CLI/MCP skills for your chosen harness. The optional built-in Strands agent adds its workflow internally; do not copy its prompt or native workflow into this workspace.\n\nLong-running and headless sessions may compact context automatically. AGENTS.md describes the harness-neutral ${progressFile} handoff that preserves the current programRef and next action across compaction. Harness-specific thresholds are documented in Kiln's docs/harnesses.md; leave native automatic compaction enabled when the active model's context size is unknown.\n\nKeep assets here and engine source outside. This separates task context, not operating-system permissions. User instructions and authentication can still apply.\n\nRun repair after anything that invalidates the generated absolute paths: moving this workspace, moving or reinstalling the runtime, or removing the Node executable that setup recorded. The manifest pins the exact interpreter the preflight check validated. Invoking the CLI with another supported Node does not require repair while the recorded executable remains available.\n\n\`\`\`bash\nnode ${join(runtime, 'scripts/create-workspace.mjs')} ${root} --repair\n\`\`\`\n\nThat path is where the installation was at setup. If the installation itself moved, run the same command from its current location; \`runtime\` in .kiln/workspace.json records where this workspace last expected it.\n\nRepair updates generated runtime paths only and refuses edited configuration. For a runtime or skill update, stop the harness/MCP session, run kiln-init on this directory with --check and then --upgrade, and restart the session. Upgrade refreshes unchanged managed configuration, instructions and all skill copies; conflicting edits stop it before writing. Preserve and resolve the named files explicitly. Assets and saved revisions remain in place.\n`;
+  return `# Start making assets\n\n\`\`\`bash\ncd ${root}\n${command}\n\`\`\`\n\n${launch} Accept the project/MCP trust prompts. Ask the agent to read AGENTS.md and create an asset. Kiln needs no separate model key.\n\n${skillDelivery === 'mcp' ? mcpSkillsStart(runtime, root) : `Core author/refine/QA skills are installed and registered for this harness. Optional compose/batch skills are selected at setup with --skills compose,batch.${harness === 'claude' ? ` To have the kiln_workspace server serve them instead (Skills over MCP: Claude Code 2.1.332 or later, signed in with a Claude plan), stop the session and run node ${join(runtime, 'scripts/create-workspace.mjs')} ${root} --upgrade --skill-delivery mcp.` : ''}`}\n\nThese are shared CLI/MCP skills for your chosen harness. The optional built-in Strands agent adds its workflow internally; do not copy its prompt or native workflow into this workspace.\n\nLong-running and headless sessions may compact context automatically. AGENTS.md describes the harness-neutral ${progressFile} handoff that preserves the current programRef and next action across compaction. Harness-specific thresholds are documented in Kiln's docs/harnesses.md; leave native automatic compaction enabled when the active model's context size is unknown.\n\nKeep assets here and engine source outside. This separates task context, not operating-system permissions. User instructions and authentication can still apply.\n\nRun repair after anything that invalidates the generated absolute paths: moving this workspace, moving or reinstalling the runtime, or removing the Node executable that setup recorded. The manifest pins the exact interpreter the preflight check validated. Invoking the CLI with another supported Node does not require repair while the recorded executable remains available.\n\n\`\`\`bash\nnode ${join(runtime, 'scripts/create-workspace.mjs')} ${root} --repair\n\`\`\`\n\nThat path is where the installation was at setup. If the installation itself moved, run the same command from its current location; \`runtime\` in .kiln/workspace.json records where this workspace last expected it.\n\nRepair updates generated runtime paths only and refuses edited configuration. For a runtime or skill update, stop the harness/MCP session, run kiln-init on this directory with --check and then --upgrade, and restart the session. Upgrade refreshes unchanged managed configuration, instructions and all skill copies; conflicting edits stop it before writing. Preserve and resolve the named files explicitly. Assets and saved revisions remain in place.\n`;
 }
 
 /** START.md's skills paragraph for a workspace whose server serves the skills over MCP. */
 const mcpSkillsStart = (runtime, root) =>
   `Kiln's skills come from the kiln_workspace server (Skills over MCP: Claude Code 2.1.332 or later, signed in with a Claude plan; on Team and Enterprise plans an admin turns it on). They appear as kiln_workspace:kiln-author-asset and the other kiln_workspace: skills in the / menu, and the agent loads the matching one when a task needs it; approve each one the first time it loads. skills/ here holds an unregistered copy for claude -p and the Agent SDK, which cannot load MCP skills. To register the skills on disk instead, stop the session and run node ${join(runtime, 'scripts/create-workspace.mjs')} ${root} --upgrade --skill-delivery workspace.`;
 
-/** AGENTS.md's skill sentence: on disk by default, served over MCP when the workspace chose it. */
-const skillSentence = (skillDelivery) =>
+/**
+ * AGENTS.md's skill sentence: on disk by default, served over MCP when the workspace chose
+ * it. A Claude workspace on disk also names the switch, which nothing else in it mentions.
+ */
+const skillSentence = (skillDelivery, harness) =>
   skillDelivery === 'mcp'
     ? 'The kiln_workspace server serves the Kiln skills over MCP. If your skill list includes kiln_workspace:kiln-author-asset, load the one for your task from it (also kiln_workspace:kiln-refine-asset, kiln_workspace:kiln-qa-asset). If not (claude -p, the Agent SDK, or a plan without Skills over MCP), do not try to load it: read the same skill from skills/ here.'
-    : 'Read the skill for your task from skills/ here: kiln-author-asset, kiln-refine-asset, kiln-qa-asset, and the optional compose and batch skills when installed.';
+    : `Read the skill for your task from skills/ here: kiln-author-asset, kiln-refine-asset, kiln-qa-asset, and the optional compose and batch skills when installed.${harness === 'claude' ? ' For Skills over MCP from kiln_workspace instead, stop the session and run kiln-init here with --upgrade --skill-delivery mcp (see START.md).' : ''}`;
+
+/** A project may serve several harnesses; only a single-harness workspace names the switch. */
+const setupGuide = (progressFile, skillDelivery, harness, project) =>
+  workspaceGuide(progressFile, skillDelivery, project ? '' : harness);
 
 const workspaceGuide = (
   progressFile = DEFAULT_PROGRESS_FILE,
   skillDelivery = 'workspace',
+  harness = '',
 ) => `# Kiln asset workspace
 
 Author and refine assets here. The engine is installed elsewhere; do not read its source or examples to solve an asset task.
 
 Two surfaces drive one engine and share .kiln/programs: the kiln_workspace MCP server returns each render as an image in your context; the node kiln.mjs CLI writes renders to disk, so read the PNG back before judging anything visual. A server named kiln is another installation: do not use it, report it. If node is not on PATH, use the executable recorded as node in .kiln/workspace.json in its place (PowerShell: & "ABSOLUTE_NODE_PATH" kiln.mjs ...). A server that reports a runtime or skill mismatch in its first result needs kiln-init --check and --upgrade on this directory from the desired installation, then a new session; never overwrite local edits to clear a diagnostic.
 
-${skillSentence(skillDelivery)} Start with kiln_discover({}) for the overview and the starting signatures; search in modeling language with kiln_discover({ query: "curved hollow tube" }), naming parts and materials rather than the object; fetch contracts with { ids: [...] }, up to six. A harness's own search cannot see this catalog. CLI: node kiln.mjs discover --query TEXT or --id NAME --json.
+${skillSentence(skillDelivery, harness)} Start with kiln_discover({}) for the overview and the starting signatures; search in modeling language with kiln_discover({ query: "curved hollow tube" }), naming parts and materials rather than the object; fetch contracts with { ids: [...] }, up to six. A harness's own search cannot see this catalog. CLI: node kiln.mjs discover --query TEXT or --id NAME --json.
 
 ## The loop
 
@@ -543,7 +551,7 @@ async function upgradeWorkspace(root, runtime, previous, manifest, files, check)
   const skillDelivery = manifest.skillDelivery ?? 'workspace';
   const desired = {
     ...files,
-    'AGENTS.md': workspaceGuide(progressFile, skillDelivery),
+    'AGENTS.md': workspaceGuide(progressFile, skillDelivery, previous.harness),
     'CLAUDE.md': claudeImport,
     'START.md': startGuide(
       root,
@@ -792,7 +800,7 @@ export async function createWorkspace(directory, harness = 'claude', options = {
   );
   const project = options.adopt || previous?.schemaVersion === 2;
   const skillDelivery = workspaceSkillDelivery(options, previous, harness, project);
-  const guide = workspaceGuide(progressFile, skillDelivery);
+  const guide = setupGuide(progressFile, skillDelivery, harness, project);
   const manifest = {
     schemaVersion: 1,
     harness,

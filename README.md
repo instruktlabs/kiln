@@ -114,9 +114,11 @@ cd ../my-assets
 Open your coding agent in `my-assets` and follow `START.md`. Choose `claude`,
 `codex`, `opencode`, `agy`, `hermes`, `copilot` or `cursor-agent` for `--harness`.
 Setup creates project-local instructions, skills, launchers and a `kiln_workspace`
-MCP connection. For Claude Code, `--skill-delivery mcp` has that server serve the skills
-over MCP instead of registering copies. Keep this authoring workspace separate from the
-engine installation.
+MCP connection. For Claude Code the skills are registered on disk unless you choose
+`--skill-delivery mcp`, which has that server serve them over MCP instead (Claude Code
+2.1.332 or later, signed in with a Claude plan). An agent doing this setup for you should
+follow the `kiln-setup-workspace` skill in `skills/`, which asks that question. Keep this
+authoring workspace separate from the engine installation.
 
 Then ask your agent for an asset:
 

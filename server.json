@@ -32,6 +32,14 @@
           "isRequired": false,
           "isSecret": false,
           "format": "filepath"
+        },
+        {
+          "name": "KILN_MCP_SKILLS",
+          "description": "Whether the server serves Kiln's Agent Skills over MCP (Skills over MCP). Unset, it serves them unless the workspace chose skills on disk. Set off when the client already loads Kiln's skills from disk.",
+          "isRequired": false,
+          "isSecret": false,
+          "format": "string",
+          "choices": ["on", "off"]
         }
       ]
     }

@@ -34,11 +34,18 @@ test('server.json starts the MCP server through the default executable', async (
   expect(manifest.bin['kiln-mcp']).toBe('./dist/mcp-server.mjs');
 });
 
-test('KILN_WORKSPACE is the only declared variable and is optional', async () => {
+test('every declared variable is optional and none is a secret', async () => {
+  // KILN_MCP_SKILLS lets a registry install turn off the skills the server serves over
+  // MCP, for a client that already loads the same skills from disk.
   const [pkg] = (await read('server.json')).packages;
-  expect(pkg.environmentVariables.map((entry) => [entry.name, entry.isRequired])).toEqual([
-    ['KILN_WORKSPACE', false],
+  expect(
+    pkg.environmentVariables.map((entry) => [entry.name, entry.isRequired, entry.isSecret]),
+  ).toEqual([
+    ['KILN_WORKSPACE', false, false],
+    ['KILN_MCP_SKILLS', false, false],
   ]);
+  const skills = pkg.environmentVariables[1];
+  expect(skills.choices).toEqual(['on', 'off']);
 });
 
 test('server.json stays out of the npm archive: the registry reads the repository copy', async () => {
