@@ -198,6 +198,23 @@ describe('harness manifests', () => {
     });
   }
 
+  it('serves no skills over MCP where the same skills already load from disk', async () => {
+    // Each plugin loads skills/ from its root, and the engine checkout is not an
+    // authoring workspace. Serving them over MCP as well would list each skill twice
+    // (for example kiln:kiln-author-asset beside the plugin's own copy).
+    for (const file of [
+      '.claude-plugin/plugin.json',
+      '.codex-plugin/plugin.json',
+      'mcp_config.json',
+      '.mcp.json',
+    ]) {
+      const raw = JSON.parse(await readFile(join(REPO, file), 'utf8')) as {
+        mcpServers: Record<string, { env?: Record<string, string> }>;
+      };
+      expect(raw.mcpServers['kiln']?.env?.['KILN_MCP_SKILLS'], file).toBe('off');
+    }
+  });
+
   it('root .mcp.json resolves in a bare clone, with no plugin variable', async () => {
     const raw = JSON.parse(await readFile(join(REPO, '.mcp.json'), 'utf8')) as {
       mcpServers: Record<string, { command: string; args: string[] }>;

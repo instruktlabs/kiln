@@ -28,6 +28,7 @@ import {
   serveKilnStdio,
   withoutLocalPaths,
 } from './mcp-core';
+import { createKilnSkills, packagedSkillsRoot, resolveSkillDelivery } from './mcp-skills';
 import { readHostRequirementsJson } from './requirements-json';
 import { assertNodeRuntime } from './runtime-support.mjs';
 
@@ -104,11 +105,18 @@ if (isDirectEntry(import.meta.url)) {
   };
   process.stdin.once('end', cancelWarmup);
   process.stdin.once('close', cancelWarmup);
+  // Decided once, before the handshake: whether this install serves its skills
+  // over MCP (src/mcp-skills.ts). The catalog itself is read on first use.
+  const skillsRoot = packagedSkillsRoot();
+  const delivery = resolveSkillDelivery(process.env, undefined, skillsRoot);
   // stdout is the MCP transport; diagnostics must never touch it.
-  console.error(`kiln MCP server ${MCP_SERVER_VERSION} on stdio`);
+  console.error(
+    `kiln MCP server ${MCP_SERVER_VERSION} on stdio; skills over MCP ${delivery.serve ? 'on' : 'off'}: ${delivery.reason}`,
+  );
   void serveKilnStdio({
     manifest: manifestFor(process.env),
     host,
+    ...(delivery.serve ? { skills: createKilnSkills(skillsRoot) } : {}),
     // The harness now holds the tool list and is busy with its model request,
     // which takes seconds: load the engine meanwhile so the first call is quick.
     // A failure here is reported by that call, not here.

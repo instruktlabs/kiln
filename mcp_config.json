@@ -6,7 +6,8 @@
         "${PLUGIN_ROOT}/dist/mcp-server.mjs"
       ],
       "env": {
-        "KILN_RENDER": "auto"
+        "KILN_RENDER": "auto",
+        "KILN_MCP_SKILLS": "off"
       }
     }
   }

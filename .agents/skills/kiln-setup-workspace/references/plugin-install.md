@@ -27,6 +27,10 @@ supported by the pinned engine:
 node "/absolute/plugin/bin/kiln-setup-workspace.mjs" "/absolute/my-assets" --harness codex
 ```
 
+For Claude Code, `--skill-delivery mcp` has the workspace's server serve the skills
+over MCP instead of registering copies; the setup skill explains the choice. The
+helper refuses the flag when the pinned engine predates it.
+
 The installer verifies the package name and exact version from `runtime.json`.
 It uses npm with lifecycle scripts disabled and optional dependencies included.
 The versioned engine stays under `%LOCALAPPDATA%/InstruktLabs/Kiln` on Windows,

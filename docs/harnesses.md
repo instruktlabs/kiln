@@ -302,7 +302,10 @@ A workspace carries one skill registry, the directory its harness reads, beside 
 `.claude/skills` (and `.agents/skills`, so a workspace that carried both registered every
 skill twice); Codex 0.160.0 names `.agents/skills` and `.codex/skills`; Agy 1.2.14 names
 `.agents/skills`; OpenCode 2.0.14 names only the `skills.paths` key, which its generated
-`opencode.json` points at `skills/`. Documented rather than measured here: `copilot skill
+`opencode.json` points at `skills/`. A Claude workspace set up with `--skill-delivery mcp`
+carries no registry: its `kiln_workspace` server serves the skills over MCP (see
+[Skills over MCP](#skills-over-mcp)), and `skills/` stays as an unregistered copy for
+`claude -p` and the Agent SDK. Documented rather than measured here: `copilot skill
 --help` lists `.github/skills/`, `.agents/skills/` and `.claude/skills/`, and Cursor's project
 skill paths are `.agents/skills/` and `.cursor/skills/` with `.claude/skills/` supported as
 legacy, so both get `.agents/skills/`. cursor-agent additionally applies a project-root
@@ -347,6 +350,53 @@ protocol library and a generated manifest of the definitions, and loads
 `dist/mcp-engine.mjs` on the first call that needs it. Codex gives an optional server one
 second before it goes on without its tools; 0.9.0 took 1.1 to 1.7 s to the first answer and
 lost the race, and the thin entry answers in about a quarter of a second after process start.
+
+## Skills over MCP
+
+The stdio server can serve the packaged skills over MCP: the Skills extension
+(`io.modelcontextprotocol/skills`, SEP-2640) with `skills/list`, `skills/get` and
+`resources/read` of `skill://<name>/<file>` URIs, each file listed with its SHA-256 digest
+and size. `src/mcp-skills.ts` decides at startup whether to serve them; the first match wins:
+
+1. `KILN_MCP_SKILLS=on` or `off`. Any other value serves none.
+2. A managed workspace, found through `KILN_WORKSPACE` or `KILN_PROGRAM_STORE` (never the
+   working directory), serves them only when its `.kiln/workspace.json` records
+   `skillDelivery: "mcp"`. A workspace made before the option keeps its skills on disk and
+   sees no second copy.
+3. Otherwise they are served: a server added by hand, where nothing registers the skills.
+
+Kiln's plugins and the engine checkout's `.mcp.json` set `KILN_MCP_SKILLS=off`, because
+they load the same skills from disk. The skills are fixed for a build: no `listChanged`,
+no `directoryRead`, and `public` one-day cache fields on 2026-07-28 sessions. Each
+`SKILL.md` is also listed in `resources/list`, so a client without the extension can read
+it as an ordinary resource. With skills on, the server instructions name
+`skill://kiln-author-asset/SKILL.md` instead of the `skills/` folder.
+`src/__tests__/mcp-skills-conformance.test.ts` drives the built bundle in both eras and
+checks every file with the SDK's own `SkillsClient`.
+
+Host support on 28 November 2026:
+
+| host | skills over MCP |
+| --- | --- |
+| Claude Code 2.1.332 | public beta: terminal, JetBrains, Desktop local sessions and the VS Code extension; only on a 2026-07-28 session; not in `claude -p`, the Agent SDK, cloud sessions or with an API key; Team and Enterprise need an admin to turn it on |
+| VS Code GitHub Copilot 1.147 | on by default, with per-server consent (`chat.agentHost.mcpSkills.enabled`); not a Kiln workspace harness |
+| OpenCode 2.4.2 | behind the `mcp_skills` flag, off in releases; a server that offers skills no longer has its instructions injected |
+| Codex 0.172.0 | not supported ([Codex issue 48000](https://github.com/openai/codex/issues/48000)); lists resources |
+| Gemini CLI, Cursor, Antigravity, Windsurf, Zed | no support found |
+
+Measured here on 28 November 2026: Claude Code 2.1.332, signed in on a Pro plan, opened the
+built Kiln server (registered at local scope, no workspace) with `server/discover`, logged
+`Found 6 skills via skills/list` under `--debug=mcp`, and listed all six in `/skills` as
+`<server>:kiln-author-asset` and so on, marked `mcp`, at about 50 to 100 tokens each. A
+`/skills` opened at startup can draw before the servers connect; open it again. The same
+session sent no `skills/list` to a server it had not confirmed on 2026-07-28. The rest of
+the table is from the hosts' documentation and release notes. Claude Code names
+the skills `<server>:<skill>`, so a workspace sees `kiln_workspace:kiln-author-asset`; it
+reads a skill's supporting files through `ReadMcpResourceTool`, and its limits are 100
+skills per server, 100 KB per text file and 400 KB per skill, which
+`src/__tests__/mcp-skills.test.ts` holds. It can skip asking a stdio server for the newer
+revision for seven days; `MCP_PROTOCOL_NEGOTIATION=auto` asks again. `/mcp` shows a
+Protocol row once a server speaks 2026-07-28.
 
 ## Running the checks
 
@@ -422,3 +472,6 @@ agy 1.2.2 · claude 2.1.269 · codex 0.154.0 · copilot 1.0.83 · cursor-agent 2
 
 18 November 2026, Windows 11, for the Claude Code and Codex headless notes and dispatch
 sandboxes: claude 2.1.322 · codex 0.170.0. The other harnesses were not rerun.
+
+28 November 2026, Windows 11, for Skills over MCP: claude 2.1.332 · codex 0.172.0 ·
+opencode 2.4.2.

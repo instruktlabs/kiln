@@ -299,11 +299,16 @@ export async function setupPluginWorkspace(options = {}) {
     throw new Error(
       'The pinned engine does not support project recovery. No project files were changed.',
     );
+  if (options.skillDelivery !== undefined && workspaceSetupCapabilities?.skillDelivery !== 1)
+    throw new Error(
+      'The pinned engine does not support choosing skill delivery (--skill-delivery). Use a plugin release that pins a supporting engine; no workspace files were changed.',
+    );
   const workspace = await createWorkspace(directory, harness, {
     installation: runtime,
     ...(options.adopt ? { adopt: true } : {}),
     ...(mode === 'create' ? {} : { [mode]: true }),
     ...(options.skills ? { skills: options.skills } : {}),
+    ...(options.skillDelivery !== undefined ? { skillDelivery: options.skillDelivery } : {}),
   });
   return { runtime, workspace };
 }
@@ -321,6 +326,7 @@ export function parseSetupArguments(args) {
     '--archive': 'archive',
     '--npm-cli': 'npmPath',
     '--skills': 'skills',
+    '--skill-delivery': 'skillDelivery',
   };
   while (values.length) {
     const flag = values.shift();
@@ -338,7 +344,12 @@ export function parseSetupArguments(args) {
       result[valueFlags[flag]] = flag === '--skills' ? value.split(',') : value;
     } else throw new Error(`Unknown option ${flag}.`);
   }
-  if (result.mode === 'recover' && (result.adopt || result.skills))
+  if (result.skillDelivery !== undefined && !['workspace', 'mcp'].includes(result.skillDelivery))
+    throw new Error('--skill-delivery takes workspace (the default) or mcp.');
+  if (
+    result.mode === 'recover' &&
+    (result.adopt || result.skills || result.skillDelivery !== undefined)
+  )
     throw new Error('Use --recover alone before retrying setup.');
   return result;
 }
@@ -351,7 +362,7 @@ if (
     const options = parseSetupArguments(process.argv.slice(2));
     if (options.help)
       console.log(
-        'Usage: node bin/kiln-setup-workspace.mjs <directory> [--harness NAME] [--skills compose,batch]\n       node bin/kiln-setup-workspace.mjs <project-or-new-workspace> --adopt [--check]\n       node bin/kiln-setup-workspace.mjs <managed-workspace> --check|--upgrade|--repair|--recover\nOptions: --data-dir <persistent-directory>, --archive <qualification.tgz>, --npm-cli <npm-cli.js>\nWorkspace adapters are declared by the pinned engine in runtime.json.',
+        'Usage: node bin/kiln-setup-workspace.mjs <directory> [--harness NAME] [--skills compose,batch] [--skill-delivery workspace|mcp]\n       node bin/kiln-setup-workspace.mjs <project-or-new-workspace> --adopt [--check]\n       node bin/kiln-setup-workspace.mjs <managed-workspace> --check|--upgrade|--repair|--recover\nOptions: --data-dir <persistent-directory>, --archive <qualification.tgz>, --npm-cli <npm-cli.js>\nWorkspace adapters are declared by the pinned engine in runtime.json.',
       );
     else {
       const result = await setupPluginWorkspace(options);

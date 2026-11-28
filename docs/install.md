@@ -295,6 +295,25 @@ Skills are ordinary Markdown files with supporting resources. Ask the agent to r
 `AGENTS.md` and the relevant skill; a special skill loader is not required. Setup does
 not change global skills, configuration, or authentication.
 
+### Skills over MCP
+
+For Claude Code, setup can leave the skills to the workspace's server instead:
+
+```sh
+node /absolute/kiln/scripts/create-workspace.mjs /absolute/my-assets --harness claude --skill-delivery mcp
+```
+
+The `kiln_workspace` server then serves the skills over MCP (the open Skills over MCP
+extension), so they always match the installed engine. Claude Code lists them as
+`kiln_workspace:kiln-author-asset` and so on, and asks before loading each one. It needs
+Claude Code 2.1.332 or later signed in with a Claude plan; on Team and Enterprise plans an
+admin turns it on. `claude -p`, the Agent SDK, cloud sessions and API-key logins load no
+MCP skills, so the workspace keeps an unregistered `skills/` copy for those runs.
+`--skill-delivery workspace`, the default, registers copies as before, and is the only
+choice for the other harnesses. Switch an existing workspace with `--check` and `--upgrade`
+plus the flag. A server registered by hand serves the skills too, unless its environment
+sets `KILN_MCP_SKILLS=off`. See [Skills over MCP](harnesses.md#skills-over-mcp).
+
 ## Install a local package
 
 Contributors can build an installable tarball without publishing anything:
@@ -553,7 +572,9 @@ Accept the host's project/MCP trust prompts, then
 verify `kiln_discover({capabilities:true})` on `kiln_workspace` and an actual render.
 
 The workspace owns its author/refine/QA skills and MCP configuration. The plugin
-registers only setup, avoiding duplicate authoring skills and servers. It does not
+registers only setup, avoiding duplicate authoring skills and servers. Pass
+`--skill-delivery mcp` to the helper for a Claude Code workspace whose server serves the
+skills over MCP. It does not
 redirect saved assets or rewrite an existing workspace when its cached version
 changes. For an intended engine update, use the new plugin's helper with `--check`
 and `--upgrade`, following its bundled `references/plugin-install.md`; customized

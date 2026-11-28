@@ -37,11 +37,13 @@ import {
   StdioServerTransport,
   serveStdio,
 } from '@modelcontextprotocol/server/stdio';
+import { SKILLS_EXTENSION_ID } from '@modelcontextprotocol/server/ext/skills';
 import { readFile } from 'node:fs/promises';
 
 import { KILN_ASSET_WIDGET_URI } from './asset-widget-uri';
 import type { AssetLink } from './assets-resources';
 import { ENGINE_VERSION } from './engine-identity';
+import { GET_SKILL_PARAMS, type KilnSkills, LIST_SKILLS_PARAMS } from './mcp-skills';
 import { CATEGORY_MIGRATION_MESSAGE } from './requirements-json';
 
 /** Server identity reported in the handshake and stamped into every 2026-07-28 result. */
@@ -64,6 +66,18 @@ export const MCP_SERVER_VERSION = ENGINE_VERSION;
  */
 export const MCP_SERVER_INSTRUCTIONS =
   "Kiln turns JavaScript you write into GLB assets and returns rendered views. Work by reference: send a program once to kiln_validate or kiln_render, keep the returned programRef exactly, and use it for every later render, inspect, kiln_source and kiln_edit call; never resend a program to change part of it. Call kiln_discover first for helper contracts, with capabilities:true for the host's runtime, project and camera facts. Read viewFidelity before judging materials: a CPU view shows shape, not material; GPU views need the render service in render-service/. Agent Skills for authoring, refining, QA and scenes ship in skills/ beside this server's dist/; read the matching SKILL.md first.";
+
+/**
+ * The same text for a server that serves its skills over MCP (SEP-2640): the
+ * closing sentence names the served skills instead of the folder, which a client
+ * reached through MCP may not be able to read. The spec lets instructions point
+ * at skill URIs. A host that cannot load MCP skills (`claude -p`, the Agent SDK)
+ * still reads the same URI through resources/read.
+ */
+export const MCP_SERVER_SKILLS_INSTRUCTIONS = MCP_SERVER_INSTRUCTIONS.replace(
+  "Agent Skills for authoring, refining, QA and scenes ship in skills/ beside this server's dist/; read the matching SKILL.md first.",
+  'Use the matching Agent Skill if your skill list has it (served over MCP); else read skill://kiln-author-asset/SKILL.md as a resource.',
+);
 
 export const MCP_OPERATION_INSTRUCTIONS =
   'Kiln turns authored JavaScript into editable GLB assets and rendered views. Send source once to kiln_validate or kiln_render, then preserve the exact programRef for later reads, edits and renders. Use kiln_discover for helper contracts and full input shapes; use kiln_capabilities for host configuration and limits. Read viewFidelity before judging materials: CPU geometry views are not material evidence. Search saved assets with kiln_assets_search; reopen exact source with kiln_assets_restore. Browse materials with kiln_material_search and create with kiln_material_create. Save only when requested. Pin collection, asset and revision IDs for reuse and export.';
@@ -201,13 +215,27 @@ const CACHE_HINTS = {
   'resources/read': { ttlMs: 0, cacheScope: 'private' },
 } as const;
 
-/** Only what Kiln does: no `listChanged`, because the lists never change within a build. */
-export function kilnServerCapabilities() {
+/**
+ * Only what Kiln does: no `listChanged`, because the lists never change within a
+ * build. The skills extension is declared without `directoryRead`: every file is
+ * listed in its skill's entry, so a client never needs to walk a folder.
+ */
+export function kilnServerCapabilities(options: { skills?: boolean } = {}) {
   return {
     tools: {},
     resources: {},
-    extensions: { [MCP_APPS_EXTENSION_ID]: { mimeTypes: [MCP_APPS_MIME_TYPE] } },
+    extensions: {
+      [MCP_APPS_EXTENSION_ID]: { mimeTypes: [MCP_APPS_MIME_TYPE] },
+      ...(options.skills ? { [SKILLS_EXTENSION_ID]: {} } : {}),
+    },
   };
+}
+
+/** 2026-07-28 and later revisions carry `ttlMs` and `cacheScope` on these results. */
+function cacheFieldsFor(version: string | undefined) {
+  return version !== undefined && version >= '2026-07-28'
+    ? { ttlMs: DEFINITION_TTL_MS, cacheScope: 'public' as const }
+    : {};
 }
 
 export interface KilnServerOptions {
@@ -222,7 +250,13 @@ export interface KilnServerOptions {
   afterFirstToolList?: () => void;
   /** The viewer page served for the widget resource; defaults to the packaged `dist/viewer/chat.html`. */
   widgetHtml?: () => Promise<string>;
+  /** Defaults to MCP_SERVER_SKILLS_INSTRUCTIONS with `skills`, else MCP_SERVER_INSTRUCTIONS. */
   instructions?: string;
+  /**
+   * The skills this server serves over MCP (`src/mcp-skills.ts`). Absent, the
+   * extension is not declared and the skills methods are unknown.
+   */
+  skills?: KilnSkills;
 }
 
 const LOCAL_PATH =
@@ -260,11 +294,14 @@ export function createKilnServer(options: KilnServerOptions): Server {
   const server = new Server(
     { name: MCP_SERVER_NAME, version: MCP_SERVER_VERSION },
     {
-      instructions: options.instructions ?? MCP_SERVER_INSTRUCTIONS,
-      capabilities: kilnServerCapabilities(),
+      instructions:
+        options.instructions ??
+        (options.skills ? MCP_SERVER_SKILLS_INSTRUCTIONS : MCP_SERVER_INSTRUCTIONS),
+      capabilities: kilnServerCapabilities({ skills: options.skills !== undefined }),
       cacheHints: CACHE_HINTS,
     },
   );
+  const { skills } = options;
 
   let listed = false;
   server.setRequestHandler('tools/list', () => {
@@ -301,7 +338,34 @@ export function createKilnServer(options: KilnServerOptions): Server {
     return server.projectCallToolResult(result as CallToolResult, tool.outputSchema);
   });
 
-  server.setRequestHandler('resources/list', () => ({ resources: manifest.resources }));
+  server.setRequestHandler('resources/list', async () => ({
+    resources: skills ? [...manifest.resources, ...(await skills.resources())] : manifest.resources,
+  }));
+
+  if (skills) {
+    // Custom methods: the library stamps `resultType` but adds cache fields only
+    // to spec methods, so these handlers add them on 2026-07-28 sessions.
+    server.setRequestHandler('skills/list', { params: LIST_SKILLS_PARAMS }, async (params) => {
+      if (params.cursor !== undefined)
+        throw new ProtocolError(
+          ProtocolErrorCode.InvalidParams,
+          `Unknown cursor ${params.cursor}: skills/list returns every skill on one page.`,
+        );
+      return {
+        skills: await skills.list(),
+        ...cacheFieldsFor(server.getNegotiatedProtocolVersion()),
+      };
+    });
+    server.setRequestHandler('skills/get', { params: GET_SKILL_PARAMS }, async (params) => {
+      const skill = await skills.get(params.uri);
+      if (!skill)
+        throw new ProtocolError(
+          ProtocolErrorCode.InvalidParams,
+          `No skill is served at ${params.uri}. skills/list names every SKILL.md URI this server serves.`,
+        );
+      return { skill, ...cacheFieldsFor(server.getNegotiatedProtocolVersion()) };
+    });
+  }
   server.setRequestHandler('resources/templates/list', () => ({
     resourceTemplates: manifest.resourceTemplates,
   }));
@@ -321,6 +385,21 @@ export function createKilnServer(options: KilnServerOptions): Server {
         ttlMs: DEFINITION_TTL_MS,
         cacheScope: 'public' as const,
       };
+    }
+    if (skills?.handles(uri)) {
+      let contents: KilnResourceContents | undefined;
+      try {
+        contents = await skills.read(uri);
+      } catch (error) {
+        throw new ProtocolError(ProtocolErrorCode.InternalError, errorMessage(error));
+      }
+      if (!contents)
+        throw new ProtocolError(
+          ProtocolErrorCode.InvalidParams,
+          `Resource not found: ${uri}. Each skill's entry from skills/list or skills/get lists every file it serves.`,
+        );
+      // Skill files are fixed for a build and carry no user data.
+      return { contents: [contents], ttlMs: DEFINITION_TTL_MS, cacheScope: 'public' as const };
     }
     if (!templatePrefixes.some((prefix) => uri.startsWith(prefix))) {
       throw new ProtocolError(

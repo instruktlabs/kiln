@@ -34,8 +34,46 @@ const harnesses = Object.freeze([
 export const workspaceSetupCapabilities = Object.freeze({
   projectAdoption: 1,
   recovery: 1,
+  skillDelivery: 1,
   harnesses,
 });
+/**
+ * How a workspace's agent gets the Kiln skills. `workspace` (the default) copies and
+ * registers them on disk, as every earlier version did. `mcp` leaves registration to
+ * the kiln_workspace server, which serves them over MCP (the Skills extension,
+ * src/mcp-skills.ts), and keeps an unregistered `skills/` copy for `claude -p` and the
+ * Agent SDK, which cannot load MCP skills. Recorded in .kiln/workspace.json only when
+ * `mcp`, so earlier manifests read as `workspace` and keep their bytes; the server reads
+ * the same field and serves skills only where it says `mcp`.
+ */
+export const SKILL_DELIVERIES = Object.freeze(['workspace', 'mcp']);
+/** The harnesses Kiln sets up that load skills served over MCP (Claude Code 2.1.332+). */
+export const MCP_SKILL_HARNESSES = Object.freeze(['claude']);
+export function validateSkillDelivery(value, registered) {
+  if (!SKILL_DELIVERIES.includes(value))
+    throw new Error('--skill-delivery takes workspace (the default) or mcp.');
+  if (value === 'mcp' && !registered.some((name) => MCP_SKILL_HARNESSES.includes(name)))
+    throw new Error(
+      `--skill-delivery mcp serves Kiln's skills over MCP, which among Kiln's harnesses only Claude Code (2.1.332 or later) loads; ${registered.join(', ')} reads skills from disk, so use --skill-delivery workspace (the default).`,
+    );
+  return value;
+}
+/**
+ * The delivery this run writes: an explicit option, else the recorded one, else the
+ * default. A project's harness list is validated by setupProject, which checks the
+ * choice against it there; a workspace is checked against its one harness here.
+ */
+function workspaceSkillDelivery(options, previous, harness, project) {
+  if (options.repair && options.skillDelivery !== undefined)
+    throw new Error('--repair updates runtime paths only; change --skill-delivery with --upgrade.');
+  const skillDelivery = options.skillDelivery ?? previous?.skillDelivery ?? 'workspace';
+  if (project && !SKILL_DELIVERIES.includes(skillDelivery))
+    throw new Error('--skill-delivery takes workspace (the default) or mcp.');
+  return project ? skillDelivery : validateSkillDelivery(skillDelivery, [harness]);
+}
+/** Recorded only when it differs from the default, so earlier manifests keep their bytes. */
+export const skillDeliveryField = (skillDelivery) =>
+  skillDelivery === 'mcp' ? { skillDelivery } : {};
 /**
  * Where the chosen harness looks for project skills, relative to the workspace, as
  * measured on the installed CLIs (docs/harnesses.md). Fresh-profile probes on
@@ -44,8 +82,14 @@ export const workspaceSetupCapabilities = Object.freeze({
  * the `skills.paths` its generated config names, which is `skills/` itself. One registry
  * per harness: every copy is bytes an upgrade must track and a reader may edit.
  */
-const skillRegistries = (harness) =>
-  harness === 'claude' ? ['.claude/skills'] : harness === 'opencode' ? [] : ['.agents/skills'];
+const skillRegistries = (harness, skillDelivery = 'workspace') =>
+  harness === 'claude'
+    ? skillDelivery === 'mcp'
+      ? []
+      : ['.claude/skills']
+    : harness === 'opencode'
+      ? []
+      : ['.agents/skills'];
 /** Every registry any version of the generator has written; an upgrade retires the rest. */
 const allSkillRegistries = ['.claude/skills', '.agents/skills'];
 /** Claude Code reads CLAUDE.md and, by default, AGENTS.md only where no CLAUDE.md exists. */
@@ -369,6 +413,7 @@ function startGuide(
   nodeExecutable,
   server,
   progressFile = DEFAULT_PROGRESS_FILE,
+  skillDelivery = 'workspace',
 ) {
   const launchers = { agy: 'node agy.mjs', hermes: 'node hermes.mjs' };
   const command = launchers[harness] ?? harness;
@@ -380,16 +425,29 @@ function startGuide(
         : harness === 'codex'
           ? 'Codex reads this directory\'s `.codex/config.toml` only once your $CODEX_HOME/config.toml marks the project trusted, so `node codex.mjs` passes the same server, program store and directory as per-invocation `-c` overrides. It writes nothing outside this directory and leaves your $CODEX_HOME and its authentication untouched. Bare `codex` here reaches the Kiln tools only after you trust the project. For headless runs, add the prompt: node codex.mjs "Read AGENTS.md and the project skills, then YOUR TASK.".'
           : `This directory is configured for ${harness}.`;
-  return `# Start making assets\n\n\`\`\`bash\ncd ${root}\n${command}\n\`\`\`\n\n${launch} Accept the project/MCP trust prompts. Ask the agent to read AGENTS.md and create an asset. Kiln needs no separate model key.\n\nCore author/refine/QA skills are installed and registered for this harness. Optional compose/batch skills are selected at setup with --skills compose,batch.\n\nThese are shared CLI/MCP skills for your chosen harness. The optional built-in Strands agent adds its workflow internally; do not copy its prompt or native workflow into this workspace.\n\nLong-running and headless sessions may compact context automatically. AGENTS.md describes the harness-neutral ${progressFile} handoff that preserves the current programRef and next action across compaction. Harness-specific thresholds are documented in Kiln's docs/harnesses.md; leave native automatic compaction enabled when the active model's context size is unknown.\n\nKeep assets here and engine source outside. This separates task context, not operating-system permissions. User instructions and authentication can still apply.\n\nRun repair after anything that invalidates the generated absolute paths: moving this workspace, moving or reinstalling the runtime, or removing the Node executable that setup recorded. The manifest pins the exact interpreter the preflight check validated. Invoking the CLI with another supported Node does not require repair while the recorded executable remains available.\n\n\`\`\`bash\nnode ${join(runtime, 'scripts/create-workspace.mjs')} ${root} --repair\n\`\`\`\n\nThat path is where the installation was at setup. If the installation itself moved, run the same command from its current location; \`runtime\` in .kiln/workspace.json records where this workspace last expected it.\n\nRepair updates generated runtime paths only and refuses edited configuration. For a runtime or skill update, stop the harness/MCP session, run kiln-init on this directory with --check and then --upgrade, and restart the session. Upgrade refreshes unchanged managed configuration, instructions and all skill copies; conflicting edits stop it before writing. Preserve and resolve the named files explicitly. Assets and saved revisions remain in place.\n`;
+  return `# Start making assets\n\n\`\`\`bash\ncd ${root}\n${command}\n\`\`\`\n\n${launch} Accept the project/MCP trust prompts. Ask the agent to read AGENTS.md and create an asset. Kiln needs no separate model key.\n\n${skillDelivery === 'mcp' ? mcpSkillsStart(runtime, root) : 'Core author/refine/QA skills are installed and registered for this harness. Optional compose/batch skills are selected at setup with --skills compose,batch.'}\n\nThese are shared CLI/MCP skills for your chosen harness. The optional built-in Strands agent adds its workflow internally; do not copy its prompt or native workflow into this workspace.\n\nLong-running and headless sessions may compact context automatically. AGENTS.md describes the harness-neutral ${progressFile} handoff that preserves the current programRef and next action across compaction. Harness-specific thresholds are documented in Kiln's docs/harnesses.md; leave native automatic compaction enabled when the active model's context size is unknown.\n\nKeep assets here and engine source outside. This separates task context, not operating-system permissions. User instructions and authentication can still apply.\n\nRun repair after anything that invalidates the generated absolute paths: moving this workspace, moving or reinstalling the runtime, or removing the Node executable that setup recorded. The manifest pins the exact interpreter the preflight check validated. Invoking the CLI with another supported Node does not require repair while the recorded executable remains available.\n\n\`\`\`bash\nnode ${join(runtime, 'scripts/create-workspace.mjs')} ${root} --repair\n\`\`\`\n\nThat path is where the installation was at setup. If the installation itself moved, run the same command from its current location; \`runtime\` in .kiln/workspace.json records where this workspace last expected it.\n\nRepair updates generated runtime paths only and refuses edited configuration. For a runtime or skill update, stop the harness/MCP session, run kiln-init on this directory with --check and then --upgrade, and restart the session. Upgrade refreshes unchanged managed configuration, instructions and all skill copies; conflicting edits stop it before writing. Preserve and resolve the named files explicitly. Assets and saved revisions remain in place.\n`;
 }
 
-const workspaceGuide = (progressFile = DEFAULT_PROGRESS_FILE) => `# Kiln asset workspace
+/** START.md's skills paragraph for a workspace whose server serves the skills over MCP. */
+const mcpSkillsStart = (runtime, root) =>
+  `Kiln's skills come from the kiln_workspace server (Skills over MCP: Claude Code 2.1.332 or later, signed in with a Claude plan; on Team and Enterprise plans an admin turns it on). They appear as kiln_workspace:kiln-author-asset and the other kiln_workspace: skills in the / menu, and the agent loads the matching one when a task needs it; approve each one the first time it loads. skills/ here holds an unregistered copy for claude -p and the Agent SDK, which cannot load MCP skills. To register the skills on disk instead, stop the session and run node ${join(runtime, 'scripts/create-workspace.mjs')} ${root} --upgrade --skill-delivery workspace.`;
+
+/** AGENTS.md's skill sentence: on disk by default, served over MCP when the workspace chose it. */
+const skillSentence = (skillDelivery) =>
+  skillDelivery === 'mcp'
+    ? 'The kiln_workspace server serves the Kiln skills over MCP. If your skill list includes kiln_workspace:kiln-author-asset, load the one for your task from it (also kiln_workspace:kiln-refine-asset, kiln_workspace:kiln-qa-asset). If not (claude -p, the Agent SDK, or a plan without Skills over MCP), do not try to load it: read the same skill from skills/ here.'
+    : 'Read the skill for your task from skills/ here: kiln-author-asset, kiln-refine-asset, kiln-qa-asset, and the optional compose and batch skills when installed.';
+
+const workspaceGuide = (
+  progressFile = DEFAULT_PROGRESS_FILE,
+  skillDelivery = 'workspace',
+) => `# Kiln asset workspace
 
 Author and refine assets here. The engine is installed elsewhere; do not read its source or examples to solve an asset task.
 
 Two surfaces drive one engine and share .kiln/programs: the kiln_workspace MCP server returns each render as an image in your context; the node kiln.mjs CLI writes renders to disk, so read the PNG back before judging anything visual. A server named kiln is another installation: do not use it, report it. If node is not on PATH, use the executable recorded as node in .kiln/workspace.json in its place (PowerShell: & "ABSOLUTE_NODE_PATH" kiln.mjs ...). A server that reports a runtime or skill mismatch in its first result needs kiln-init --check and --upgrade on this directory from the desired installation, then a new session; never overwrite local edits to clear a diagnostic.
 
-Read the skill for your task from skills/ here: kiln-author-asset, kiln-refine-asset, kiln-qa-asset, and the optional compose and batch skills when installed. Start with kiln_discover({}) for the overview and the starting signatures; search in modeling language with kiln_discover({ query: "curved hollow tube" }), naming parts and materials rather than the object; fetch contracts with { ids: [...] }, up to six. A harness's own search cannot see this catalog. CLI: node kiln.mjs discover --query TEXT or --id NAME --json.
+${skillSentence(skillDelivery)} Start with kiln_discover({}) for the overview and the starting signatures; search in modeling language with kiln_discover({ query: "curved hollow tube" }), naming parts and materials rather than the object; fetch contracts with { ids: [...] }, up to six. A harness's own search cannot see this catalog. CLI: node kiln.mjs discover --query TEXT or --id NAME --json.
 
 ## The loop
 
@@ -472,7 +530,7 @@ async function managedHashes(root, manifest, files) {
   );
   for (const name of ['AGENTS.md', 'CLAUDE.md', 'START.md'])
     hashes[name] = hash(await readFile(join(root, name)));
-  for (const folder of ['skills', ...skillRegistries(manifest.harness)])
+  for (const folder of ['skills', ...skillRegistries(manifest.harness, manifest.skillDelivery)])
     for (const [name, digest] of Object.entries(manifest.skillHashes))
       hashes[`${folder}/${name}`] = digest;
   return hashes;
@@ -482,9 +540,10 @@ async function managedHashes(root, manifest, files) {
 async function upgradeWorkspace(root, runtime, previous, manifest, files, check) {
   if (previous.schemaVersion !== 1) throw new Error('Unsupported workspace manifest version.');
   const progressFile = manifest.progressFile ?? DEFAULT_PROGRESS_FILE;
+  const skillDelivery = manifest.skillDelivery ?? 'workspace';
   const desired = {
     ...files,
-    'AGENTS.md': workspaceGuide(progressFile),
+    'AGENTS.md': workspaceGuide(progressFile, skillDelivery),
     'CLAUDE.md': claudeImport,
     'START.md': startGuide(
       root,
@@ -493,6 +552,7 @@ async function upgradeWorkspace(root, runtime, previous, manifest, files, check)
       manifest.node,
       join(runtime, 'dist/mcp-server.mjs'),
       progressFile,
+      skillDelivery,
     ),
   };
   const skillHashes = {};
@@ -501,7 +561,7 @@ async function upgradeWorkspace(root, runtime, previous, manifest, files, check)
       const relativeName = `${skill}/${name}`;
       skillHashes[relativeName] = digest;
       const body = await readFile(join(runtime, 'skills', relativeName));
-      for (const folder of ['skills', ...skillRegistries(manifest.harness)])
+      for (const folder of ['skills', ...skillRegistries(manifest.harness, skillDelivery)])
         desired[`${folder}/${relativeName}`] = body;
     }
   }
@@ -541,6 +601,7 @@ async function upgradeWorkspace(root, runtime, previous, manifest, files, check)
     entries.push({ path: name, status });
   }
   const runtimeChanged =
+    (previous.skillDelivery ?? 'workspace') !== skillDelivery ||
     previous.runtime !== runtime ||
     previous.node !== manifest.node ||
     previous.runtimeVersion !== manifest.runtimeVersion ||
@@ -729,7 +790,9 @@ export async function createWorkspace(directory, harness = 'claude', options = {
   const progressFile = validateProgressFile(
     options.progressFile ?? previous?.progressFile ?? DEFAULT_PROGRESS_FILE,
   );
-  const guide = workspaceGuide(progressFile);
+  const project = options.adopt || previous?.schemaVersion === 2;
+  const skillDelivery = workspaceSkillDelivery(options, previous, harness, project);
+  const guide = workspaceGuide(progressFile, skillDelivery);
   const manifest = {
     schemaVersion: 1,
     harness,
@@ -748,6 +811,7 @@ export async function createWorkspace(directory, harness = 'claude', options = {
     node: nodeExecutable,
     skills,
     ...(progressFile === DEFAULT_PROGRESS_FILE ? {} : { progressFile }),
+    ...skillDeliveryField(skillDelivery),
     skillHashes: previous?.skillHashes,
     managedHashes: previous?.managedHashes
       ? {
@@ -757,7 +821,7 @@ export async function createWorkspace(directory, harness = 'claude', options = {
       : undefined,
     generated: Object.fromEntries(Object.entries(files).map(([name, body]) => [name, hash(body)])),
   };
-  if (options.adopt || previous?.schemaVersion === 2) {
+  if (project) {
     const { setupProject } = await import('./workspace-project.mjs');
     return setupProject({
       root,
@@ -769,9 +833,10 @@ export async function createWorkspace(directory, harness = 'claude', options = {
       options,
       guide,
       allowedHarnesses: harnesses,
+      validateSkillDelivery: (registrations) => validateSkillDelivery(skillDelivery, registrations),
       projectFiles: (selected) => managedFiles(root, runtime, selected, nodeExecutable).files,
       startGuide: (selected) =>
-        startGuide(root, runtime, selected, nodeExecutable, server, progressFile),
+        startGuide(root, runtime, selected, nodeExecutable, server, progressFile, skillDelivery),
       skillFiles: async () => {
         const result = {};
         for (const skill of skills)
@@ -839,7 +904,7 @@ export async function createWorkspace(directory, harness = 'claude', options = {
     // `skills/`, through the `skills.paths` its config names; the others read the
     // directory `skillRegistries` records. A copy rather than a symlink because
     // those need developer mode or an administrator on Windows.
-    for (const registry of skillRegistries(harness))
+    for (const registry of skillRegistries(harness, skillDelivery))
       for (const name of skills)
         await cp(join(runtime, 'skills', name), join(stage, registry, name), { recursive: true });
     manifest.skillHashes = await fileHashes(join(stage, 'skills'));
@@ -850,7 +915,7 @@ export async function createWorkspace(directory, harness = 'claude', options = {
     // config only once the home marks it trusted, and so could not see the tools.
     await writeFile(
       join(stage, 'START.md'),
-      startGuide(root, runtime, harness, nodeExecutable, server, progressFile),
+      startGuide(root, runtime, harness, nodeExecutable, server, progressFile, skillDelivery),
     );
     manifest.managedHashes = await managedHashes(stage, manifest, files);
     await writeFile(join(stage, '.kiln/workspace.json'), quote(manifest));
@@ -894,7 +959,7 @@ if (isDirectSetupEntry()) {
     const args = process.argv.slice(2);
     if (args.includes('--help') || args.includes('-h')) {
       console.log(
-        `Usage: kiln-init <empty-directory> [--harness ${harnesses.join('|')}] [--skills compose,batch] [--progress-file PATH]\n       kiln-init <project-or-new-workspace> --adopt [--harness NAME] [--progress-file PATH] [--check]\n       kiln-init <managed-workspace> --repair|--check|--upgrade [--progress-file PATH with --check or --upgrade]\n       kiln-init <project> --recover`,
+        `Usage: kiln-init <empty-directory> [--harness ${harnesses.join('|')}] [--skills compose,batch] [--progress-file PATH] [--skill-delivery workspace|mcp]\n       kiln-init <project-or-new-workspace> --adopt [--harness NAME] [--progress-file PATH] [--skill-delivery workspace|mcp] [--check]\n       kiln-init <managed-workspace> --repair|--check|--upgrade [--progress-file PATH or --skill-delivery workspace|mcp with --check or --upgrade]\n       kiln-init <project> --recover`,
       );
     } else {
       const directory = args.shift();
@@ -909,11 +974,17 @@ if (isDirectSetupEntry()) {
         else if (flag === '--check') options.check = true;
         else if (flag === '--adopt') options.adopt = true;
         else if (flag === '--recover') options.recover = true;
-        else if (flag === '--harness' || flag === '--skills' || flag === '--progress-file') {
+        else if (
+          flag === '--harness' ||
+          flag === '--skills' ||
+          flag === '--progress-file' ||
+          flag === '--skill-delivery'
+        ) {
           const value = args.shift();
           if (!value || value.startsWith('--')) throw new Error(`${flag} requires a value.`);
           if (flag === '--harness') harness = value;
           else if (flag === '--progress-file') options.progressFile = value;
+          else if (flag === '--skill-delivery') options.skillDelivery = value;
           else options.skills = value.split(',');
         } else throw new Error(`Unknown option: ${flag}`);
       }

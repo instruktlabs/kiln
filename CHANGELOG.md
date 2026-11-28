@@ -7,6 +7,20 @@ does not publish a package.
 
 ## Unreleased
 
+- **The MCP server serves Kiln's skills over MCP.** It implements the MCP Skills extension
+  (`io.modelcontextprotocol/skills`): `skills/list`, `skills/get` and `skill://` reads of the six
+  packaged skills, each file listed with its SHA-256 digest and checked before it is served. Claude
+  Code 2.1.332 and later lists them as `kiln_workspace:kiln-author-asset` and so on. A server added
+  by hand serves them; `KILN_MCP_SKILLS=off` turns them off, and Kiln's plugins set it because they
+  load the same skills from disk. Each `SKILL.md` is also listed in `resources/list` for clients
+  without the extension.
+- **Workspaces choose how skills reach the agent.** `kiln-init --skill-delivery mcp` (Claude Code
+  only) leaves registration to the `kiln_workspace` server and keeps an unregistered `skills/` copy
+  for `claude -p` and the Agent SDK, which cannot load MCP skills. `--skill-delivery workspace`
+  stays the default. The choice is recorded in `.kiln/workspace.json`, and `--upgrade` switches it.
+  Workspaces made before this release keep their skills on disk and see no second copy. The
+  setup skill asks the question, and the plugin helper passes the flag to engines that support it.
+
 ## 1.9.0 (2026-11-18)
 
 - **`fenceRun` builds posts and rails along a path.** `fenceRun(name, { path, post, rails,
