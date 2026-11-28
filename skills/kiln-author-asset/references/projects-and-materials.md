@@ -184,7 +184,8 @@ and `scale`, with `{}` meaning the shared origin. Only items that state one are 
 missing placement means not composed, never identity, so leave it off unrelated props. Then
 `project check ID` reports parts of different modules that share volume or where a cloth reaches
 inside a neighbour, and each save of a placed asset under its project returns the same report. A
-draft is not measured until it is saved. See `kiln-qa-asset/references/integration-checks.md`.
+draft is not measured until it is saved. See the kiln-qa-asset skill's `references/integration-checks.md`
+(over MCP, `skill://kiln-qa-asset/references/integration-checks.md`).
 
 Deliver a standalone asset directly through its collection exports. When delivering
 a pack, `project export ID --revision REVISION --profile editable|runtime --out FILE`

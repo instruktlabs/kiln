@@ -4,6 +4,30 @@ Existing inline-code transport and the legacy capture format remain supported. T
 Discovery and authoring-helper changes below require explicit migration; retired
 names have no callable compatibility aliases.
 
+## Changes in 1.10
+
+The stdio MCP server can serve Kiln's six Agent Skills over MCP (the MCP Skills extension,
+`io.modelcontextprotocol/skills`). Nothing was removed; check these points.
+
+- **A server you added by hand now serves the skills.** `npx @instruktlabs/kiln mcp`, `kiln mcp`
+  or a configuration that names `dist/mcp-server.mjs` without a Kiln workspace serves them by
+  default. Claude Code 2.1.332 and later, signed in with a Claude plan, lists them as
+  `SERVER:kiln-author-asset` and so on, where `SERVER` is the name you registered. If you also
+  copied the skills into `~/.claude/skills` or a project's `.claude/skills`, the agent sees each
+  skill twice: set `KILN_MCP_SKILLS=off` in the server's environment, or remove the copies.
+- **Generated workspaces keep their skills on disk.** A workspace made before 1.10 records no
+  choice, so its server serves no skills; run `kiln-init --check` and `--upgrade` after updating
+  the engine as before. A Claude Code workspace can move its skills to the server with
+  `kiln-init DIR --upgrade --skill-delivery mcp`, and back with `--skill-delivery workspace`.
+  `claude -p` and the Agent SDK cannot load MCP skills; those workspaces keep an unregistered
+  `skills/` copy for them.
+- **Kiln's own plugins set `KILN_MCP_SKILLS=off`**, because they load the same skills from disk.
+- **What a client sees from a server that serves skills:** the `skills/list` and `skills/get`
+  methods, `skill://` resources, one `resources/list` entry per `SKILL.md`, and server
+  instructions that name `skill://kiln-author-asset/SKILL.md` instead of the `skills/` folder.
+  `createKilnMcpServer` in `@instruktlabs/kiln/mcp` serves no skills, so an embedding host is
+  unchanged.
+
 ## Changes between 1.6 and 1.9
 
 No export path, evaluator or MCP embedding name was removed between 1.6.0 and 1.9.0: the
