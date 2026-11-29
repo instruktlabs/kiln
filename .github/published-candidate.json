@@ -1,8 +1,8 @@
 {
   "name": "@instruktlabs/kiln",
-  "version": "1.10.0",
+  "version": "1.10.1",
   "tag": "latest",
-  "sha256": "4dfed079cd3bcab376099d2022879543261b7e8e24f0f2fbdae9438d304af827",
-  "sourceCommit": "d5881bcbd7e7288543a5e578c79280309c6e5029",
-  "publicationRun": "46209027053"
+  "sha256": "f36f1ae89250fa1c3de5fb3f92b69d7b7038055f86eadebcc9b87dad79133d6e",
+  "sourceCommit": "bb84e5cf8bde5b6d3e105c1073994a5a8052a934",
+  "publicationRun": "46225455122"
 }
