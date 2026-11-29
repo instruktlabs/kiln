@@ -7,6 +7,13 @@ does not publish a package.
 
 ## Unreleased
 
+- **`kiln_discover` accepts `capabilities: true` beside a search, exact `ids` or an overview.**
+  It used to refuse the combination ("Use capabilities alone"), and agents asked for it on their
+  first call: Codex and Cursor both did in the 1.10.0 dogfood. The answer now carries both: the
+  requested results, plus the host facts in `capabilities` and after the results in the text. The
+  CLI takes `--capabilities` with `--query`, `--id` or the filters the same way. Query, ids and
+  overview still exclude each other, and ids still refuses filters. The input schema is
+  unchanged.
 - **A runtime export no longer drops parameters its save left unclassified.** A save spends at
   most 16 builds on classifying colours and options and records the rest as `NOT_CLASSIFIED`;
   the runtime export read only that record, so a kit whose sweep reports every colour as

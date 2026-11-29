@@ -119,6 +119,25 @@ test('capabilities read the current host only when explicitly requested', async 
   expect((await run({ capabilities: true })).capabilities).toEqual({ reads: 2 });
 });
 
+test('capabilities with a search or exact ids return both in one answer', async () => {
+  const run = make();
+  const search = await run({ capabilities: true, query: 'repeat around a circle' });
+  expect(search.mode).toBe('search');
+  expect(search.error).toBeUndefined();
+  expect(search.entries[0]?.id).toBe('operation:arrayRadial');
+  expect(search.capabilities).toEqual({ host: 'test' });
+  expect(search.text).toContain('operation:arrayRadial');
+  expect(search.text).toContain(`Current host capabilities.\n${JSON.stringify({ host: 'test' })}`);
+
+  const detail = await run({ capabilities: true, ids: ['boxGeo'] });
+  expect(detail.mode).toBe('detail');
+  expect(detail.entries.map((entry) => entry.id)).toEqual(['operation:boxGeo']);
+  expect(detail.capabilities).toEqual({ host: 'test' });
+
+  // Without the flag nothing about the host is read or returned.
+  expect(await run({ query: 'repeat around a circle' })).not.toHaveProperty('capabilities');
+});
+
 test('invalid index IDs and nonfinite scores cannot silently corrupt catalog results', async () => {
   for (const match of [
     { id: 'operation:missing', score: 1 },

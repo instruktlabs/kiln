@@ -1,5 +1,5 @@
 import { parseCatalog, type DiscoveryEntry } from './catalog-schema';
-import { parseDiscoveryRequest } from './query-schema';
+import { parseDiscoveryRequest, type DiscoveryRequest } from './query-schema';
 
 export interface DiscoverySearchEvidence {
   matchedTerms: string[];
@@ -180,6 +180,18 @@ export function createDiscoveryService(
   });
   return async (value) => {
     const input = parseDiscoveryRequest(value);
+    const response = await answer(input);
+    if (input.mode === 'capabilities' || !input.capabilities) return response;
+    // Requested beside a search, ids or overview: one answer carries both.
+    const current = await capabilities();
+    return finish({
+      ...response,
+      capabilities: current,
+      text: `${response.text}\n\nCurrent host capabilities.\n${JSON.stringify(current)}`,
+    });
+  };
+
+  async function answer(input: DiscoveryRequest): Promise<DiscoveryResponse> {
     if (input.mode === 'capabilities') {
       const current = await capabilities();
       return finish({
@@ -356,7 +368,7 @@ export function createDiscoveryService(
         ...(nextOffset === null ? [] : [`More results: offset ${nextOffset}.`]),
       ].join('\n\n'),
     });
-  };
+  }
 }
 
 /**
