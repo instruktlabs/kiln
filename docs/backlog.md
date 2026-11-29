@@ -1,8 +1,8 @@
 # Kiln current backlog
 
-Current release status (28 November 2026): npm 1.10.0 and
-[GitHub v1.10.0](https://github.com/instruktlabs/kiln/releases/tag/v1.10.0) are published;
-the public site follows the 1.10.0 publication record. 1.10.0 serves Kiln's Agent Skills over MCP and lets each workspace choose whether its skills come from the server or from disk. 1.9.0 added `fenceRun`, filled openings and merge by material to the assembly helpers. It gives clearer messages for common authoring mistakes, accepts `file` paths inside the workspace root from any folder, exports saved revisions to STL and 3MF, speeds up review on large assets and fixes four primitives.
+Current release status (29 November 2026): npm 1.10.1 and
+[GitHub v1.10.1](https://github.com/instruktlabs/kiln/releases/tag/v1.10.1) are published;
+the public site follows the 1.10.1 publication record. 1.10.1 keeps every carried colour and option in runtime exports of assets whose save left some unclassified, and lets `kiln_discover` return the host capabilities beside a search. 1.10.0 serves Kiln's Agent Skills over MCP and lets each workspace choose whether its skills come from the server or from disk. 1.9.0 added `fenceRun`, filled openings and merge by material to the assembly helpers. It gives clearer messages for common authoring mistakes, accepts `file` paths inside the workspace root from any folder, exports saved revisions to STL and 3MF, speeds up review on large assets and fixes four primitives.
 Open work is listed under [Cycle handoff](#cycle-handoff-17-october).
 Scene performance evidence retains its original candidate scope; Cabin carries
 its own review report.
