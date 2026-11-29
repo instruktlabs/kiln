@@ -48,7 +48,7 @@ const ship = [
   ],
   [
     "Agent skills",
-    "Workspace setup, authoring, refinement, QA, scene composition and batch dispatch.",
+    "Workspace setup, authoring, refinement, QA, scene composition and batch dispatch, installed in the workspace or served over MCP.",
     "clean-room",
   ],
   [
@@ -253,6 +253,12 @@ const CARD_SIZES = "(max-width: 767px) calc(100vw - 32px), (max-width: 1279px) c
           Create a workspace with <code>kiln-init</code>. It writes the MCP
           configuration and skills for your harness. Follow the generated{" "}
           <code>START.md</code> to connect.
+        </p>
+        <p class="mt-4 max-w-reading">
+          The MCP server also serves Kiln's skills over MCP, so a server you
+          add by hand brings its authoring guidance with it. Claude Code lists
+          them as skills; other agents read them as MCP resources.{" "}
+          <a href="/docs/install/#skills-over-mcp" class="text-ink underline">Read about skills over MCP.</a>
         </p>
         <ul
           class="mt-5 flex flex-wrap gap-2"
