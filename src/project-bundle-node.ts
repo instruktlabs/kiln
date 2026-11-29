@@ -5,6 +5,7 @@ import { join, relative, resolve, sep } from 'node:path';
 import type { AssetLibrary, AssetRecord } from './assets';
 import { verifyAssetRecord } from './assets-node';
 import type { FileWorkspace } from './workspace-node';
+import { revisionBuilds, type VariantBuilder } from './variant-build';
 import {
   projectDraftSchema,
   projectIdSchema,
@@ -48,7 +49,16 @@ export async function exportWorkspaceProjectBundle(
   workspace: FileWorkspace,
   library: AssetLibrary,
   projectId: string,
-  options: { revisionId?: string; profile?: 'editable' | 'runtime'; inventoryIds?: string[] } = {},
+  options: {
+    revisionId?: string;
+    profile?: 'editable' | 'runtime';
+    inventoryIds?: string[];
+    /**
+     * Source builds for a runtime bundle: a revision whose save left parameters
+     * `NOT_CLASSIFIED` is classified with them, and refused by name without them.
+     */
+    variants?: VariantBuilder;
+  } = {},
 ): Promise<Uint8Array> {
   const project = await workspace.projects.read(projectId, options.revisionId);
   const profile = options.profile ?? 'editable';
@@ -60,14 +70,18 @@ export async function exportWorkspaceProjectBundle(
   for (const id of selection) {
     const item = project.inventory.find((item) => item.id === id);
     if (!item?.asset) throw new Error(`Selected inventory item has no saved asset: ${id}`);
+    const record = await library.read(
+      item.asset.collectionId,
+      item.asset.assetId,
+      item.asset.revisionId,
+    );
     assets.push({
       inventoryId: id,
       collectionId: item.asset.collectionId,
-      record: await library.read(
-        item.asset.collectionId,
-        item.asset.assetId,
-        item.asset.revisionId,
-      ),
+      record,
+      ...(profile === 'runtime' && options.variants
+        ? { classifyBuilds: revisionBuilds(options.variants, item.asset.collectionId, record) }
+        : {}),
     });
   }
   let materials: MaterialRecord[] = [];

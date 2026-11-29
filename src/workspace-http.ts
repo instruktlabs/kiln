@@ -10,12 +10,19 @@ import { createKilnMaterialDef } from './tools/materials';
 import type { AssetLibrary } from './assets';
 import { exportWorkspaceProjectBundle } from './project-bundle-node';
 import type { LiveOperation } from './live-review';
+import type { VariantBuilder } from './variant-build';
 
 export interface WorkspaceHttpServices {
   workspace?: FileWorkspace;
   liveReview?: FileLiveReview;
   assetLibrary?: AssetLibrary;
   reviewSources?: Record<string, { label: string; review: FileLiveReview }>;
+  /**
+   * Builds a variant of a saved revision from its source: the viewer's variants, and the
+   * runtime files and bundles of revisions whose save left parameters `NOT_CLASSIFIED`.
+   * Running that source is the host's decision, so nothing is built unless one is supplied.
+   */
+  variants?: VariantBuilder;
 }
 export class WorkspaceHttpError extends Error {
   constructor(
@@ -141,6 +148,7 @@ export async function serveWorkspaceRequest(
       const data = await exportWorkspaceProjectBundle(workspace, services.assetLibrary, parts[2]!, {
         revisionId: url.searchParams.get('revision') ?? undefined,
         profile,
+        ...(services.variants ? { variants: services.variants } : {}),
       });
       res.setHeader('Content-Disposition', `attachment; filename="${parts[2]}-${profile}.zip"`);
       return bytes(data, 'application/zip');

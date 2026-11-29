@@ -18,6 +18,7 @@ import {
 import { inspectDrawDiagnostics } from './draw-diagnostics';
 import { createPackagedLocalToolContext } from './local-runtime';
 import type { ParamValue } from './params';
+import { unclassifiedParams, validateParamBindings } from './param-bindings';
 import { buildRenderPort, resolveRenderMode } from './cli-render-mode';
 import { startAssetViewer } from './asset-viewer';
 import { FileWorkspace, localWorkspaceRoot } from './workspace-node';
@@ -474,6 +475,13 @@ export async function assetMain(argv: readonly string[]): Promise<number> {
         throw new Error(
           '--carry-shapes rebuilds the saved source, which this revision does not have',
         );
+      // A save that spent its classification budget leaves parameters for this export to
+      // classify from the saved source; without a source, the export refuses by name.
+      const classifyFromSource =
+        profile === 'runtime' &&
+        !carryShapes &&
+        record.files['source.kiln.js'] !== undefined &&
+        unclassifiedParams(validateParamBindings(record.manifest.build?.paramBindings)).length > 0;
       const gltfLayout = textures === 'external';
       const format =
         flags.format ?? (profile === 'runtime' ? (gltfLayout ? 'gltf' : 'glb') : 'bundle');
@@ -519,6 +527,9 @@ export async function assetMain(argv: readonly string[]): Promise<number> {
           ...(flags.ktx2 ? { ktx2Encoder: await createKtx2Encoder() } : {}),
           ...(carryShapes
             ? { paramBuilds: await savedRevisionBuilds(library, collection, record) }
+            : {}),
+          ...(classifyFromSource
+            ? { classifyBuilds: await savedRevisionBuilds(library, collection, record) }
             : {}),
         });
         if (output.profile !== 'runtime') throw new Error('Expected runtime export');
@@ -726,17 +737,8 @@ export async function assetMain(argv: readonly string[]): Promise<number> {
     }
     // A variant build runs a saved revision's source, so it has its own evaluator context,
     // made on the first build. It writes nothing: no program store on disk, no Live Review.
-    const { createVariantBuilder } = await import('./variant-build');
-    const variants =
-      flags['no-variants'] === 'true'
-        ? undefined
-        : createVariantBuilder(target, async () => {
-            const { MemoryProgramStore } = await import('./program-store');
-            return createPackagedLocalToolContext(
-              { assetLibrary: target, programStore: new MemoryProgramStore() },
-              { ...process.env, KILN_LIVE_REVIEW: 'off' },
-            );
-          });
+    const { localVariantBuilder } = await import('./variant-build');
+    const variants = flags['no-variants'] === 'true' ? undefined : localVariantBuilder(target);
     const viewer = await startAssetViewer(target, {
       port,
       standalone,
@@ -761,7 +763,8 @@ export async function assetMain(argv: readonly string[]): Promise<number> {
 }
 
 /**
- * Builds of one saved revision's source at other parameter values, for `--carry-shapes`. It
+ * Builds of one saved revision's source at other parameter values, for `--carry-shapes` and for
+ * classifying the parameters its save left `NOT_CLASSIFIED`. It
  * runs that source in this host's evaluator and writes nothing: no program store on disk, no
  * Live Review.
  */
@@ -770,21 +773,6 @@ async function savedRevisionBuilds(
   collection: string,
   record: AssetRecord,
 ): Promise<(values: Record<string, ParamValue>) => Promise<Uint8Array>> {
-  const { createVariantBuilder } = await import('./variant-build');
-  const build = createVariantBuilder(library, async () => {
-    const { MemoryProgramStore } = await import('./program-store');
-    return createPackagedLocalToolContext(
-      { assetLibrary: library, programStore: new MemoryProgramStore() },
-      { ...process.env, KILN_LIVE_REVIEW: 'off' },
-    );
-  });
-  return async (values) =>
-    (
-      await build({
-        collection,
-        assetId: record.manifest.assetId,
-        revisionId: record.manifest.revisionId,
-        params: { values },
-      })
-    ).glb;
+  const { localVariantBuilder, revisionBuilds } = await import('./variant-build');
+  return revisionBuilds(localVariantBuilder(library), collection, record);
 }

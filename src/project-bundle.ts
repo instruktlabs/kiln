@@ -10,6 +10,7 @@ import {
   type AssetManifest,
 } from './assets';
 import { exportAssetGlb } from './asset-export';
+import type { ParamValue } from './params';
 import { MAX_PROJECT_REVISIONS, projectRevisionSchema, type ProjectRevision } from './projects';
 import {
   canonicalMaterialJson,
@@ -85,6 +86,12 @@ export interface ProjectBundleAsset {
   inventoryId: string;
   collectionId: string;
   record: AssetRecord;
+  /**
+   * Builds of the revision's source, for a runtime bundle whose revision's save left parameters
+   * `NOT_CLASSIFIED` (see `AssetGlbExportOptions.classifyBuilds`). Without them such a
+   * revision is refused by name.
+   */
+  classifyBuilds?: (values: Record<string, ParamValue>) => Promise<Uint8Array>;
 }
 export interface ProjectBundleInput {
   project: ProjectRevision;
@@ -244,7 +251,10 @@ export async function encodeProjectBundle(
       add(`${prefix}manifest.json`, bytesOf(entry.record.manifest));
       for (const [name, bytes] of Object.entries(entry.record.files)) add(prefix + name, bytes);
     } else {
-      const runtime = await exportAssetGlb(entry.record, { profile: 'runtime' });
+      const runtime = await exportAssetGlb(entry.record, {
+        profile: 'runtime',
+        ...(entry.classifyBuilds ? { classifyBuilds: entry.classifyBuilds } : {}),
+      });
       if (runtime.profile !== 'runtime') throw new Error('Runtime profile mismatch');
       add(`${prefix}runtime.glb`, runtime.glb);
       add(prefix + runtime.metadata.name, runtime.metadata.bytes);

@@ -15,7 +15,6 @@ import {
   type WorkspaceHttpServices,
 } from './workspace-http';
 import { paramValuesInput } from './tools/params-input';
-import type { VariantBuilder } from './variant-build';
 
 const variantRequestSchema = z.strictObject({
   collection: z.string().min(1).max(80),
@@ -40,11 +39,6 @@ export async function startAssetViewer(
   options: WorkspaceHttpServices & {
     port?: number;
     staticDirectory?: string;
-    /**
-     * Builds a variant of a saved revision from its source. Running that source is the host's
-     * decision, so the viewer builds nothing unless one is supplied.
-     */
-    variants?: VariantBuilder;
     standalone?: { name: string; bytes: Uint8Array };
   } = {},
 ) {
@@ -143,7 +137,9 @@ export async function startAssetViewer(
         );
       }
       if (url.pathname.startsWith('/files/')) {
-        const file = await readAssetResource(library, `kiln://assets/${url.pathname.slice(7)}`);
+        const file = await readAssetResource(library, `kiln://assets/${url.pathname.slice(7)}`, {
+          variants: options.variants,
+        });
         return send(
           file.bytes,
           file.mimeType,

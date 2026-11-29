@@ -64,3 +64,37 @@ export function createVariantBuilder(
     return next;
   };
 }
+
+/**
+ * A variant builder for a local Node host the user started: its own evaluator context, made on
+ * the first build, that writes nothing (no program store on disk, no Live Review).
+ */
+export function localVariantBuilder(
+  library: AssetLibrary,
+  env: Record<string, string | undefined> = process.env,
+): VariantBuilder {
+  return createVariantBuilder(library, async () => {
+    const [{ MemoryProgramStore }, { createPackagedLocalToolContext }] = await Promise.all([
+      import('./program-store'),
+      import('./local-runtime'),
+    ]);
+    return createPackagedLocalToolContext(
+      { assetLibrary: library, programStore: new MemoryProgramStore() },
+      { ...env, KILN_LIVE_REVIEW: 'off' },
+    );
+  });
+}
+
+/**
+ * One saved revision's builds at other values, for a runtime export that classifies the
+ * parameters its save left `NOT_CLASSIFIED` (`classifyBuilds`).
+ */
+export function revisionBuilds(
+  builder: VariantBuilder,
+  collection: string,
+  record: AssetRecord,
+): (values: Record<string, ParamValue>) => Promise<Uint8Array> {
+  const { assetId, revisionId } = record.manifest;
+  return async (values) =>
+    (await builder({ collection, assetId, revisionId, params: { values } })).glb;
+}

@@ -7,9 +7,11 @@ import {
   applyCarriedParams,
   classifyParamBindings,
   classifySwitchBinding,
+  completeParamBindings,
   switchBindings,
   taggedSwitchNodes,
   tagGltfParams,
+  unclassifiedParams,
   validateParamBindings,
   type ParamBindingsV1,
 } from '../param-bindings';
@@ -253,6 +255,33 @@ describe('classifyParamBindings', () => {
     );
     expect(bindings?.switches?.arms).toMatchObject({ mode: 'rebuild', reason: 'SHARED_NODE' });
     expect(bindings?.switches?.bare).toMatchObject({ mode: 'rebuild', reason: 'SHARED_NODE' });
+  });
+
+  test('completing a capped report classifies only what it left, then rechecks shared nodes', async () => {
+    const both: ParamsDeclarationV1 = {
+      schemaVersion: 1,
+      params: {
+        arms: { type: 'toggle', default: true },
+        bare: { type: 'toggle', default: false },
+      },
+    };
+    const builder = async (values: Record<string, unknown>) =>
+      glb(scene(PARTS, values.arms === false || values.bare === true ? ['Arms'] : []));
+    const capped = await classifyParamBindings(both, glb(scene(PARTS)), builder, { maxBuilds: 1 });
+    expect(capped?.switches?.arms).toMatchObject({ mode: 'visibility' });
+    expect(unclassifiedParams(capped)).toEqual(['bare']);
+    const log: Record<string, unknown>[] = [];
+    const completed = await completeParamBindings(capped!, both, glb(scene(PARTS)), (values) => {
+      log.push(values);
+      return builder(values);
+    });
+    expect(log).toEqual([{ bare: true }]);
+    expect(unclassifiedParams(completed)).toEqual([]);
+    // `bare` hides the node `arms` was carried on, so neither is carried, as in one full pass.
+    expect(completed.switches).toEqual(
+      (await classifyParamBindings(both, glb(scene(PARTS)), builder))!.switches!,
+    );
+    expect(completed.switches?.arms).toMatchObject({ mode: 'rebuild', reason: 'SHARED_NODE' });
   });
 });
 
