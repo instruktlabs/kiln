@@ -32,39 +32,42 @@ export const discoveryInputSchema = z
   )
   .strict()
   .superRefine((input, context) => {
-    const modes = [
-      input.query !== undefined,
-      input.ids !== undefined,
-      input.overview === true,
-      input.capabilities === true,
-    ];
+    // capabilities:true may accompany any one mode: agents ask for the host facts in the
+    // same first call as a search, and refusing it cost them a round trip.
+    const modes = [input.query !== undefined, input.ids !== undefined, input.overview === true];
     if (modes.filter(Boolean).length > 1) {
       context.addIssue({
         code: 'custom',
-        message: 'Choose one of query, ids, overview or capabilities.',
+        message:
+          'Choose one of query, ids or overview; capabilities:true may accompany any of them.',
       });
     }
-    if (input.ids || input.capabilities) {
-      const key = input.ids ? 'ids' : 'capabilities';
-      if (Object.keys(input).some((entry) => entry !== key)) {
-        context.addIssue({
-          code: 'custom',
-          message: `Use ${key} alone; filters and pagination apply to overview/search.`,
-        });
-      }
+    if (
+      input.ids &&
+      Object.keys(input).some((entry) => entry !== 'ids' && entry !== 'capabilities')
+    ) {
+      context.addIssue({
+        code: 'custom',
+        message:
+          'Use ids alone (capabilities:true may accompany it); filters and pagination apply to overview/search.',
+      });
     }
   });
 
 export function parseDiscoveryRequest(value: unknown) {
   const input = discoveryInputSchema.parse(value);
-  if (input.capabilities) return { mode: 'capabilities' as const };
-  if (input.ids) return { mode: 'detail' as const, ids: input.ids };
-  const { overview: _, capabilities: __, ids: ___, ...filters } = input;
+  const { capabilities, ...request } = input;
+  if (capabilities && Object.keys(request).length === 0) return { mode: 'capabilities' as const };
+  // Present only when requested, so a plain search or detail request is unchanged.
+  const withHost = capabilities ? { capabilities } : {};
+  if (request.ids) return { mode: 'detail' as const, ids: request.ids, ...withHost };
+  const { overview: _, ids: __, ...filters } = request;
   return {
     ...filters,
-    mode: input.query ? ('search' as const) : ('overview' as const),
-    offset: input.offset ?? 0,
-    limit: input.limit ?? 6,
+    mode: request.query ? ('search' as const) : ('overview' as const),
+    offset: request.offset ?? 0,
+    limit: request.limit ?? 6,
+    ...withHost,
   };
 }
 
