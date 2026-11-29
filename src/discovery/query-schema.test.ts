@@ -45,8 +45,8 @@ test('rejects mixed modes, retired selectors, false flags and invalid pagination
     { ids: ['copyGeometry'], family: 'geometry' },
     { ids: ['copyGeometry'], offset: 0 },
     { overview: true, query: 'copy' },
-    { capabilities: true, query: 'copy' },
-    { capabilities: true, limit: 3 },
+    { capabilities: true, overview: true, query: 'copy' },
+    { capabilities: true, ids: ['copyGeometry'], limit: 3 },
     { capabilities: false },
     { overview: false },
     { category: 'geometry' },
@@ -57,4 +57,34 @@ test('rejects mixed modes, retired selectors, false flags and invalid pagination
   ])
     expect(() => parseDiscoveryRequest(input)).toThrow();
   expect(parseDiscoveryRequest({ capabilities: true })).toEqual({ mode: 'capabilities' });
+});
+
+test('capabilities may accompany a search, exact ids or an overview', () => {
+  // Agents read "call kiln_discover first, with capabilities:true" as one call that also
+  // searches (Codex and Cursor both did, 2026-11-28); the host facts ride along.
+  expect(parseDiscoveryRequest({ capabilities: true, query: 'lathe bowl' })).toEqual({
+    mode: 'search',
+    query: 'lathe bowl',
+    offset: 0,
+    limit: 6,
+    capabilities: true,
+  });
+  expect(parseDiscoveryRequest({ capabilities: true, ids: ['boxGeo'] })).toEqual({
+    mode: 'detail',
+    ids: ['boxGeo'],
+    capabilities: true,
+  });
+  expect(parseDiscoveryRequest({ capabilities: true, family: 'geometry', limit: 3 })).toEqual({
+    mode: 'overview',
+    family: 'geometry',
+    offset: 0,
+    limit: 3,
+    capabilities: true,
+  });
+  expect(parseDiscoveryRequest({ capabilities: true, overview: true })).toEqual({
+    mode: 'overview',
+    offset: 0,
+    limit: 6,
+    capabilities: true,
+  });
 });

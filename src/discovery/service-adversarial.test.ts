@@ -213,7 +213,7 @@ describe('Discovery service adversarial boundaries', () => {
     for (const input of [
       { ids: ['example'], limit: 1 },
       { query: 'x', ids: ['example'] },
-      { capabilities: true, tags: ['shape'] },
+      { capabilities: true, overview: true, query: 'x' },
       { overview: true, category: 'prop' },
       { query: 'x', limit: 13 },
       { ids: ['example', 'example'] },
