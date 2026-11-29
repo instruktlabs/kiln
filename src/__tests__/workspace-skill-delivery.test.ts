@@ -9,9 +9,9 @@
  */
 import { expect, it } from 'bun:test';
 import { spawnSync } from 'node:child_process';
-import { mkdtemp, readFile, readdir, realpath, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, realpath, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 
 import { modernMeta, startStdioServer } from './stdio-mcp';
 
@@ -167,11 +167,18 @@ it(
       const task = join(root, 'task');
       expect(run([task, '--harness', 'claude'], root).status).toBe(0);
       const files = await readFile(join(task, 'AGENTS.md'), 'utf8');
+      // The author's own skill shares the registry folder and must survive the switch.
+      const own = join(task, '.claude/skills/my-skill/SKILL.md');
+      await mkdir(dirname(own), { recursive: true });
+      await writeFile(own, '---\nname: my-skill\ndescription: Mine.\n---\n');
 
       const toMcp = run([task, '--upgrade', '--skill-delivery', 'mcp'], root);
       expect(toMcp.status, toMcp.stderr).toBe(0);
       expect((await manifestOf(task)).skillDelivery).toBe('mcp');
-      expect(await exists(join(task, '.claude/skills/kiln-author-asset/SKILL.md'))).toBe(false);
+      // Retiring the copies leaves no empty Kiln skill folders behind.
+      for (const skill of ['kiln-author-asset', 'kiln-refine-asset', 'kiln-qa-asset'])
+        expect(await exists(join(task, '.claude/skills', skill))).toBe(false);
+      expect(await readFile(own, 'utf8')).toContain('name: my-skill');
       expect(await exists(join(task, 'skills/kiln-author-asset/SKILL.md'))).toBe(true);
       expect(JSON.parse(run([task, '--check'], root).stdout).status).toBe('current');
 
@@ -213,6 +220,15 @@ it(
       expect(await exists(join(project, '.claude/skills'))).toBe(false);
       expect(await exists(join(project, 'skills/kiln-author-asset/SKILL.md'))).toBe(true);
       expect(JSON.parse(run([project, '--check'], root).stdout).status).toBe('current');
+
+      // Switching an adopted project to MCP removes the emptied registry folders too.
+      const switched = join(root, 'switched');
+      expect(run([switched, '--adopt', '--harness', 'claude'], root).status).toBe(0);
+      expect(await exists(join(switched, '.claude/skills/kiln-author-asset/SKILL.md'))).toBe(true);
+      const toMcp = run([switched, '--upgrade', '--skill-delivery', 'mcp'], root);
+      expect(toMcp.status, toMcp.stderr).toBe(0);
+      expect((await manifestOf(switched)).skillDelivery).toBe('mcp');
+      expect(await exists(join(switched, '.claude/skills'))).toBe(false);
       const codexOnly = run(
         [join(root, 'codex'), '--adopt', '--harness', 'codex', '--skill-delivery', 'mcp'],
         root,

@@ -668,6 +668,12 @@ async function upgradeWorkspace(root, runtime, previous, manifest, files, check)
     await writeFile(join(root, '.kiln/workspace.json'), oldManifest);
     throw error;
   }
+  // Only after the commit, so a rollback never has to recreate a folder.
+  const { pruneEmptyParents } = await import('./workspace-transaction.mjs');
+  await pruneEmptyParents(
+    root,
+    changes.filter(({ path }) => desired[path] === undefined).map(({ path }) => path),
+  );
   return {
     ...report,
     status: 'current',

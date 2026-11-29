@@ -7,6 +7,8 @@ does not publish a package.
 
 ## Unreleased
 
+## 1.10.0 (2026-11-28)
+
 - **The MCP server serves Kiln's skills over MCP.** It implements the MCP Skills extension
   (`io.modelcontextprotocol/skills`): `skills/list`, `skills/get` and `skill://` reads of the six
   packaged skills, each file listed with its SHA-256 digest and checked before it is served. Claude
@@ -19,9 +21,12 @@ does not publish a package.
 - **Workspaces choose how skills reach the agent.** `kiln-init --skill-delivery mcp` (Claude Code
   only) leaves registration to the `kiln_workspace` server and keeps an unregistered `skills/` copy
   for `claude -p` and the Agent SDK, which cannot load MCP skills. `--skill-delivery workspace`
-  stays the default. The choice is recorded in `.kiln/workspace.json`, and `--upgrade` switches it.
-  Workspaces made before this release keep their skills on disk and see no second copy. The
-  setup skill asks the question, and the plugin helper passes the flag to engines that support it.
+  stays the default. The choice is recorded in `.kiln/workspace.json`, and `--upgrade` switches
+  it, removing the registered copies and the folders they leave empty. Workspaces made before this
+  release keep their skills on disk and see no second copy. The setup skill asks the question, and
+  the plugin helper passes the flag to engines that support it.
+- **`@modelcontextprotocol/server` is 2.4.0 or later** (was 2.3.0), which ships the
+  Skills extension. The export map, evaluator and `@instruktlabs/kiln/mcp` names are unchanged.
 
 ## 1.9.0 (2026-11-18)
 

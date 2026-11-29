@@ -267,6 +267,28 @@ async function cleanState(directory, journal, recovery = false) {
   await rmdir(directory);
 }
 
+/**
+ * After a committed change has deleted `names`, removes the parent folders those deletions
+ * left empty, deepest first. A top-level folder (`.claude`, `.agents`) predates Kiln in many
+ * projects, so it always stays; so does a folder that holds anything else or is a link.
+ * The cleanup is cosmetic and never throws.
+ */
+export async function pruneEmptyParents(root, names) {
+  const folders = new Set();
+  for (const name of names) {
+    const parts = String(name).split('/');
+    for (let i = parts.length - 1; i > 1; i--) folders.add(parts.slice(0, i).join('/'));
+  }
+  const deepestFirst = [...folders].sort((a, b) => b.split('/').length - a.split('/').length);
+  for (const path of deepestFirst) {
+    try {
+      if ((await inspectPath(root, path))?.isDirectory()) await rmdir(join(root, path));
+    } catch {
+      // Not empty, changed underneath or unsafe: leave it.
+    }
+  }
+}
+
 async function rollback(root, directory, journal, recovery = false) {
   await assertRoot(root, journal);
   const restore = [];
@@ -394,6 +416,10 @@ export async function applyProjectEdits(
     journal.phase = 'committed';
     await saveJournal(directory, journal);
     await cleanState(directory, journal);
+    await pruneEmptyParents(
+      root,
+      planned.filter((entry) => entry.after === undefined).map((entry) => entry.path),
+    );
     return { status: 'applied', paths: planned.map((entry) => entry.path) };
   } catch {
     if (journal.phase === 'committed')
