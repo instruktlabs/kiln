@@ -1,20 +1,20 @@
 {
   "schemaVersion": 1,
   "kind": "kiln-local-plugin",
-  "pluginVersion": "1.10.0",
-  "engineVersion": "1.10.0",
+  "pluginVersion": "1.10.1",
+  "engineVersion": "1.10.1",
   "executables": [
     "bin/kiln-setup-workspace.mjs"
   ],
   "files": {
     ".claude-plugin/icon.png": "sha256:b4b651c402793b7e27cab780f04b14f80daec6d0cd5b7e4e90313930581a54e9",
-    ".claude-plugin/plugin.json": "sha256:aa6eae6ecca6d5bde7cc5e824860b124dd89a4e25f6741b673fd45d53dc0f99c",
+    ".claude-plugin/plugin.json": "sha256:299798ce2a0bd1816fcf5de403123aa7676f67eff73a7a18d88cbbf40fc9f28d",
     "bin/kiln-setup-workspace.mjs": "sha256:4dcbeb59ab146c6e4825884f12bb64efb3c3ad2fdc30a04457c2dd606e9439f2",
     "LICENSE": "sha256:cdba278ebf1d6de618869936226bf03be4887179c128efc7aaa13d22034826a5",
-    "plugin.json": "sha256:9849a689b2f60c65c87b5532994cd318924ee29f942fbf49a95f13a56b521389",
+    "plugin.json": "sha256:86e5aacae0f435e8a9a6fe0daac65025a62ffb041ed3afc1c0abee6a3dac69d0",
     "PRIVACY.md": "sha256:5f58d981667e40441e21c2dec411f269a9a67a6141cec61976d27088fb12573b",
-    "README.md": "sha256:0bab5e44ed4d4310ab77e6a69845341d61d0f6e056a295d1db0f1d72b8ab6b19",
-    "runtime.json": "sha256:00b1f12a04d8e6d4615aef8291d9efaf21dc0cc630f8360fb4d822b28e18cd04",
+    "README.md": "sha256:81300e889b6b2499a225bd3af9e881d43326af3032192d4a7f110bc192c89cdd",
+    "runtime.json": "sha256:d8aade96a305da8c6aeefae2160e8a273ccaf2e884d0abb70d6450263995865c",
     "SECURITY.md": "sha256:8e238d3985deff828efd71bc3354a5b0275613a4921f369fc971f760ca249606",
     "skills/kiln-setup-workspace/references/plugin-install.md": "sha256:e9154715dbe5cab833c9bbd9e6d2828c986f05e3f795739e4e3569bf117a4000",
     "skills/kiln-setup-workspace/references/renderer-setup.md": "sha256:a716a1e35c3ed69256c9f90ca7e08a3f0e66ccfc391c57a9454cad5d3c6f78dd",

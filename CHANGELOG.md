@@ -7,6 +7,8 @@ does not publish a package.
 
 ## Unreleased
 
+## 1.10.1 (2026-11-29)
+
 - **`kiln_discover` accepts `capabilities: true` beside a search, exact `ids` or an overview.**
   It used to refuse the combination ("Use capabilities alone"), and agents asked for it on their
   first call: Codex and Cursor both did in the 1.10.0 dogfood. The answer now carries both: the
