@@ -1644,7 +1644,10 @@ async function runParamsSweep(
   };
 }
 
-/** Extra builds a save spends on classifying parameters; a sweep classifies them all. */
+/**
+ * Extra builds a save spends on classifying parameters. A sweep classifies them all, and a
+ * runtime export classifies the ones a save left `NOT_CLASSIFIED` (`savedRuntimeExport`).
+ */
 const SAVE_CLASSIFY_BUILDS = 16;
 
 /**
@@ -3562,14 +3565,19 @@ export async function buildSavedRevisionVariant(
 }
 
 /**
- * The last carried export per program store. `kiln_export` answers with two links and a host
- * reads both, so without this one export would build the source three times over. One entry,
- * replaced by the next carried export and released with its store; callers never mutate it.
+ * The last source-built export per program store. `kiln_export` answers with two links and a
+ * host reads both, so without this one export would build the source three times over. One
+ * entry, replaced by the next such export and released with its store; callers never mutate it.
  */
 const carriedExports = new WeakMap<
   object,
   { key: string; output: Promise<import('../asset-export').AssetGlbExport> }
 >();
+
+type SavedRuntimeExportOptions = Pick<
+  import('../asset-export').AssetGlbExportOptions,
+  'metadataFileName' | 'textures' | 'target'
+>;
 
 /**
  * The runtime export of a saved revision that carries its sizes, as `kiln export --carry-shapes`
@@ -3584,29 +3592,69 @@ export async function carriedShapesRuntimeExport(
     'metadataFileName' | 'textures'
   > = {},
 ): Promise<import('../asset-export').AssetGlbExport> {
-  const source = record.files['source.kiln.js'];
-  if (!source)
+  if (!record.files['source.kiln.js'])
     throw new Error(
       'This revision is binary-only: it has no source to rebuild its sizes from. Omit carryShapes for the runtime export without carried sizes.',
     );
+  return sourceBuiltRuntimeExport(record, context, options, true);
+}
+
+/**
+ * The runtime export of a saved revision, as `kiln export --profile runtime` writes it. When the
+ * save left parameters `NOT_CLASSIFIED`, the export classifies them from builds of the saved
+ * source under this host's engine; otherwise nothing is built. `kiln_export`, its resources and
+ * `kiln_export_to` share it.
+ */
+export async function savedRuntimeExport(
+  record: import('../assets').AssetRecord,
+  context: KilnToolContext,
+  options: SavedRuntimeExportOptions = {},
+): Promise<import('../asset-export').AssetGlbExport> {
+  const { exportAssetGlb } = await import('../asset-export');
+  const { unclassifiedParams, validateParamBindings } = await import('../param-bindings');
+  const unclassified = unclassifiedParams(
+    validateParamBindings(record.manifest.build?.paramBindings),
+  );
+  // Without a source or a store the export refuses, naming the parameters it cannot classify.
+  if (!unclassified.length || !record.files['source.kiln.js'] || !context.programStore)
+    return exportAssetGlb(record, { profile: 'runtime', ...options });
+  return sourceBuiltRuntimeExport(record, context, options, false);
+}
+
+async function sourceBuiltRuntimeExport(
+  record: import('../assets').AssetRecord,
+  context: KilnToolContext,
+  options: SavedRuntimeExportOptions,
+  carryShapes: boolean,
+): Promise<import('../asset-export').AssetGlbExport> {
+  const source = record.files['source.kiln.js']!;
   const store = context.programStore;
-  if (!store) throw new Error('Carrying sizes requires a program store.');
-  // A revision is immutable, so its ids and the two options decide the bytes.
+  if (!store)
+    throw new Error(
+      carryShapes
+        ? 'Carrying sizes requires a program store.'
+        : 'Building the saved source requires a program store.',
+    );
+  // A revision is immutable, so its ids and the options decide the bytes.
   const key = JSON.stringify([
     record.manifest.assetId,
     record.manifest.revisionId,
+    carryShapes,
     options.metadataFileName ?? null,
     options.textures ?? null,
+    options.target ?? null,
   ]);
   const held = carriedExports.get(store);
   if (held?.key === key) return held.output;
   const output = (async () => {
     const code = new TextDecoder('utf-8', { fatal: true }).decode(source);
     const programRef = await retainProgram(store, code);
+    const builds = async (values: Record<string, ParamValue>) =>
+      (await buildProgramGlb(programRef, context, { values })).glb;
     return (await import('../asset-export')).exportAssetGlb(record, {
       profile: 'runtime',
       ...options,
-      paramBuilds: async (values) => (await buildProgramGlb(programRef, context, { values })).glb,
+      ...(carryShapes ? { paramBuilds: builds } : { classifyBuilds: builds }),
     });
   })();
   carriedExports.set(store, { key, output });
@@ -3638,6 +3686,7 @@ export async function buildProgramAssetDraft(
     rendered,
     SAVE_CLASSIFY_BUILDS,
   );
+  const unclassified = (await import('../param-bindings')).unclassifiedParams(paramBindings);
   let preview: Uint8Array | undefined;
   let previewInfo: import('../assets').AssetManifest['preview'];
   try {
@@ -3694,7 +3743,13 @@ export async function buildProgramAssetDraft(
             }
           : {}),
       },
-      warnings: rendered.warnings,
+      // First, so the save receipt's few warnings show it.
+      warnings: unclassified.length
+        ? [
+            `Parameters not classified at save (its ${SAVE_CLASSIFY_BUILDS}-build budget was spent): ${unclassified.join(', ')}. A runtime export classifies them from the saved source; kiln_render with params { sweep: true } reports every parameter.`,
+            ...rendered.warnings,
+          ]
+        : rendered.warnings,
       integration: rendered.integrationManifest,
       qa: rendered.meta.qaReport,
       ...(rendered.params ? { params: rendered.params.declaration } : {}),
@@ -4154,9 +4209,7 @@ export function createKilnAssetDefs(
           };
         }
         if (input.profile === 'runtime') {
-          const output = await (await import('../asset-export')).exportAssetGlb(record, {
-            profile: 'runtime',
-          });
+          const output = await savedRuntimeExport(record, context);
           if (output.profile !== 'runtime') throw new Error('Expected runtime export');
           return {
             ok: true,
@@ -4249,7 +4302,7 @@ function createKilnExportToDef(
         );
       const { validateExportPath } = await import('../export-root');
       const destination = validateExportPath(input.path);
-      const { exportAssetGlb, validateMetadataFileName } = await import('../asset-export');
+      const { validateMetadataFileName } = await import('../asset-export');
       if (input.profile === 'runtime') validateMetadataFileName(destination.metadataFileName);
       const record = await readSavedRevision(
         library(),
@@ -4266,8 +4319,7 @@ function createKilnExportToDef(
         };
         const output = input.carryShapes
           ? await carriedShapesRuntimeExport(record, context, options)
-          : await exportAssetGlb(record, {
-              profile: 'runtime',
+          : await savedRuntimeExport(record, context, {
               ...options,
               ...(input.target ? { target: input.target } : {}),
             });

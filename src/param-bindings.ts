@@ -102,7 +102,7 @@ export type GltfParamTagV1 =
   | { name: string; type: 'toggle' | 'choice'; visibleWhen: SwitchValue[] };
 
 const NOT_CLASSIFIED_DETAIL =
-  'Not classified here: the build budget for classifying parameters was spent. A sweep or an export classifies every parameter.';
+  'Not classified at save: its build budget for classifying parameters was spent. A sweep classifies every parameter, and a runtime export classifies this one from the saved source.';
 const REASONS: readonly ColorRebuildReason[] = [
   'DATA_CHANGED',
   'OTHER_VALUES_CHANGED',
@@ -364,18 +364,20 @@ function refuseSharedNodes(switches: Record<string, SwitchBindingV1>): void {
  * Classify every parameter of a declaration that a file could carry, each with the other
  * parameters at their defaults: one probe build per `color`, one build per other value of a
  * `toggle` or `choice`. `maxBuilds` bounds the builds; a parameter it does not reach is
- * `NOT_CLASSIFIED`. Undefined when the declaration has no such parameter.
+ * `NOT_CLASSIFIED`. `only` limits the classification to those parameters. Undefined when the
+ * declaration has no such parameter.
  */
 export async function classifyParamBindings(
   declaration: ParamsDeclarationV1,
   defaultGlb: Uint8Array,
   buildWith: (values: Record<string, ParamValue>) => Promise<Uint8Array>,
-  options: { maxBuilds?: number } = {},
+  options: { maxBuilds?: number; only?: ReadonlySet<string> } = {},
 ): Promise<ParamBindingsV1 | undefined> {
   let budget = options.maxBuilds ?? Number.POSITIVE_INFINITY;
   const colors: Record<string, ColorBindingV1> = {};
   const switches: Record<string, SwitchBindingV1> = {};
   for (const [name, spec] of Object.entries(declaration.params)) {
+    if (options.only && !options.only.has(name)) continue;
     if (spec.type === 'color') {
       if (budget < 1) {
         colors[name] = rebuild('NOT_CLASSIFIED');
@@ -413,6 +415,49 @@ export async function classifyParamBindings(
   const hasSwitches = Object.keys(switches).length > 0;
   if (!Object.keys(colors).length && !hasSwitches) return undefined;
   return { version: 'kiln.param-bindings.v1', colors, ...(hasSwitches ? { switches } : {}) };
+}
+
+/** The parameters a recorded report left `NOT_CLASSIFIED`, colours first, in its own order. */
+export function unclassifiedParams(bindings: ParamBindingsV1 | undefined): string[] {
+  if (!bindings) return [];
+  return [...Object.entries(bindings.colors), ...Object.entries(bindings.switches ?? {})].flatMap(
+    ([name, binding]) =>
+      binding.mode === 'rebuild' && binding.reason === 'NOT_CLASSIFIED' ? [name] : [],
+  );
+}
+
+/**
+ * A recorded report with every `NOT_CLASSIFIED` parameter classified, with no build budget,
+ * against the GLB the report was judged on. The parameters it had classified are kept, except
+ * that a node two parameters now both show or hide is carried by neither.
+ */
+export async function completeParamBindings(
+  recorded: ParamBindingsV1,
+  declaration: ParamsDeclarationV1,
+  defaultGlb: Uint8Array,
+  buildWith: (values: Record<string, ParamValue>) => Promise<Uint8Array>,
+): Promise<ParamBindingsV1> {
+  const missing = new Set(unclassifiedParams(recorded));
+  if (!missing.size) return recorded;
+  const fresh = await classifyParamBindings(declaration, defaultGlb, buildWith, { only: missing });
+  const colors = { ...recorded.colors, ...pick(fresh?.colors, recorded.colors) };
+  const switches = { ...recorded.switches, ...pick(fresh?.switches, recorded.switches) };
+  refuseSharedNodes(switches);
+  return {
+    version: 'kiln.param-bindings.v1',
+    colors,
+    ...(Object.keys(switches).length ? { switches } : {}),
+  };
+}
+
+/** The entries of `fresh` that `recorded` names: a recorded report decides which are reported. */
+function pick<T>(
+  fresh: Record<string, T> | undefined,
+  recorded: Record<string, unknown> | undefined,
+): Record<string, T> {
+  return Object.fromEntries(
+    Object.entries(fresh ?? {}).filter(([name]) => recorded && Object.hasOwn(recorded, name)),
+  );
 }
 
 /** A recorded report read back from a manifest anyone can write; undefined unless well formed. */

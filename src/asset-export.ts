@@ -15,11 +15,13 @@ import type { ShapeBindingV1 } from './param-shapes';
 import { type ParamsDeclarationV1, type ParamValue, validateParamsDeclaration } from './params';
 import {
   addPresetVariants,
+  completeParamBindings,
   factorColorBindings,
   switchBindings,
   taggedColorMaterials,
   taggedSwitchNodes,
   tagGltfParams,
+  unclassifiedParams,
   validateParamBindings,
   type BoundMaterialV1,
   type BoundNodeV1,
@@ -89,6 +91,14 @@ export interface AssetGlbExportOptions extends RuntimeThreeOptionsV1 {
    * re-serializes the GLB, so the plain runtime profile only: no `target`, no `draws`.
    */
   paramBuilds?: (values: Record<string, ParamValue>) => Promise<Uint8Array>;
+  /**
+   * Builds of the saved source at one parameter's value, the others at their defaults, used
+   * only when the save left parameters `NOT_CLASSIFIED` (its build budget was spent): the
+   * export classifies those against the saved GLB with no budget, after checking that a build
+   * at the defaults is the saved GLB. Without it, or `paramBuilds`, such a runtime export
+   * refuses and names them rather than leave them out. The saved revision is not changed.
+   */
+  classifyBuilds?: (values: Record<string, ParamValue>) => Promise<Uint8Array>;
 }
 export type AssetGlbExport =
   | { profile: 'editable'; glb: Uint8Array }
@@ -171,6 +181,35 @@ async function withCarriedShapes(
     glb: result.glb,
     ...(Object.keys(result.shapes).length ? { shapes: result.shapes } : {}),
   };
+}
+
+/**
+ * The recorded parameter bindings, with any the save left `NOT_CLASSIFIED` classified from
+ * builds of the saved source. Refuses, naming them, when it has no builds or the build at the
+ * defaults is not the saved GLB the report is judged on: never a file that silently omits them.
+ */
+async function classifiedBindings(
+  record: AssetRecord,
+  glb: Uint8Array,
+  options: AssetGlbExportOptions,
+): Promise<ParamBindingsV1 | undefined> {
+  const recorded = validateParamBindings(record.manifest.build?.paramBindings);
+  const missing = unclassifiedParams(recorded);
+  if (!recorded || !missing.length) return recorded;
+  const named = `${missing.join(', ')} (NOT_CLASSIFIED: the save spent its build budget for classifying parameters)`;
+  const builds = options.classifyBuilds ?? options.paramBuilds;
+  if (!builds)
+    throw new Error(
+      `This revision's save did not classify ${named}, and this runtime export has no build of the saved source to classify them with. Export it where Kiln builds the source: kiln export with --profile runtime, or kiln_export with profile runtime.`,
+    );
+  const declaration = validateParamsDeclaration(record.manifest.build?.params);
+  if (!declaration)
+    throw new Error(`This revision's save did not classify ${named}, and records no parameters.`);
+  if ((await sha256(await builds({}))) !== record.manifest.files['asset.glb']!.sha256)
+    throw new Error(
+      `This revision's save did not classify ${named}, and this engine builds its source to other bytes than the saved GLB, so it cannot classify them against it. Save the source again under this engine, then export that revision.`,
+    );
+  return completeParamBindings(recorded, declaration, glb, builds);
 }
 
 /**
@@ -436,7 +475,7 @@ export async function exportAssetGlb(
 
   // Tag carried parameters on the saved file's own materials and nodes before anything
   // re-derives them, so the tags follow each through draw reduction and the three target.
-  const bindings = validateParamBindings(record.manifest.build?.paramBindings);
+  const bindings = await classifiedBindings(record, bytes, options);
   const carriedColors = factorColorBindings(bindings);
   const carriedSwitches = switchBindings(bindings);
   if (Object.keys(carriedColors).length || Object.keys(carriedSwitches).length) {

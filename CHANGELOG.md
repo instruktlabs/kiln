@@ -7,6 +7,19 @@ does not publish a package.
 
 ## Unreleased
 
+- **A runtime export no longer drops parameters its save left unclassified.** A save spends at
+  most 16 builds on classifying colours and options and records the rest as `NOT_CLASSIFIED`;
+  the runtime export read only that record, so a kit whose sweep reports every colour as
+  carried exported with only the first colours tagged and its sidecar listed only those. The
+  runtime export now classifies those parameters from the saved source, with no budget, after
+  checking that a build at the defaults is the saved GLB: `kiln export --profile runtime`,
+  `kiln_export`, `kiln_export_to` and their resource reads do this, and so do runtime project
+  bundles (`kiln project export --profile runtime` and the MCP project package) and the
+  runtime files of `kiln view`. The library takes the builds as `classifyBuilds`, a project
+  bundle entry as `classifyBuilds` and `exportWorkspaceProjectBundle` as `variants`. An
+  export that cannot build the source refuses and names the parameters. The save names them in
+  its first build warning.
+
 ## 1.10.0 (2026-11-28)
 
 - **The MCP server serves Kiln's skills over MCP.** It implements the MCP Skills extension

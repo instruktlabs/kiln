@@ -201,7 +201,14 @@ materials of each carried colour and the nodes of each carried toggle or choice 
 them as `params.colors`, `params.switches` and `params.presets`, and names any parameter a
 derived file lost in `params.dropped`
 ([colours](programs.md#colours-a-glb-carries),
-[options and presets](programs.md#options-and-presets-a-glb-carries)). Asked to carry sizes
+[options and presets](programs.md#options-and-presets-a-glb-carries)). A parameter the save
+left `NOT_CLASSIFIED` (its build budget was spent) is classified by the export itself: the CLI,
+`kiln_export`, `kiln_export_to`, their resource reads, runtime project bundles and the runtime
+files of `kiln view` build the saved source under this engine at each of its values, once a
+build at the defaults is checked to be the saved GLB, and the canonical record is unchanged. An
+export that cannot build the source (a binary-only revision, another engine's bytes, or the
+library function without `classifyBuilds`) refuses and names those parameters instead of
+leaving them out. Asked to carry sizes
 (`--carry-shapes`, MCP `carryShapes: true`, library option `paramBuilds`), the plain runtime
 profile rebuilds the saved
 source at each `range` and `int` parameter's ends, writes each size that moves in straight

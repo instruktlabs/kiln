@@ -270,12 +270,15 @@ export async function projectMain(argv: readonly string[]): Promise<number> {
       const profile = flags.profile ?? 'editable';
       if (profile !== 'editable' && profile !== 'runtime')
         throw new Error('Project profile must be editable or runtime');
-      const bytes = await exportWorkspaceProjectBundle(
-        workspace,
-        localAssetLibrary(),
-        positional[0]!,
-        { revisionId: flags.revision, profile },
-      );
+      const library = localAssetLibrary();
+      const bytes = await exportWorkspaceProjectBundle(workspace, library, positional[0]!, {
+        revisionId: flags.revision,
+        profile,
+        // A revision whose save left parameters NOT_CLASSIFIED is classified from its source.
+        ...(profile === 'runtime'
+          ? { variants: (await import('./variant-build')).localVariantBuilder(library) }
+          : {}),
+      });
       const path = resolve(flags.out);
       await writeNewDestinationsAtomic([{ path, data: bytes }]);
       console.log(JSON.stringify({ ok: true, profile, path, bytes: bytes.length }));

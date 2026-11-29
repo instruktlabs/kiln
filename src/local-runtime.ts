@@ -31,6 +31,7 @@ import {
   type WorkspaceLocation,
 } from './workspace-location';
 import { exportWorkspaceProjectBundle } from './project-bundle-node';
+import { createVariantBuilder } from './variant-build';
 
 export interface LocalExecution {
   mode: 'in-process' | 'subprocess' | 'isolated';
@@ -259,7 +260,7 @@ export function createLocalToolContext(
     totalMemoryLimited: false,
     cacheScope: 'process',
   };
-  return {
+  const context: KilnToolContext & { localExecution: LocalExecution } = {
     ...base,
     workspace,
     projectStore,
@@ -270,6 +271,11 @@ export function createLocalToolContext(
             exportWorkspaceProjectBundle(workspace, base.assetLibrary!, projectId, {
               revisionId,
               profile,
+              // A revision whose save left parameters NOT_CLASSIFIED is classified from its
+              // source with this host's own context, as kiln_export does.
+              ...(profile === 'runtime'
+                ? { variants: createVariantBuilder(base.assetLibrary!, async () => context) }
+                : {}),
             })
         : undefined),
     materialLibrary:
@@ -299,6 +305,7 @@ export function createLocalToolContext(
     evaluatorCacheIdentity: `kiln-local-${process.pid}-${++scope}:${JSON.stringify({ mode, optimize, instance, geometryPolicy, indexPolicy, qa: env.KILN_QA_MODE, deadlineMs, heapMb })}`,
     localExecution,
   };
+  return context;
 }
 
 /** Packaged Node provenance is independent of reuse; non-disk hosts scan on first save. */

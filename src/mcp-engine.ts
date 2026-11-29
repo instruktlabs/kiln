@@ -36,6 +36,7 @@ import { describeInputError, schemaFields } from './tools/actions';
 import {
   buildProgramGlb,
   carriedShapesRuntimeExport,
+  savedRuntimeExport,
   createKilnProgramToolRegistry,
   createKilnOperationToolRegistry,
   type KilnToolContext,
@@ -213,16 +214,21 @@ export function createKilnToolHost(
       if (uri.startsWith('kiln://assets/')) {
         if (!context.assetLibrary) throw new Error(`No asset library serves ${uri} here.`);
         const query = uri.indexOf('?');
-        if (query >= 0) {
-          // Only a runtime link that carries sizes takes a query; its read rebuilds the source.
-          const match =
-            /^kiln:\/\/assets\/([a-z][a-z0-9_-]{0,79})\/([a-z][a-z0-9_-]{0,79})\/([a-z][a-z0-9_-]{0,79})\/(runtime\.glb|runtime\.kiln-metadata\.json)$/.exec(
-              uri.slice(0, query),
-            );
-          if (!match || uri.slice(query + 1) !== CARRY_SHAPES_QUERY)
-            throw new Error('Invalid asset resource URI');
+        // Runtime links are read through this host's engine: one that carries sizes (the only
+        // link that takes a query) rebuilds the source, and so does one whose save left
+        // parameters NOT_CLASSIFIED. Every other link is a plain read.
+        const match =
+          /^kiln:\/\/assets\/([a-z][a-z0-9_-]{0,79})\/([a-z][a-z0-9_-]{0,79})\/([a-z][a-z0-9_-]{0,79})\/(runtime\.glb|runtime\.kiln-metadata\.json)$/.exec(
+            query >= 0 ? uri.slice(0, query) : uri,
+          );
+        if (query >= 0 && (!match || uri.slice(query + 1) !== CARRY_SHAPES_QUERY))
+          throw new Error('Invalid asset resource URI');
+        if (match) {
           const record = await context.assetLibrary.read(match[1]!, match[2]!, match[3]!);
-          const output = await carriedShapesRuntimeExport(record, requestContext);
+          const output =
+            query >= 0
+              ? await carriedShapesRuntimeExport(record, requestContext)
+              : await savedRuntimeExport(record, requestContext);
           if (output.profile !== 'runtime') throw new Error('Expected runtime export');
           return match[4] === 'runtime.glb'
             ? {

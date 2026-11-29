@@ -5,6 +5,7 @@ import {
   type AssetRecord,
 } from './assets';
 import { exportAssetGlb, type AssetGlbExport } from './asset-export';
+import { revisionBuilds, type VariantBuilder } from './variant-build';
 
 export interface AssetLink {
   type: 'resource_link';
@@ -126,6 +127,11 @@ export function programBuildLink(
 export async function readAssetResource(
   library: AssetLibrary,
   uri: string,
+  /**
+   * `variants`: source builds, for a runtime file whose save left parameters `NOT_CLASSIFIED`.
+   * Without them such a runtime file is refused by name.
+   */
+  options: { variants?: VariantBuilder } = {},
 ): Promise<{ bytes: Uint8Array; mimeType: string; name: string }> {
   const match =
     /^kiln:\/\/assets\/([a-z][a-z0-9_-]{0,79})\/([a-z][a-z0-9_-]{0,79})\/([a-z][a-z0-9_-]{0,79})\/(asset\.glb|runtime\.glb|runtime\.kiln-metadata\.json|source\.kiln\.js|preview\.png|manifest\.json|editable\.zip)$/.exec(
@@ -138,7 +144,12 @@ export async function readAssetResource(
   const name = match[4]!;
   const record = await library.read(collection, asset, revision);
   if (name === 'runtime.glb' || name === 'runtime.kiln-metadata.json') {
-    const output = await exportAssetGlb(record, { profile: 'runtime' });
+    const output = await exportAssetGlb(record, {
+      profile: 'runtime',
+      ...(options.variants
+        ? { classifyBuilds: revisionBuilds(options.variants, collection, record) }
+        : {}),
+    });
     if (output.profile !== 'runtime') throw new Error('Expected runtime export');
     return {
       bytes: name === 'runtime.glb' ? output.glb : output.metadata.bytes,
