@@ -99,6 +99,8 @@ free, open source and account-free.
 
 ## Install
 
+To try the authoring workflow before setting up the full package locally, you can [run the Kiln 3D Asset Author skill in your browser](https://socialistic.ai/en/skill/kiln-author-asset-24ad6d?utm_source=github&utm_medium=readme&utm_campaign=20261204-3d-modeling-social-skills&utm_content=hyperlink) to draft and revise a `.kiln.js` program.
+
 Use Node.js 22 or 24 LTS and npm. See [supported versions and platforms](docs/install.md)
 for the complete compatibility range. Bun is only needed to work on Kiln itself.
 
