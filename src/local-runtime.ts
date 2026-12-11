@@ -9,6 +9,7 @@ import {
 } from './evaluator/protocol';
 import { renderGLBViaSubprocess } from './evaluator/subprocess';
 import { renderGLBViaIsolatedEvaluator } from './evaluator/isolation';
+import { renderGLBViaFloo } from './evaluator/floo';
 import { renderGLBInProcess, resolveEvaluatorMode, type RenderGlbOptions } from './render';
 import { FileProgramStore } from './program-store-node';
 import { createCachedEvaluatorPort, MemoryBuildCache } from './build-cache';
@@ -34,7 +35,7 @@ import { exportWorkspaceProjectBundle } from './project-bundle-node';
 import { createVariantBuilder } from './variant-build';
 
 export interface LocalExecution {
-  mode: 'in-process' | 'subprocess' | 'isolated';
+  mode: 'in-process' | 'subprocess' | 'isolated' | 'floo';
   terminable: boolean;
   deadlineMs?: number;
   nodeHeapMb?: number;
@@ -240,6 +241,7 @@ export function createLocalToolContext(
       const limits = { deadlineMs, maxGlbBytes, maxResponseBytes, ...controls };
       try {
         if (mode === 'isolated') return await renderGLBViaIsolatedEvaluator(code, resolved, limits);
+        if (mode === 'floo') return await renderGLBViaFloo(code, resolved, { ...limits, env });
         return await renderGLBViaSubprocess(code, resolved, {
           ...limits,
           ...(!process.versions.bun ? { maxHeapMb: heapMb } : {}),
