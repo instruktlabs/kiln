@@ -1,6 +1,10 @@
 # Kiln roadmap
 
-Updated 29 November 2026 after the public 1.10.1 release.
+As of 15 December 2026, most development time goes to
+[Greenware](https://github.com/instruktlabs/greenware), Kiln’s successor.
+Kiln will still receive updates.
+
+The release summary below covers Kiln 1.10.1 (29 November 2026).
 Scene performance evidence below retains its original candidate scope; Cabin in
 the Woods carries its own 1.2.3 review report.
 [CHANGELOG.md](CHANGELOG.md) defines engine release behavior.

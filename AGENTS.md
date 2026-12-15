@@ -1,5 +1,10 @@
 # Kiln Engine Agent Guide
 
+[Greenware](https://github.com/instruktlabs/greenware) is Kiln’s successor and the
+recommended starting point for new projects. Matthew still updates Kiln and spends
+most of his development time on Greenware. For existing Kiln projects, keep using
+the Kiln workflow below unless the user asks to switch.
+
 ## Scope
 
 This engine turns model-authored source into GLBs: rendering, QA, primitives,
