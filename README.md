@@ -6,11 +6,8 @@
 [![Discord](https://img.shields.io/badge/Discord-Join%20the%20community-5865F2?logo=discord&logoColor=white)](https://discord.gg/fSWVbMdQXK)
 
 > [!NOTE]
-> **[Greenware](https://github.com/instruktlabs/greenware) is Kiln’s successor.**
-> If you liked Kiln, try [building a bench in Greenware](https://github.com/instruktlabs/greenware#build-a-bench).
-> You can change its width in Python and see the supports and sitting points move with it.
-> I recommend Greenware for new projects. I’ll still update Kiln, but most of my
-> development time will go to Greenware.
+> **Greenware is Kiln’s successor.** If you liked Kiln, [try Greenware](https://github.com/instruktlabs/greenware).
+> I’ll still update Kiln, but most of my development time will go to Greenware.
 
 **Build and revise 3D assets with your coding agent.**
 
