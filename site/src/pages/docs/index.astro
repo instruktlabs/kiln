@@ -4,7 +4,7 @@ import PageHeader from "../../components/PageHeader.astro";
 import { getCollection } from "astro:content";
 import DocsLayout from "../../layouts/DocsLayout.astro";
 import { DOC_GROUPS } from "../../lib/docs-navigation";
-import { VERSION, RELEASE_URL } from "../../lib/config";
+import { VERSION, RELEASE_URL, GREENWARE_PYPI, GREENWARE_REPO, GREENWARE_SITE } from "../../lib/config";
 const available = new Set((await getCollection("docs")).map((page) => page.id));
 ---
 
@@ -14,6 +14,16 @@ const available = new Set((await getCollection("docs")).map((page) => page.id));
 >
   <PageHeader>Docs<DocsMobileNav slot="navigation" /></PageHeader>
   <p>Latest published package: <a href={RELEASE_URL}>Kiln {VERSION}</a>.</p>
+  <p>
+    For a new project, <a href={GREENWARE_SITE}>Greenware</a> is Kiln’s successor,
+    a Python package. Kiln still receives updates. Existing Kiln workspaces can
+    keep this documentation.
+  </p>
+  <nav class="not-prose mt-3 flex flex-wrap items-center gap-x-8 gap-y-1" aria-label="Greenware">
+    <a class="text-link" href={GREENWARE_SITE}>Site <span aria-hidden="true">↗</span></a>
+    <a class="text-link" href={GREENWARE_REPO}>GitHub <span aria-hidden="true">↗</span></a>
+    <a class="text-link" href={GREENWARE_PYPI}>PyPI <span aria-hidden="true">↗</span></a>
+  </nav>
   <p>
     Start with an asset workspace, then use the same source through rendering,
     revision and export. These pages are built from the engine repository’s

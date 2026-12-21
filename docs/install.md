@@ -1,5 +1,11 @@
 # Install Kiln for your coding agent
 
+For a new project, [Greenware](https://greenware.dev/) is Kiln’s successor, a
+Python package (`pip install greenware`). Kiln still receives updates. Existing
+Kiln workspaces can keep this install path.
+[GitHub](https://github.com/instruktlabs/greenware) ·
+[PyPI](https://pypi.org/project/greenware/).
+
 This guide covers the stable `@instruktlabs/kiln` package. Feature-specific
 minimum versions are noted where they matter.
 Use a version available in the [npm registry](https://www.npmjs.com/package/@instruktlabs/kiln),
