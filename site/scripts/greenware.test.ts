@@ -38,7 +38,7 @@ test('docs start pages point new projects at Greenware and keep the Kiln install
   expect(docsIndex).toContain('GREENWARE_SITE');
   expect(docsIndex).toContain('GREENWARE_REPO');
   expect(docsIndex).toContain('GREENWARE_PYPI');
-  expect(docsIndex).toContain('aria-label="Greenware"');
+  expect(docsIndex).toContain('aria-label="Greenware package links"');
   expect(docsIndex).toContain('gap-x-8');
   expect(docsIndex).not.toMatch(/\n\s*·\s*\n/);
   expect(docsIndex).toContain('Greenware');
