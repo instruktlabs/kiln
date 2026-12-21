@@ -8,6 +8,10 @@ export const DISCORD = 'https://discord.gg/fSWVbMdQXK';
 export const ASSET_BASE = 'https://assets.kilnstudio.tools';
 /** The Holodeck scene shelf, where Kiln assets are placed in walkable worlds. */
 export const HOLODECK_SITE = 'https://holodeck.kilnstudio.tools/';
+/** Greenware is Kiln’s successor: public site, source repository and PyPI package. */
+export const GREENWARE_SITE = 'https://greenware.dev/';
+export const GREENWARE_REPO = 'https://github.com/instruktlabs/greenware';
+export const GREENWARE_PYPI = 'https://pypi.org/project/greenware/';
 export const PACKS_ENABLED = !['0', 'false'].includes(import.meta.env.KILN_SITE_PACKS ?? '1');
 /** Published npm releases also attach the exact archive and checksum to GitHub. */
 export const PACKAGE_TARBALL = `instruktlabs-kiln-${VERSION}.tgz`;

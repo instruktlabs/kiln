@@ -44,6 +44,10 @@ export function buildIndexFiles(pages, { lastmod } = {}) {
   const llms = [
     '# Kiln', '',
     home?.description ?? 'Build and revise 3D assets with your coding agent.', '',
+    'Greenware is Kiln’s successor, a Python package. I’ll still maintain Kiln; most of my development time now goes to Greenware.',
+    `- [Greenware](https://greenware.dev/)`,
+    `- [Greenware repository](https://github.com/instruktlabs/greenware)`,
+    `- [greenware on PyPI](https://pypi.org/project/greenware/)`, '',
     '## Documentation', '', ...docs.map(link), '',
     ...(guides.length ? ['## Guides', '', ...guides.map(link), ''] : []),
     '## Assets and scenes', '', ...catalog.map(link), '',

@@ -46,9 +46,9 @@ test('the H-7 listing explains desktop-only play and the work-in-progress status
   expect(listing).toContain('Hardware compatibility is still being tested');
 });
 
-test('the wider primary nav opens at 64rem with matching responsive CSS and menu scripts', async () => {
+test('the wider primary nav opens at 72rem with matching responsive CSS and menu scripts', async () => {
   const stylesheet = await readFile(new URL('../src/styles/global.css', import.meta.url), 'utf8');
   const layout = await readFile(new URL('../src/layouts/BaseLayout.astro', import.meta.url), 'utf8');
-  expect(stylesheet).toContain('--breakpoint-nav: 64rem;');
-  expect([...layout.matchAll(/matchMedia\("\(min-width: (\d+rem)\)"\)/g)].map((match) => match[1])).toEqual(['64rem', '64rem']);
+  expect(stylesheet).toContain('--breakpoint-nav: 72rem;');
+  expect([...layout.matchAll(/matchMedia\("\(min-width: (\d+rem)\)"\)/g)].map((match) => match[1])).toEqual(['72rem', '72rem']);
 });
