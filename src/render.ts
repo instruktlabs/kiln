@@ -2329,7 +2329,7 @@ export async function renderGLBInProcess(
   };
 }
 
-export type EvaluatorMode = 'in-process' | 'subprocess' | 'isolated';
+export type EvaluatorMode = 'in-process' | 'subprocess' | 'isolated' | 'floo';
 
 /** Resolve the trusted host evaluator flag. Unknown values fail closed. */
 export function resolveEvaluatorMode(
@@ -2339,6 +2339,7 @@ export function resolveEvaluatorMode(
   if (value === undefined || value === '' || value === 'in-process') return 'in-process';
   if (value === 'subprocess') return 'subprocess';
   if (value === 'isolated') return 'isolated';
+  if (value === 'floo') return 'floo';
   throw new Error('Invalid KILN_EVALUATOR_MODE.');
 }
 
@@ -2357,6 +2358,10 @@ export async function renderGLB(code: string, opts: RenderGlbOptions = {}): Prom
   if (mode === 'subprocess') {
     const { renderGLBViaSubprocess } = await import('./evaluator/subprocess');
     return renderGLBViaSubprocess(code, opts);
+  }
+  if (mode === 'floo') {
+    const { renderGLBViaFloo } = await import('./evaluator/floo');
+    return renderGLBViaFloo(code, opts);
   }
   const { renderGLBViaIsolatedEvaluator } = await import('./evaluator/isolation');
   return renderGLBViaIsolatedEvaluator(code, opts);

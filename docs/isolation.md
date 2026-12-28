@@ -39,6 +39,7 @@ The program is a string. Kiln does not install or `import` anything the program 
 | --- | --- | --- |
 | `subprocess` (default for the CLI and MCP server) | A separate Node process started for the request (`src/evaluator/subprocess.ts`) | A process, not a sandbox |
 | `isolated` | The same worker inside a Linux user, PID, network, mount, IPC, UTS and cgroup namespace (`src/evaluator/isolation.ts`) | Kernel namespaces, when the host qualifies them |
+| `floo` | A one-shot [Floo](https://getfloo.com) sandbox micro-VM created for the request (`src/evaluator/floo.ts`) | A remote micro-VM with no network, terminated after the request |
 | `in-process` | The host process | None. It is for trusted code and has no deadline |
 
 ### Subprocess mode
@@ -85,6 +86,25 @@ The runtime root is fixed at `/app` and the tools at fixed paths, so this mode i
 a prepared container image. Each hosting environment must qualify it; passing the probes on
 one machine says nothing about another.
 
+### Floo mode
+
+Opt-in remote isolation for hosts that cannot qualify `isolated` mode (for example macOS or
+Windows) or that do not want model-written programs on the host at all. Set
+`KILN_EVALUATOR_MODE=floo` and `FLOO_KEY` (or `FLOO_API_KEY`) to a Floo API key; a key that
+belongs to a person rather than one organization also needs `FLOO_ORG_ID`. Without a key the
+mode fails closed with `ISOLATION_UNAVAILABLE` and never runs the program elsewhere.
+
+Each request creates a fresh sandbox with `block_network: true`, writes the same v2 evaluator
+request the subprocess worker reads on stdin to a sandbox file, runs the packaged worker from
+a Node image with the Kiln release matching the host installed into it, reads the v2 result
+back from a sandbox file, and terminates the sandbox. The host environment, filesystem and
+credentials are not in the sandbox; only the request (program and options) leaves the host,
+and it goes to Floo's API. The deadline bounds the worker execution; sandbox provisioning and
+the first image build (minutes, then cached by Floo) happen before it. `KILN_FLOO_APP` names
+the Floo app sandboxes belong to (default `kiln-evaluator`), `KILN_FLOO_PACKAGE` overrides the
+installed Kiln package spec, and `KILN_FLOO_IMAGE` overrides the whole Dockerfile. Sandboxes
+are a paid Floo feature (Pro plan and up) and each evaluation bills as sandbox usage.
+
 ## Limits
 
 - **Default local modes are not a security sandbox.** A subprocess is terminable and
@@ -99,6 +119,6 @@ one machine says nothing about another.
 - **The render service is separate.** GPU views render a self-contained GLB the evaluator
   already produced; the program is never executed there.
 
-Run programs you do not trust only in `isolated` mode on a qualified Linux host, or in your
-own container or virtual machine with no credentials. Details and the environment variables
+Run programs you do not trust only in `isolated` mode on a qualified Linux host, in `floo`
+mode, or in your own container or virtual machine with no credentials. Details and the environment variables
 are in the [runtime contract](runtime.md#local-defaults) and the [SDK](sdk.md#execution-and-dependencies).
