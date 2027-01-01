@@ -127,7 +127,7 @@ async function main() {
   writeFileSync(join(dir, 'report.json'), JSON.stringify(report, null, 2));
   writeFileSync(join(dir, 'front.png'), preview);
   log(report);
-  for (const issue of fit.faults) console.log(issue.message);
+  console.log(fit.summary);
   console.log(
     `Draft at ${dir} (${fileBytes.length} bytes). GLB validation passed. ${fit.faults.length} fit faults across ${fit.samples} poses.`,
   );

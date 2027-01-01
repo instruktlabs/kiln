@@ -3,7 +3,7 @@ import { MeshBVH } from 'three-mesh-bvh';
 import type { RecordData, Shape } from '../record/data.js';
 
 interface Fault {
-  kind: 'short' | 'distance' | 'inside' | 'unused' | 'floats';
+  kind: 'apart' | 'short' | 'distance' | 'inside' | 'unused' | 'floats';
   a: number;
   b: number;
   mm: number;
@@ -110,7 +110,15 @@ function arcTest(box: Placed, fixed: Placed, origin: Vector3, axis: Vector3, tur
 export function inspectFit(record: RecordData) {
   const shapes = record.shapes.map(geometry);
   const { things, moves } = record;
-  const names = (i: number) => things[i].name;
+  function names(i: number): string {
+    const t = things[i];
+    return t.parent > 0 ? `${names(t.parent)}.${t.name}` : t.name;
+  }
+  const location = (s: RecordData['things'][number]['source']) =>
+    [s.file.split('/').pop(), s.line].join(':');
+  const here = (i: number) => `${names(i)} (${location(things[i].source)})`;
+  const mm = (m: number) => String(+(m * 1000).toFixed(2));
+
   const children = things.map(() => [] as number[]);
   for (const [i, t] of things.entries()) if (t.parent >= 0) children[t.parent].push(i);
   const ids = things.flatMap((t, i) => (t.shape === undefined ? [] : [i]));
@@ -175,10 +183,28 @@ export function inspectFit(record: RecordData) {
       b: -1,
       mm: 0,
       when: 0,
-      message: `${u.name} at ${u.source.file}:${u.source.line} was made but never added.`,
+      message: `${u.name} (${location(u.source)}) was made but never added to anything.`,
     });
   }
-  for (const link of record.joins) connect(link.a, link.b);
+  const broken = new Set<number>();
+  for (const { a, b, fitted } of record.joins) {
+    if (fitted) {
+      const d = distance(rest(a), rest(b));
+      if (d > tolerance) {
+        broken.add(a);
+        faults.push({
+          kind: 'apart',
+          a,
+          b,
+          mm: d * 1000,
+          when: 0,
+          message: `${names(a)} was made to meet ${names(b)} but is ${mm(d)} mm away from it now (${location(things[a].source)}).`,
+        });
+        continue;
+      }
+    }
+    connect(a, b);
+  }
   const permitted = new Set<string>();
   let intos = 0;
   for (const item of record.intos)
@@ -196,7 +222,7 @@ export function inspectFit(record: RecordData) {
           b: target,
           mm: gap * 1000,
           when: 0,
-          message: `${names(item.id)} stops ${(gap * 1000).toFixed(2)} mm short of ${names(target)}.`,
+          message: `${names(item.id)} is said to go into ${names(target)} but ends ${mm(gap)} mm away from it (${location(things[item.id].source)}).`,
         });
       else intos++;
     }
@@ -311,7 +337,7 @@ export function inspectFit(record: RecordData) {
           b,
           mm: -gap * 1000,
           when,
-          message: `${names(a)} overlaps ${names(b)} by ${(-gap * 1000).toFixed(2)} mm.`,
+          message: `${here(a)} goes ${mm(-gap)} mm into ${here(b)}.`,
         });
     }
   for (const m of moves)
@@ -362,6 +388,7 @@ export function inspectFit(record: RecordData) {
       seen.add(n);
       for (const j of linked[n]) group.add(j);
     }
+    if ([...group].some((id) => broken.has(id))) continue;
     let min = Infinity,
       a = i,
       b = i;
@@ -380,8 +407,28 @@ export function inspectFit(record: RecordData) {
       b,
       mm: min * 1000,
       when: 0,
-      message: `${names(a)} has no support. ${names(b)} is ${(min * 1000).toFixed(2)} mm away.`,
+      message: `${here(a)} touches nothing and stands on nothing. The nearest is ${names(b)}, ${mm(min)} mm away.`,
     });
   }
-  return { samples, intos, faults, connections, distances };
+  // Group the text without discarding individual measurements in the record.
+  const groups = new Map<string, { text: string; count: number }>();
+  for (const f of faults) {
+    const k =
+      f.a < 0
+        ? f.message
+        : [
+            f.kind,
+            ...[f.a, f.b].map((id) => `${things[id].source.file}:${things[id].source.line}`),
+            f.mm.toFixed(2),
+          ].join('|');
+    const group = groups.get(k);
+    if (group) group.count++;
+    else groups.set(k, { text: f.message, count: 1 });
+  }
+  const summary =
+    Array.from(
+      groups.values(),
+      (g) => g.text + (g.count > 1 ? ` ${g.count - 1} more from the same two lines.` : ''),
+    ).join('\n') || 'All measured fits hold, nothing is wrong.';
+  return { samples, intos, faults, connections, distances, summary };
 }

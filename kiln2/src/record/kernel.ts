@@ -51,7 +51,17 @@ function positive(n: number) {
 let source = { file: '', line: 1 };
 const created = new Set<Piece>();
 const anchors = new WeakMap<Vector3, Piece>();
+// A side used for a dimension alone is not a join. Keep the measured
+// owner only if the new box actually lands on its face at placement.
+const sides = new Map<Piece, number>();
+function side(piece: Piece, axis: number, high: boolean) {
+  sides.set(piece, (sides.get(piece) ?? 0) | (1 << (2 * axis + Number(high))));
+  const bounds = piece.bounds;
+  return (high ? bounds.max : bounds.min).getComponent(axis);
+}
 class Piece {
+  fitted: Piece[] = [];
+  measured?: Map<Piece, number>;
   source = source;
   anchors: Piece[] = [];
   name = '';
@@ -102,22 +112,22 @@ class Piece {
     return outermost(this, from, way);
   }
   get left() {
-    return this.bounds.min.x;
+    return side(this, 0, false);
   }
   get right() {
-    return this.bounds.max.x;
+    return side(this, 0, true);
   }
   get bottom() {
-    return this.bounds.min.y;
+    return side(this, 1, false);
   }
   get top() {
-    return this.bounds.max.y;
+    return side(this, 1, true);
   }
   get back() {
-    return this.bounds.min.z;
+    return side(this, 2, false);
   }
   get front() {
-    return this.bounds.max.z;
+    return side(this, 2, true);
   }
   get mid() {
     return this.bounds.getCenter(new Vector3());
@@ -158,6 +168,28 @@ class Piece {
     if (w.into) piece.targets = [w.into].flat();
     this.children.push(piece);
     piece.parent = this;
+    if (piece.measured) {
+      const bounds = piece.bounds;
+      for (const [owner, mask] of piece.measured) {
+        if (owner === piece || !owner.geometry) continue;
+        const other = owner.bounds;
+        const overlap = bounds.clone().intersect(other.clone().expandByScalar(1e-6));
+        if (overlap.isEmpty()) continue;
+        for (let k = 0; k < 6; k++) {
+          if (!(mask & (1 << k))) continue;
+          const axis = k >> 1;
+          const fixed = (k % 2 ? other.max : other.min).getComponent(axis);
+          const end = (k % 2 ? bounds.min : bounds.max).getComponent(axis);
+          if (Math.abs(end - fixed) > 1e-6) continue;
+          const width = overlap.getSize(new Vector3());
+          if (width.getComponent((axis + 1) % 3) > 1e-6 && width.getComponent((axis + 2) % 3) > 1e-6) {
+            piece.fitted.push(owner);
+            break;
+          }
+        }
+      }
+      delete piece.measured;
+    }
     return piece;
   }
   offer(places: Record<string, Piece | P>) {
@@ -199,6 +231,7 @@ function box(bounds: V | Bounds, ink?: Ink) {
     ? bounds.map((v) => centred(v))
     : [bounds.x, bounds.y, bounds.z];
   const piece = new Piece(new BoxGeometry(...[x, y, z].map(([a, b]) => positive(b - a))), ink);
+  if (sides.size) piece.measured = new Map(sides);
   piece.matrix.makeTranslation((x[0] + x[1]) / 2, (y[0] + y[1]) / 2, (z[0] + z[1]) / 2);
   return piece;
 }
@@ -347,9 +380,14 @@ function finish(root: unknown, draft: boolean) {
   };
   for (const p of created)
     if (!p.parent && !ids.has(p)) {
-      record.unused.push({ name: p.name || 'piece', source: p.source });
+      record.unused.push({
+        name: p.name || (p instanceof Line && p.geometry instanceof BoxGeometry ? 'bar' : 'piece'),
+        source: p.source,
+      });
     }
   for (const [p, id] of ids) {
+    for (const other of p.fitted)
+      if (ids.has(other)) record.joins.push({ a: id, b: index(other), fitted: true });
     for (const anchor of p.anchors) record.joins.push({ a: id, b: index(anchor) });
     if (p.targets.length) record.intos.push({ id, targets: p.targets.map(index) });
     for (const m of p.moves)
@@ -448,10 +486,18 @@ const kiln = Object.freeze({
 });
 export const engine = {
   mark: (file: string, line: number) => {
+    sides.clear();
     source = { file, line };
   },
   label: (name: string, value: unknown) => {
     if (value instanceof Piece && !value.explicit) value.name = name;
+    if (Array.isArray(value)) {
+      const base = name.replace(/s$/, '');
+      for (let i = 0; i < value.length; i++) {
+        const item = value[i];
+        if (item instanceof Piece && !item.name) item.name = `${base} ${i + 1}`;
+      }
+    }
     return value;
   },
   packages: Object.assign(Object.create(null), {

@@ -142,3 +142,37 @@ test('the shared edge of an opening panel does not force sampling the entire cli
   assert.deepEqual(fit.faults, []);
   assert.ok(fit.samples < 100, String(fit.samples));
 });
+
+test('a measured join survives a later cut as evidence even if the rail has other support', async () => {
+  const fit = await run((s) =>
+    s.replace(
+      'const inFront',
+      `heel.cut(box({x:[.10,.135],y:[0,1.4],z:[-.2,.2]},wood));
+ const inFront`,
+    ),
+  );
+  const gaps = fit.faults.filter((f) => f.kind === 'apart');
+  assert.equal(gaps.length, 2, JSON.stringify(fit.faults));
+  assert.match(gaps[0].message, /leaf.bar 1.*leaf.heel.*30 mm.*gate.js:/);
+  assert.equal(fit.connections.length, 6);
+  assert.equal(fit.faults.filter((f) => f.kind === 'floats').length, 0);
+  assert.match(fit.summary, /1 more from the same two lines/);
+});
+test('a face used only as a scale does not bind a remote part', async () => {
+  const fit = await run((s) =>
+    s.replace(
+      'gate.hinge(leaf',
+      `gate.add(box({x:[-4,-3],y:[0,heel.right],z:[2,3]},wood));
+ gate.hinge(leaf`,
+    ),
+  );
+  assert.deepEqual(fit.faults, []);
+  assert.equal(fit.connections.length, 8);
+});
+test('the summary groups repeated errors and keeps both measured gaps', async () => {
+  const fit = await run((s) =>
+    s.replace('hingePost.shaft.right - 0.06', 'hingePost.shaft.right + 0.02'),
+  );
+  assert.equal(fit.faults.filter((f) => f.kind === 'short').length, 2);
+  assert.match(fit.summary, /arm.*hingePost.*20 mm.*1 more from the same two lines/);
+});
