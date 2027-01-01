@@ -121,3 +121,24 @@ test('a ring shifted off the hinge cannot hold the leaf in place', async () => {
     JSON.stringify(bad),
   );
 });
+test('the shared edge of an opening panel does not force sampling the entire clip at maximum depth', async () => {
+  const entry = 'flap.js';
+  const { value, issues } = await execute({
+    entry,
+    draft: false,
+    files: {
+      [entry]: `import {box,part,rod} from 'kiln'
+ export function flap(){
+ const p=part(),base=p.add(box([1,.25,.45]),{bottom:0});
+ const door=p.add(box([1,.025,.45]),{bottom:base.top});
+ const pin=p.add(rod([-.4,.25,-.225],[.4,.25,-.225],.004),{into:[base,door]});
+ p.hinge(door,{on:pin,toward:'+y',opens:100});
+ return p;
+ }`,
+    },
+  });
+  assert.deepEqual(issues, []);
+  const fit = inspectFit(value);
+  assert.deepEqual(fit.faults, []);
+  assert.ok(fit.samples < 100, String(fit.samples));
+});

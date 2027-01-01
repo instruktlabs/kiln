@@ -61,6 +61,52 @@ function distance(a: Placed, b: Placed) {
   if (!hit) throw Error('No triangle pair could be measured.');
   return hit.distance;
 }
+// Each corner travels on a circle. Its projection onto a fixed box axis is
+// c + a cos(t) + b sin(t). Bound the complete interval, including extrema
+// between samples. A separating plane throughout the arc rules out a hit.
+function arcTest(box: Placed, fixed: Placed, origin: Vector3, axis: Vector3, turn: number) {
+  const coordinates = fixed.axes.map((normal) => {
+    const r = extent(fixed, normal);
+    const points = [];
+    for (let i = 0; i < 8; i++) {
+      const v = box.center.clone().sub(origin);
+      for (let k = 0; k < 3; k++)
+        v.addScaledVector(box.axes[k], (i & (1 << k) ? 1 : -1) * box.geometry.half.getComponent(k));
+      const parallel = axis.clone().multiplyScalar(v.dot(axis));
+      const a = normal.dot(v.clone().sub(parallel)),
+        b = normal.dot(axis.clone().cross(v));
+      const c = normal.dot(parallel.add(origin).sub(fixed.center));
+      const phase = Math.atan2(b, a),
+        radius = Math.hypot(a, b);
+      points.push({ a, b, c, phase, radius });
+    }
+    return { r, points };
+  });
+  return (start: number, end: number) => {
+    const u = Math.min(turn * start, turn * end),
+      v = Math.max(turn * start, turn * end);
+    const cu = Math.cos(u),
+      su = Math.sin(u),
+      cv = Math.cos(v),
+      sv = Math.sin(v);
+    return coordinates.some(({ r, points }) => {
+      let lo = Infinity,
+        hi = -Infinity;
+      for (const { a, b, c, phase, radius } of points) {
+        const first = c + a * cu + b * su,
+          last = c + a * cv + b * sv;
+        lo = Math.min(lo, first, last);
+        hi = Math.max(hi, first, last);
+        const maximum = phase + Math.ceil((u - phase) / (Math.PI * 2)) * Math.PI * 2;
+        const minimum = maximum - Math.PI;
+        if (maximum <= v) hi = Math.max(hi, c + radius);
+        if ((minimum >= u ? minimum : minimum + Math.PI * 2) <= v) lo = Math.min(lo, c - radius);
+        if (lo < r - tolerance && hi > -r + tolerance) return false;
+      }
+      return true;
+    });
+  };
+}
 export function inspectFit(record: RecordData) {
   const shapes = record.shapes.map(geometry);
   const { things, moves } = record;
@@ -71,6 +117,18 @@ export function inspectFit(record: RecordData) {
   function solids(i: number): number[] {
     return things[i].shape === undefined ? children[i].flatMap(solids) : [i];
   }
+  const initial: Matrix4[] = [];
+  for (const t of things) {
+    const local = new Matrix4().fromArray(t.matrix);
+    initial.push(t.parent >= 0 ? local.premultiply(initial[t.parent]) : local);
+  }
+  const pivots = moves.map((m) => {
+    const parent = initial[things[m.id].parent] ?? new Matrix4();
+    return {
+      origin: new Vector3(...m.pivot).applyMatrix4(parent),
+      axis: new Vector3(...m.axis).transformDirection(parent),
+    };
+  });
   const moving = moves.map((m) => new Set(solids(m.id)));
   let samples = 0;
   function frame(time: number) {
@@ -156,18 +214,32 @@ export function inspectFit(record: RecordData) {
     const start = test(0);
     if (!moving.some((group) => group.has(i) !== group.has(j))) return;
     const end = test(1);
+    const affected = moving.flatMap((group, k) => (group.has(i) || group.has(j) ? [k] : []));
+    const k = affected[0],
+      onLeft = moving[k].has(i);
+    const separated =
+      threshold === 0 && affected.length === 1
+        ? arcTest(
+            rest(onLeft ? i : j),
+            rest(onLeft ? j : i),
+            pivots[k].origin,
+            pivots[k].axis,
+            (moves[k].degrees * Math.PI) / 180,
+          )
+        : undefined;
     // Recursively bound how far the moving piece can travel between samples.
     const speed = moves.reduce((sum, m, k) => {
       const group = moving[k];
       if (group.has(i) === group.has(j)) return sum;
       const obj = rest(group.has(i) ? i : j);
-      const radius = obj.center.distanceTo(new Vector3(...m.pivot)) + obj.geometry.half.length();
+      const radius = obj.center.distanceTo(pivots[k].origin) + obj.geometry.half.length();
       return sum + ((Math.abs(m.degrees) * Math.PI) / 180) * radius;
     }, 0);
     function refine(u: number, v: number, d1: number, d2: number, depth: number) {
       const mid = (u + v) * 0.5,
         d = test(mid);
       if (Math.min(d1, d, d2) < threshold - tolerance || depth === 0) return;
+      if (separated?.(u, v)) return;
       const travel = (v - u) * speed * 0.25;
       if (Math.min(d1, d) < threshold + travel) refine(u, mid, d1, d, depth - 1);
       if (Math.min(d2, d) < threshold + travel) refine(mid, v, d, d2, depth - 1);
