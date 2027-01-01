@@ -77,6 +77,7 @@ function traced<A extends unknown[], B extends Field>(build: (...args: A) => B) 
   };
 }
 class Piece {
+  offers: string[] = [];
   touches: Piece[] = [];
   fitted: Piece[] = [];
   measured?: Map<Piece, number>;
@@ -215,6 +216,7 @@ class Piece {
     for (const [name, value] of Object.entries(places)) {
       if (name in this) throw Error(`${name} already belongs to the part.`);
       if (value instanceof Piece && !value.name) value.name = name;
+      this.offers.push(name);
       Object.defineProperty(this, name, {
         value: value instanceof Piece ? value : at(value),
         enumerable: true,
@@ -499,7 +501,92 @@ function mesh(input: Parameters<typeof ownMesh>[0], ink?: Ink, { flat = false } 
   g.userData.flat = flat;
   return new Piece(g, ink);
 }
+// Conjugate local transforms so the exported nodes are still proper rotations.
+// Reflect the local vertices too, reversing each triangle only once.
+function copyTree(item: Piece | Field, flip: boolean, uneven = 0) {
+  const reflect = new Matrix4().makeScale(-1, 1, 1);
+  const point = (v: Vector3) => new Vector3(flip ? -v.x : v.x, v.y, v.z);
+  if (!(item instanceof Piece)) {
+    if (!item?.form) throw Error('Choose a part, solid or form to copy.');
+    const bounds = item.bounds.clone();
+    if (!Number.isFinite(uneven) || uneven < 0) throw Error('Choose a non-negative variation.');
+    if (flip) bounds.applyMatrix4(reflect).expandByScalar(uneven);
+    const f: Field = {
+      ...item,
+      bounds,
+      sample: (x, y, z) =>
+        item.sample(flip ? -x : x, y, z) + uneven * Math.sin(19 * y + 11 * z) * Math.sin(13 * x - 7 * z),
+    };
+    if (
+      'start' in item &&
+      item.start instanceof Vector3 &&
+      'end' in item &&
+      item.end instanceof Vector3
+    ) {
+      const start = point(item.start),
+        end = point(item.end);
+      Object.assign(f, { start, end, along: (t: number) => start.clone().lerp(end, t) });
+    }
+    surfaces.set(f, support(item));
+    return f;
+  }
+  const copies = new Map<Piece, Piece>();
+  function copy(p: Piece): Piece {
+    const g = p.geometry?.clone();
+    if (flip && g) {
+      g.applyMatrix4(reflect);
+      if (!g.index) g.setIndex(Array.from({ length: g.getAttribute('position').count }, (_, i) => i));
+      const idx = g.index;
+      if (idx)
+        for (let i = 0; i < idx.count; i += 3) {
+          const j = idx.getX(i + 1);
+          idx.setX(i + 1, idx.getX(i + 2));
+          idx.setX(i + 2, j);
+        }
+    }
+    const t = new Piece(g, p.ink);
+    if (p instanceof Line) {
+      Object.setPrototypeOf(t, Line.prototype);
+      Object.assign(t, { long: p.long });
+    }
+    copies.set(p, t);
+    t.source = p.source;
+    t.name = p.name;
+    t.explicit = p.explicit && p !== item;
+    t.matrix.copy(p.matrix);
+    if (flip) t.matrix.premultiply(reflect).multiply(reflect);
+    for (const child of p.children) {
+      const c = copy(child);
+      c.parent = t;
+      t.children.push(c);
+    }
+    return t;
+  }
+  const root = copy(item);
+  const ref = (p: Piece) => copies.get(p) ?? p;
+  for (const [p, t] of copies) {
+    t.anchors = p.anchors.map(ref);
+    t.targets = p.targets.map(ref);
+    t.touches = p.touches.map(ref);
+    t.fitted = p.fitted.map(ref);
+    t.moves = p.moves.map((m) => ({
+      pins: m.pins.map((pin) => ref(pin) as Line),
+      piece: ref(m.piece),
+      pivot: point(m.pivot),
+      axis: point(m.axis),
+      degrees: flip ? -m.degrees : m.degrees,
+    }));
+    t.clears = p.clears.map((c) => ({ a: c.a.map(ref), b: c.b.map(ref), gap: c.gap }));
+    for (const name of p.offers) {
+      const v = Reflect.get(p, name);
+      t.offer({ [name]: v instanceof Piece ? ref(v) : point(v) });
+    }
+  }
+  return root;
+}
 const kiln = Object.freeze({
+  another: (v: Piece | Field) => copyTree(v, false),
+  mirrored: (v: Piece | Field, { uneven = 0 } = {}) => copyTree(v, true, uneven),
   mesh,
   random,
   place: (p: P) => new Place(vec(p)),
