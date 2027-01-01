@@ -1,0 +1,301 @@
+import {
+  Box3,
+  BoxGeometry,
+  type BufferGeometry,
+  CylinderGeometry,
+  Euler,
+  LatheGeometry,
+  Matrix4,
+  Vector2,
+  Vector3,
+} from 'three';
+import type { Finish, Pair, RecordData, Shape, V } from './data.js';
+
+type P = V | Vector3;
+type Ink = Finish | string;
+type Bounds = { x: Pair; y: Pair; z: Pair };
+type Where = {
+  as?: string;
+  ground?: boolean;
+  turn?: Partial<Record<'x' | 'y' | 'z', number>>;
+  at?: P;
+  into?: Piece | Piece[];
+} & Partial<Record<'left' | 'right' | 'top' | 'bottom' | 'front' | 'back' | 'x' | 'y' | 'z', number>>;
+const at = (p: P) => (Array.isArray(p) ? new Vector3(...p) : p.clone());
+const xyz = (p: Vector3): V => [p.x, p.y, p.z];
+const rad = Math.PI / 180;
+function paint(color: string, finish: Omit<Finish, 'color'> = {}): Finish {
+  if (!/^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(color))
+    throw Error('Choose a three or six digit paint colour.');
+  return Object.freeze({ ...finish, color });
+}
+const centred = (width: number, middle = 0) => [middle - width / 2, middle + width / 2] as Pair;
+const spread = (count: number, from: number, to: number) =>
+  Array.from({ length: count }, (_, i) =>
+    count === 1 ? (from + to) / 2 : from + ((to - from) * i) / (count - 1),
+  );
+function positive(n: number) {
+  if (!Number.isFinite(n) || n <= 0) throw Error('A dimension must be positive and finite.');
+  return n;
+}
+class Piece {
+  name = '';
+  matrix = new Matrix4();
+  children: Piece[] = [];
+  parent?: Piece;
+  targets: Piece[] = [];
+  moves: { piece: Piece; pivot: Vector3; degrees: number; axis: Vector3 }[] = [];
+  clears: { a: Piece[]; b: Piece[]; gap: number }[] = [];
+  constructor(
+    readonly geometry?: BufferGeometry,
+    readonly ink: Ink = '#959595',
+  ) {}
+  get bounds() {
+    const b = new Box3();
+    if (this.geometry) {
+      this.geometry.computeBoundingBox();
+      if (this.geometry.boundingBox) b.copy(this.geometry.boundingBox);
+    }
+    for (const c of this.children) b.union(c.bounds);
+    return b.applyMatrix4(this.matrix);
+  }
+  get left() {
+    return this.bounds.min.x;
+  }
+  get right() {
+    return this.bounds.max.x;
+  }
+  get bottom() {
+    return this.bounds.min.y;
+  }
+  get top() {
+    return this.bounds.max.y;
+  }
+  get back() {
+    return this.bounds.min.z;
+  }
+  get front() {
+    return this.bounds.max.z;
+  }
+  get mid() {
+    return this.bounds.getCenter(new Vector3());
+  }
+  get size() {
+    return this.bounds.getSize(new Vector3());
+  }
+  add<T extends Piece>(piece: T, w: Where = {}) {
+    for (let p: Piece | undefined = this; p; p = p.parent)
+      if (p === piece) throw Error('A part cannot contain itself.');
+    if (piece.parent) throw Error('This piece is already placed. Make another copy.');
+    if (w.turn)
+      piece.matrix.premultiply(
+        new Matrix4().makeRotationFromEuler(
+          new Euler((w.turn.x ?? 0) * rad, (w.turn.y ?? 0) * rad, (w.turn.z ?? 0) * rad),
+        ),
+      );
+    const v = w.at ? at(w.at) : new Vector3(w.x ?? 0, w.y ?? 0, w.z ?? 0);
+    if (w.left !== undefined) v.x = w.left - piece.left;
+    if (w.right !== undefined) v.x = w.right - piece.right;
+    if (w.bottom !== undefined) v.y = w.bottom - piece.bottom;
+    if (w.top !== undefined) v.y = w.top - piece.top;
+    if (w.front !== undefined) v.z = w.front - piece.front;
+    if (w.back !== undefined) v.z = w.back - piece.back;
+    piece.matrix.premultiply(new Matrix4().makeTranslation(v.x, v.y, v.z));
+    if (w.as) piece.name = w.as;
+    if (w.into) piece.targets = [w.into].flat();
+    this.children.push(piece);
+    piece.parent = this;
+    return piece;
+  }
+  offer(places: Record<string, Piece | P>) {
+    for (const [name, value] of Object.entries(places)) {
+      if (name in this) throw Error(`${name} already belongs to the part.`);
+      if (value instanceof Piece && !value.name) value.name = name;
+      Object.defineProperty(this, name, {
+        value: value instanceof Piece ? value : at(value),
+        enumerable: true,
+      });
+    }
+    return this;
+  }
+  hinge(piece: Piece, { on, opens, toward }: { on: Line | Line[]; opens: number; toward?: string }) {
+    const pins = [on].flat(),
+      pivot = pins[0].start;
+    const axis = pins[0].end.sub(pivot).normalize();
+    const dir = piece.mid.sub(pivot);
+    const side = new Vector3().crossVectors(axis, dir);
+    const sign = toward ? Math.sign(side.dot(direction(toward))) || 1 : 1;
+    this.moves.push({ piece, pivot, axis, degrees: sign * opens });
+  }
+  clear(a: Piece | Piece[], b: Piece | Piece[], gap: number) {
+    this.clears.push({ a: [a].flat(), b: [b].flat(), gap });
+  }
+}
+function direction(axis: string) {
+  const v = new Vector3();
+  const i = 'xyz'.indexOf(axis.slice(-1));
+  return v.setComponent(i, axis.startsWith('-') ? -1 : 1);
+}
+function box(bounds: V | Bounds, ink?: Ink) {
+  const [x, y, z] = Array.isArray(bounds)
+    ? bounds.map((v) => centred(v))
+    : [bounds.x, bounds.y, bounds.z];
+  const piece = new Piece(new BoxGeometry(...[x, y, z].map(([a, b]) => positive(b - a))), ink);
+  piece.matrix.makeTranslation((x[0] + x[1]) / 2, (y[0] + y[1]) / 2, (z[0] + z[1]) / 2);
+  return piece;
+}
+class Line extends Piece {
+  constructor(a: P, b: P, make: (length: number) => BufferGeometry, ink?: Ink, up?: string | V) {
+    const from = at(a),
+      to = at(b),
+      length = positive(from.distanceTo(to));
+    super(make(length), ink);
+    const y = to.clone().sub(from).normalize();
+    const guide = up
+      ? typeof up === 'string'
+        ? direction(up)
+        : at(up)
+      : direction(Math.abs(y.y) > 0.999 ? 'z' : 'y');
+    const x = new Vector3().crossVectors(y, guide).normalize();
+    const z = new Vector3().crossVectors(x, y);
+    this.matrix.makeBasis(x, y, z).setPosition(from.lerp(to, 0.5));
+    this.long = length;
+  }
+  readonly long: number;
+  get start() {
+    return new Vector3(0, -this.long / 2, 0).applyMatrix4(this.matrix);
+  }
+  get end() {
+    return new Vector3(0, this.long / 2, 0).applyMatrix4(this.matrix);
+  }
+  along(at: number | Partial<Record<'x' | 'y' | 'z' | 'metres', number>>) {
+    const a = this.start,
+      b = this.end;
+    if (typeof at === 'number') return a.lerp(b, at);
+    if (at.metres !== undefined) return a.lerp(b, at.metres / this.long);
+    for (const k of ['x', 'y', 'z'] as const)
+      if (at[k] !== undefined && a[k] !== b[k]) return a.lerp(b, (at[k] - a[k]) / (b[k] - a[k]));
+    throw Error('Choose a station on the length of this line.');
+  }
+}
+function bar(a: P, b: P, s: { width: number; depth: number; up?: string | V }, ink?: Ink) {
+  return new Line(a, b, (h) => new BoxGeometry(positive(s.width), h, positive(s.depth)), ink, s.up);
+}
+function rod(a: P, b: P, r: number, ink?: Ink, { sides = 24 } = {}) {
+  return new Line(a, b, (h) => new CylinderGeometry(positive(r), r, h, sides), ink);
+}
+function ring(
+  a: P,
+  b: P,
+  { inner, outer }: { inner: number; outer: number },
+  ink?: Ink,
+  { sides = 24 } = {},
+) {
+  positive(inner);
+  positive(outer - inner);
+  return new Line(
+    a,
+    b,
+    (h) => {
+      const curves = [
+        [outer, -h / 2],
+        [outer, h / 2],
+        [inner, h / 2],
+        [inner, -h / 2],
+        [outer, -h / 2],
+      ];
+      const g = new LatheGeometry(
+        curves.map(([r, y]) => new Vector2(r, y)),
+        sides,
+      );
+      const flat = g.toNonIndexed();
+      flat.computeVertexNormals();
+      return flat;
+    },
+    ink,
+  );
+}
+function shape(g: BufferGeometry): Shape {
+  const positions = Array.from(g.getAttribute('position').array);
+  const indices = g.index
+    ? Array.from(g.index.array)
+    : Array.from({ length: positions.length / 3 }, (_, i) => i);
+  if (!g.hasAttribute('normal')) g.computeVertexNormals();
+  const normals = Array.from(g.getAttribute('normal').array);
+  if (!positions.every(Number.isFinite) || !normals.every(Number.isFinite))
+    throw Error('The mesh contains an invalid point or normal.');
+  return { positions, indices, normals };
+}
+function finish(root: unknown, draft: boolean) {
+  if (!(root instanceof Piece)) return root;
+  const record: RecordData = {
+    draft,
+    shapes: [],
+    surfaces: [],
+    things: [],
+    moves: [],
+    intos: [],
+    clears: [],
+    joins: [],
+    stated: [],
+  };
+  const ids = new Map<Piece, number>();
+  function table<T>(list: T[]) {
+    const keys = new Map<string, number>();
+    return (v: T) => {
+      const key = JSON.stringify(v);
+      let index = keys.get(key);
+      if (index === undefined) {
+        index = list.push(v) - 1;
+        keys.set(key, index);
+      }
+      return index;
+    };
+  }
+  const geometry = table(record.shapes),
+    surface = table(record.surfaces);
+  function visit(p: Piece, parent: number) {
+    const id = record.things.length;
+    ids.set(p, id);
+    const name = p.name || (p.geometry ? 'piece' : 'part') + id;
+    const t = { name, parent, matrix: p.matrix.toArray() };
+    if (p.geometry)
+      record.things.push({
+        ...t,
+        shape: geometry(shape(p.geometry)),
+        surface: surface(typeof p.ink === 'string' ? paint(p.ink) : p.ink),
+      });
+    else record.things.push(t);
+    for (const c of p.children) visit(c, id);
+  }
+  visit(root, -1);
+  const index = (piece: Piece) => {
+    const n = ids.get(piece);
+    if (n === undefined) throw Error('Reference to a piece outside this part.');
+    return n;
+  };
+  for (const [p, id] of ids) {
+    if (p.targets.length) record.intos.push({ id, targets: p.targets.map(index) });
+    for (const m of p.moves)
+      record.moves.push({
+        id: index(m.piece),
+        pivot: xyz(m.pivot),
+        axis: xyz(m.axis),
+        degrees: m.degrees,
+      });
+    for (const c of p.clears) record.clears.push({ a: c.a.map(index), b: c.b.map(index), gap: c.gap });
+  }
+  return record;
+}
+for (const cls of [Piece, Line]) {
+  Object.freeze(cls.prototype);
+  Object.freeze(cls);
+}
+const kiln = Object.freeze({ paint, part: () => new Piece(), box, bar, rod, ring, centred, spread });
+export const engine = {
+  packages: Object.assign(Object.create(null), {
+    kiln,
+    three: Object.freeze({ Vector3, Vector2, Box3, BoxGeometry, Matrix4 }),
+  }),
+  finish,
+};

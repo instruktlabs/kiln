@@ -1,0 +1,165 @@
+import type { Finish, RecordData } from '../record/data.js';
+
+const encoder = new TextEncoder();
+export async function fingerprint(bytes: Uint8Array<ArrayBuffer>) {
+  const hash = await crypto.subtle.digest('SHA-256', bytes);
+  return Array.from(new Uint8Array(hash), (v) => v.toString(16).padStart(2, '0')).join('');
+}
+function material(s: Finish) {
+  const hex =
+    s.color.length === 4
+      ? s.color
+          .slice(1)
+          .split('')
+          .map((x) => x + x)
+          .join('')
+      : s.color.slice(1);
+  const rgb = [0, 2, 4].map((i) => {
+    const x = Number.parseInt(hex.slice(i, i + 2), 16) / 255;
+    // Encode the same float that the renderer will see. Math.pow can differ by one double ULP.
+    return Math.fround(x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4);
+  });
+  return {
+    name: s.color,
+    pbrMetallicRoughness: {
+      baseColorFactor: [...rgb, 1],
+      roughnessFactor: s.rough ?? 0.74,
+      metallicFactor: s.metal ?? 0,
+    },
+  };
+}
+interface Node {
+  name: string;
+  matrix?: number[];
+  children?: number[];
+  mesh?: number;
+  translation?: number[];
+}
+const aligned = (n: number) => 4 * Math.ceil(n / 4);
+export async function glb(record: RecordData) {
+  const recordSHA256 = await fingerprint(encoder.encode(JSON.stringify(record)));
+  const blocks: Uint8Array[] = [];
+  const bufferViews: object[] = [],
+    accessors: object[] = [],
+    meshes: object[] = [];
+  let cursor = 0;
+  function attribute(data: number[], size: number, target?: number, extents = false) {
+    if (!data.length || data.length % size || !data.every(Number.isFinite))
+      throw Error('Incomplete or non-finite geometry.');
+    const indices = target === 34963;
+    const array = indices
+      ? data.some((i) => i >= 65535)
+        ? Uint32Array.from(data)
+        : Uint16Array.from(data)
+      : Float32Array.from(data);
+    const componentType = indices ? (array.BYTES_PER_ELEMENT === 2 ? 5123 : 5125) : 5126;
+    const bufferView =
+      bufferViews.push({ buffer: 0, byteOffset: cursor, byteLength: array.byteLength, target }) - 1;
+    const min = Array(size).fill(Infinity),
+      max = Array(size).fill(-Infinity);
+    if (extents)
+      array.forEach((v, i) => {
+        const k = i % size;
+        min[k] = Math.min(v, min[k]);
+        max[k] = Math.max(v, max[k]);
+      });
+    blocks.push(new Uint8Array(array.buffer));
+    cursor += aligned(array.byteLength);
+    return (
+      accessors.push({
+        bufferView,
+        componentType,
+        count: array.length / size,
+        type: ['', 'SCALAR', 'VEC2', 'VEC3', 'VEC4'][size],
+        ...(extents ? { min, max } : {}),
+      }) - 1
+    );
+  }
+  const shapes = record.shapes.map((s) => {
+    if (
+      s.positions.length !== s.normals.length ||
+      s.indices.length % 3 ||
+      s.indices.some((i) => i < 0 || !Number.isInteger(i) || i >= s.positions.length / 3)
+    )
+      throw Error('An index or normal is missing from this mesh.');
+    return {
+      attributes: {
+        POSITION: attribute(s.positions, 3, 34962, true),
+        NORMAL: attribute(s.normals, 3, 34962),
+      },
+      indices: attribute(s.indices, 1, 34963),
+    };
+  });
+  const pairs = new Map<string, number>();
+  const roots: number[] = [];
+  const nodes: Node[] = record.things.map((t) => {
+    const node: Node = { name: t.name, matrix: [...t.matrix] };
+    if (t.shape !== undefined) {
+      const key = `${t.shape}/${t.surface}`;
+      let id = pairs.get(key);
+      if (id === undefined) {
+        id = meshes.push({ primitives: [{ ...shapes[t.shape], material: t.surface }] }) - 1;
+        pairs.set(key, id);
+      }
+      node.mesh = id;
+    }
+    return node;
+  });
+  const samplers: object[] = [],
+    channels: object[] = [];
+  const times = record.moves.length ? attribute([0, 1, 2], 1, undefined, true) : 0;
+  for (const [i, t] of record.things.entries()) {
+    let outer = i;
+    for (const m of record.moves.filter((m) => m.id === i)) {
+      const matrix = nodes[outer].matrix;
+      if (!matrix) throw Error('Multiple rotations need separate pivots.');
+      for (let k = 0; k < 3; k++) matrix[12 + k] -= m.pivot[k];
+      outer = nodes.push({ name: `${t.name}_pivot`, translation: m.pivot, children: [outer] }) - 1;
+      const half = (m.degrees * Math.PI) / 360;
+      const q = [...m.axis.map((n) => n * Math.sin(half)), Math.cos(half)];
+      const output = attribute([0, 0, 0, 1, ...q, 0, 0, 0, 1], 4);
+      const sampler = samplers.push({ input: times, output, interpolation: 'LINEAR' }) - 1;
+      channels.push({ sampler, target: { node: outer, path: 'rotation' } });
+    }
+    if (t.parent < 0) roots.push(outer);
+    else {
+      const parent = nodes[t.parent];
+      parent.children ??= [];
+      parent.children.push(outer);
+    }
+  }
+  const doc = {
+    asset: { version: '2.0', generator: 'Kiln 2', extras: { recordSHA256 } },
+    scene: 0,
+    scenes: [{ nodes: roots }],
+    nodes,
+    meshes,
+    materials: record.surfaces.map(material),
+    accessors,
+    bufferViews,
+    buffers: [{ byteLength: cursor }],
+    ...(channels.length ? { animations: [{ name: 'moves', samplers, channels }] } : {}),
+  };
+  const json = encoder.encode(JSON.stringify(doc)),
+    length = aligned(json.length);
+  const bytes = new Uint8Array(28 + length + cursor),
+    view = new DataView(bytes.buffer);
+  function word(offset: number, n: number) {
+    view.setUint32(offset, n, true);
+  }
+  word(0, 0x46546c67);
+  word(4, 2);
+  word(8, bytes.length);
+  word(12, length);
+  word(16, 0x4e4f534a);
+  bytes.set(json, 20);
+  bytes.fill(32, 20 + json.length, 20 + length);
+  word(20 + length, cursor);
+  word(24 + length, 0x004e4942);
+  let offset = 28 + length;
+  for (const block of blocks) {
+    bytes.set(block, offset);
+    offset += aligned(block.byteLength);
+  }
+  return bytes;
+}

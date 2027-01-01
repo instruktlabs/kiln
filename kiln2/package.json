@@ -30,7 +30,7 @@
     "proof": "node proof/run.mjs",
     "typecheck": "tsc --noEmit",
     "lint": "biome check .",
-    "compile": "tsc --noEmit false --rootDir src --outDir lib"
+    "compile": "tsc --noEmit false --rootDir src --outDir lib && node tools/kernel.mjs"
   },
   "peerDependencies": {
     "webgpu": "0.6.2",

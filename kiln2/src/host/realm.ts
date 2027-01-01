@@ -1,11 +1,13 @@
 import type { Job } from '../link/compile.js';
+import { kernel } from './packed.js';
 
 // This function is serialized into each fresh realm. It must close over nothing.
 function run(
+  draft: boolean,
   entry: string,
   budget: number,
   build: (modules: Record<string, unknown>, step: (file: string, line: number) => void) => unknown,
-  engine: { packages: Record<string, unknown>; finish: (value: unknown) => unknown },
+  engine: { packages: Record<string, unknown>; finish: (value: unknown, draft: boolean) => unknown },
 ) {
   let file = entry,
     line = 1;
@@ -68,16 +70,12 @@ function run(
     const value = build(engine.packages, step);
     if (budget < 0) return reject('The program exceeded its step limit.');
     if (value === undefined) return reject('Return a part from this function.');
-    return stringify({ issues: [], value: engine.finish(value) });
+    return stringify({ issues: [], value: engine.finish(value, draft) });
   } catch (error) {
     return reject(error instanceof Error ? error.message : String(error));
   }
 }
-export function source(
-  job: Job,
-  script: string,
-  engine = '({packages:Object.create(null),finish:v=>v})',
-) {
+export function source(job: Job, script: string, engine = kernel) {
   const steps = Number.isSafeInteger(job.steps) ? Math.max(1, Math.min(job.steps ?? 0, 5e6)) : 5e6;
-  return `"use strict";(${run.toString()})(${JSON.stringify(job.entry)},${steps},(${script}),${engine})`;
+  return `"use strict";(${run.toString()})(${job.draft !== false},${JSON.stringify(job.entry)},${steps},(${script}),${engine})`;
 }

@@ -8,6 +8,7 @@ export interface Job {
   files: Record<string, string>;
   sizes?: Record<string, unknown>;
   steps?: number;
+  draft?: boolean;
 }
 export interface Result {
   issues: Issue[];
