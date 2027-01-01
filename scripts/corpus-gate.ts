@@ -329,6 +329,45 @@ export class MaterialsUnavailableError extends Error {
   readonly code = 'MATERIALS_UNAVAILABLE';
 }
 
+/**
+ * A normal map as Kiln 1.10.1 and earlier derived and saved it, with green pointing down the
+ * image. The engine now derives green up, and reads a saved map through `withGreenUpNormals`.
+ * Deriving from the image upside down and turning the result back reverses green alone.
+ */
+export async function greenDownNormal(map: Json): Promise<Uint8Array | undefined> {
+  const recipe = (map.recipe ?? map.procedural) as
+    | { spec: { schemaVersion: number }; derive?: { strength: number } }
+    | undefined;
+  if (!recipe?.derive) return undefined;
+  const [{ DataTexture }, { default: sharp }, v2, v3] = await Promise.all([
+    import('three'),
+    import('sharp'),
+    import('../src/procedural-texture'),
+    import('../src/procedural-texture-v3'),
+  ]);
+  const { width, height } = map as { width: number; height: number };
+  const upsideDown = (pixels: Uint8Array) => {
+    const turned = new Uint8Array(pixels.length);
+    for (let at = 0, row = width * 4; at < pixels.length; at += row)
+      turned.set(pixels.subarray(at, at + row), pixels.length - row - at);
+    return turned;
+  };
+  const { pixels } =
+    recipe.spec.schemaVersion === 3
+      ? v3.compileProceduralTextureSpecV3(recipe.spec)
+      : v2.compileProceduralTextureSpecV2(recipe.spec as never);
+  const normal = v2.normalMapFromHeight(new DataTexture(upsideDown(pixels), width, height), {
+    strength: recipe.derive.strength,
+  });
+  return new Uint8Array(
+    await sharp(upsideDown(normal.image.data as Uint8Array), {
+      raw: { width, height, channels: 4 },
+    })
+      .png({ compressionLevel: 9, adaptiveFiltering: false })
+      .toBuffer(),
+  );
+}
+
 type MaterialRecordLike = { manifest: MaterialManifestJson; files: Record<string, Uint8Array> };
 
 /**
@@ -368,14 +407,19 @@ export function createRegeneratingMaterialLibrary(
           manifest.schemaVersion === 1
             ? await engine.createMaterialRecordV1(draft as never)
             : await engine.createMaterialRecordV2(draft, { materials: closure as never[] });
+        const files = { ...made.files };
         for (const map of manifest.maps) {
-          const bytes = made.files[String(map.file)];
-          if (!bytes || sha256(bytes) !== map.sha256)
+          const file = String(map.file);
+          const recorded = (bytes?: Uint8Array) => bytes && sha256(bytes) === map.sha256;
+          if (recorded(files[file])) continue;
+          const older = await greenDownNormal(map);
+          if (!older || !recorded(older))
             throw new MaterialsUnavailableError(
               `Material ${manifest.materialId} map ${String(map.slot)} does not regenerate to its recorded bytes.`,
             );
+          files[file] = older;
         }
-        return { manifest, files: made.files };
+        return { manifest, files };
       })();
       records.set(id, pending);
     }
