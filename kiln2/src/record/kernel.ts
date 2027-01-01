@@ -3,7 +3,8 @@ import { cover, dir, Place, vec, type Wrap } from '../forms/cover.js';
 import { blend, egg, type Field, grow, limb, strand, without } from '../forms/field.js';
 import { ownMesh, random } from '../shapes/mesh.js';
 import { cut, round, skin } from '../shapes/solid.js';
-import { finishSurface, paint } from '../surface/paint.js';
+import { neighbours } from '../surface/open.js';
+import { type Coat, finishSurface, layer, paint } from '../surface/paint.js';
 import * as available from './three.js';
 
 export { install } from '../shapes/solid.js';
@@ -103,9 +104,14 @@ class Piece {
   clears: { a: Piece[]; b: Piece[]; gap: number }[] = [];
   constructor(
     public geometry?: BufferGeometry,
-    readonly ink: Ink = '#959595',
+    public ink: Ink = '#959595',
   ) {
     created.add(this);
+  }
+  paint(coat: Coat) {
+    if (!this.geometry) throw Error('Choose a surface to paint.');
+    this.ink = layer(typeof this.ink === 'string' ? paint(this.ink) : this.ink, coat);
+    return this;
   }
   cut(...tools: Piece[]) {
     if (!this.geometry) throw Error('Choose a solid to cut.');
@@ -361,6 +367,7 @@ function shape(g: BufferGeometry): Shape {
 }
 function finish(root: unknown, draft: boolean) {
   if (!(root instanceof Piece)) return root;
+  const whole = root;
   const record: RecordData = {
     draft,
     ...(root.budget ? { use: root.budget } : {}),
@@ -396,7 +403,9 @@ function finish(root: unknown, draft: boolean) {
     const t = { name, parent, source: p.source, matrix: p.matrix.toArray() };
     if (p.geometry) {
       const data = shape(p.geometry);
-      const coat = finishSurface(data, typeof p.ink === 'string' ? paint(p.ink) : p.ink);
+      const coat = finishSurface(data, typeof p.ink === 'string' ? paint(p.ink) : p.ink, () =>
+        neighbours(whole, p),
+      );
       record.things.push({
         ...t,
         shape: geometry(data),

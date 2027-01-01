@@ -13,6 +13,10 @@ export interface Shape {
 }
 export interface Finish {
   flat?: boolean;
+  coat?: number;
+  fuzz?: number;
+  seeThrough?: number;
+  occlusion?: boolean;
   color: string;
   sheet?: { size: number; rgb: number[]; normal?: number[]; orm?: number[] };
   rough?: number;

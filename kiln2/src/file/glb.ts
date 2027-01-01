@@ -20,13 +20,27 @@ function material(s: Finish, texture?: number, normal?: number, orm?: number) {
     // Encode the same float that the renderer will see. Math.pow can differ by one double ULP.
     return Math.fround(x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4);
   });
+  const extensions = {
+    ...(s.coat ? { KHR_materials_clearcoat: { clearcoatFactor: s.coat } } : {}),
+    ...(s.fuzz
+      ? {
+          KHR_materials_sheen: {
+            sheenColorFactor: [s.fuzz, s.fuzz, s.fuzz],
+            sheenRoughnessFactor: s.rough ?? 0.74,
+          },
+        }
+      : {}),
+  };
   return {
     name: s.color,
+    ...(s.occlusion && orm !== undefined ? { occlusionTexture: { index: orm } } : {}),
+    ...(s.seeThrough ? { alphaMode: 'BLEND' } : {}),
+    ...(Object.keys(extensions).length ? { extensions } : {}),
     ...(normal === undefined ? {} : { normalTexture: { index: normal } }),
     ...(s.flat ? { doubleSided: true } : {}),
     pbrMetallicRoughness: {
       ...(orm === undefined ? {} : { metallicRoughnessTexture: { index: orm } }),
-      baseColorFactor: [...rgb, 1],
+      baseColorFactor: [...rgb, 1 - (s.seeThrough ?? 0)],
       ...(texture === undefined ? {} : { baseColorTexture: { index: texture } }),
       roughnessFactor: s.rough ?? 0.74,
       metallicFactor: s.metal ?? 0,
@@ -152,7 +166,9 @@ export async function glb(record: RecordData) {
     }
     return material(s, texture(rgb), normal && texture(normal), orm && texture(orm));
   });
+  const used = [...new Set(materials.flatMap((m) => Object.keys(m.extensions ?? {})))];
   const doc = {
+    ...(used.length ? { extensionsUsed: used } : {}),
     asset: {
       version: '2.0',
       generator: 'Kiln 2',

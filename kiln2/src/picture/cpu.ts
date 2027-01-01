@@ -221,7 +221,8 @@ export async function picture(
                 .normalize();
             const r = finish ? read(finish, 1) / 255 : mesh.material.roughness;
             const metal = finish ? read(finish, 2) / 255 : mesh.material.metalness;
-            const diffuse = 0.47 + 0.16 * lit.y + 0.79 * Math.max(0, lit.dot(sun));
+            const ambient = finish && mesh.material.aoMap ? read(finish, 0) / 255 : 1;
+            const diffuse = ambient * (0.47 + 0.16 * lit.y) + 0.79 * Math.max(0, lit.dot(sun));
             const specular = Math.max(0, lit.dot(half)) ** (2 + 125 * (1 - r) ** 2);
             const sky = 0.32 + 0.34 * Math.max(0, 2 * lit.y * lit.dot(eye) - eye.y);
             for (let ch = 0; ch < 3; ch++) {
