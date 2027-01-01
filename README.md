@@ -8,6 +8,8 @@
 > [!NOTE]
 > **Greenware is Kiln’s successor.** If you liked Kiln, [try Greenware](https://github.com/instruktlabs/greenware).
 > I’ll still update Kiln, but most of my development time will go to Greenware.
+>
+> Kiln 2.0 is in the making. It will not run programs written for 1.x. To stay on 1.x, use `@instruktlabs/kiln@1` in your install or MCP command.
 
 **Build and revise 3D assets with your coding agent.**
 

@@ -7,6 +7,8 @@ does not publish a package.
 
 ## Unreleased
 
+## 1.10.2 (2027-01-01)
+
 - **A build names every material setting and scene object its GLB leaves out.** Neither GLB
   converter writes all of three.js. A program that set `clearcoat`, `transmission`, `normalScale`
   or a texture's `repeat`, or that used lights or an `InstancedMesh`, got a GLB without them and no
@@ -23,10 +25,11 @@ does not publish a package.
   with its relief turned over. `normalMapFromHeight` pointed green down the image, which hid the
   fault in generated maps. Both are corrected: library maps, and maps a program paints in the
   documented OpenGL convention, now show the right way out, and generated maps look as before.
-  Tangents a program made with three's `computeTangents()` are corrected on export. An asset with a
-  normal map gets different bytes when it is built again; saved GLBs do not change. A scene that
-  deletes or recomputes the tangents of a loaded mesh must now negate `material.normalScale.y`,
-  except for generated maps in GLBs built by 1.10.1 or earlier.
+  Tangents a program made with three's `computeTangents()` are corrected on export. So a program
+  with a library normal map looks different when it is built again, and any asset with a normal map
+  gets different bytes. Saved GLBs do not change. A scene that deletes or recomputes the tangents
+  of a loaded mesh must now negate `material.normalScale.y`, except for generated maps in GLBs
+  built by 1.10.1 or earlier.
 - **Saved materials with a derived normal map keep working.** They still verify and keep their
   bytes. Renders and map exports derive the normal map again with green up, and renders do the same
   for a normal atlas that copied it. Such a map no longer equals the stored file, so

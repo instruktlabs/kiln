@@ -28,6 +28,18 @@ The stdio MCP server can serve Kiln's six Agent Skills over MCP (the MCP Skills 
   `createKilnMcpServer` in `@instruktlabs/kiln/mcp` serves no skills, so an embedding host is
   unchanged.
 
+### From 1.10.1 to 1.10.2
+
+- **Normal maps from the material library show the right way out.** A program that uses one looks
+  different when you build it again. Saved GLBs do not change, and saved materials still load.
+- **Scene code that deletes or recomputes the tangents of a loaded mesh** must negate
+  `material.normalScale.y`, or bumps show as dents. The exception is a map from
+  `normalMapFromHeight` in a GLB that 1.10.1 or earlier built.
+- **An older engine refuses a derived normal map that 1.10.2 saved** in a material library. Upgrade
+  every engine that reads the same library.
+- **The GPU render service has a new build identity**, so a service that an earlier version left
+  running is reported as incompatible; `kiln service stop` ends it.
+
 ## Changes between 1.6 and 1.9
 
 No export path, evaluator or MCP embedding name was removed between 1.6.0 and 1.9.0: the
