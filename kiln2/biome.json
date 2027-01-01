@@ -1,0 +1,22 @@
+{
+  "root": false,
+  "formatter": {
+    "indentStyle": "space",
+    "lineWidth": 105
+  },
+  "javascript": {
+    "formatter": {
+      "quoteStyle": "single"
+    }
+  },
+  "files": {
+    "includes": ["**", "!!**/dist", "!!**/lib"]
+  },
+  "linter": {
+    "rules": {
+      "correctness": {
+        "noUndeclaredVariables": "error"
+      }
+    }
+  }
+}
