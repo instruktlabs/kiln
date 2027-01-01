@@ -14,7 +14,7 @@ import { inspectFit } from '../check/fit.js';
 import { fingerprint, glb } from '../file/glb.js';
 import { catalog } from '../link/catalog.js';
 import { suggest } from '../link/diagnostics.js';
-import { picture } from '../picture/cpu.js';
+import { picture, type View } from '../picture/cpu.js';
 import type { RecordData } from '../record/data.js';
 import { execute } from './node.js';
 
@@ -96,17 +96,59 @@ async function costs(bytes: Uint8Array, folder?: string) {
   log(report);
   console.log(describeWeight(report));
 }
+
+async function look(bytes: Uint8Array, stem: string) {
+  if (!stem || stem === '.' || stem === '..') throw Error('Choose a filename for the model.');
+  let pose = 0;
+  const view: View = {};
+  for (let i = 0; i < args.length; i++) {
+    const key = args[i];
+    if (key === '--clay') {
+      view.clay = true;
+      continue;
+    }
+    if (key === '--squares') {
+      view.squares = true;
+      continue;
+    }
+    const v = args[++i];
+    if (!v) throw Error('Missing value for ' + key);
+    if (key === '--from') {
+      const xyz = v.split(',').map((x) => (x.trim() ? Number(x) : NaN));
+      if (xyz.length !== 3 || !xyz.every(Number.isFinite))
+        throw Error('Choose a direction like --from 1,0,1.');
+      view.from = [xyz[0], xyz[1], xyz[2]];
+    } else if (key === '--pose' && Number.isFinite(+v) && +v >= 0) pose = +v;
+    else if (key === '--light' && (v === 'flat' || v === 'stripes' || v === 'side' || v === 'sun'))
+      view.light = v;
+    else if (key === '--ground' && (v === 'dark' || v === 'light')) view.ground = v;
+    else if (key === '--cut' && /^[xyz]=.+$/.test(v) && Number.isFinite(+v.slice(2)))
+      view.cut = { axis: v[0] as 'x' | 'y' | 'z', at: +v.slice(2) };
+    else throw Error('Invalid ' + key + ' ' + v);
+  }
+  const png = await picture(bytes, pose, 960, 540, view);
+  const folder = join('.kiln', stem);
+  mkdirSync(folder, { recursive: true });
+  const output = join(folder, 'look.png');
+  writeFileSync(output, png);
+  log({ file: await fingerprint(Uint8Array.from(bytes)), renderer: 'CPU', view, pose, output });
+  console.log('CPU inspection at ' + output + ' (' + pose + ' s).');
+}
 async function main() {
   if (command === 'words') {
     console.log(words(name));
     return;
   }
+  if (command === 'look' && name?.endsWith('.glb'))
+    return look(readFileSync(name), basename(name, '.glb'));
   if (command === 'weigh' && name?.endsWith('.glb')) {
     if (args.length) throw Error('Sizes apply to programs only.');
     return costs(readFileSync(name), dirname(name));
   }
-  if ((command !== 'build' && command !== 'weigh') || !name)
-    throw Error('Use build file.js, weigh file.js, weigh file.glb or words [name].');
+  if ((command !== 'build' && command !== 'weigh' && command !== 'look') || !name)
+    throw Error(
+      'Use build file.js, look file.js, look file.glb, weigh file.js, weigh file.glb or words [name].',
+    );
   const file = find(name),
     base = dirname(file),
     entry = basename(file),
@@ -116,12 +158,13 @@ async function main() {
   const files = Object.fromEntries(
     list(base).map((p) => [relative(base, p).replaceAll('\\', '/'), readFileSync(p, 'utf8')]),
   );
-  const options = sizes(args);
+  const options = command === 'look' ? {} : sizes(args);
   const { issues, value } = await execute({ files, entry, sizes: options, draft: command !== 'weigh' });
   if (issues.length) throw Error(issues.map((i) => `${i.file}:${i.line} ${i.message}`).join('\n'));
   const record = value as RecordData;
   if (!record?.shapes?.length || !record.things.length)
     throw Error('Return a part with at least one shape.');
+  if (command === 'look') return look(await glb(record), stem);
   if (command === 'weigh') return costs(await glb(record));
   const fit = inspectFit(record);
   const fileBytes = await glb(record);
@@ -137,6 +180,7 @@ async function main() {
   const dir = join('.kiln', stem);
   mkdirSync(dir, { recursive: true });
   const report = {
+    renderer: 'CPU',
     draft: true,
     file: await fingerprint(fileBytes),
     sizes: options,
@@ -152,7 +196,7 @@ async function main() {
   log(report);
   console.log(fit.summary);
   console.log(
-    `Draft at ${dir} (${fileBytes.length} bytes). GLB validation passed. ${fit.faults.length} fit faults across ${fit.samples} poses.`,
+    `Draft at ${dir} (${fileBytes.length} bytes). CPU preview. GLB validation passed. ${fit.faults.length} fit faults across ${fit.samples} poses.`,
   );
   if (fit.faults.length) process.exitCode = 1;
 }

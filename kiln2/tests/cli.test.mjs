@@ -46,3 +46,36 @@ test('fit faults still leave a picture and report, with a failing exit', (t) => 
   assert.ok(existsSync(join(cwd, '.kiln/gate/front.png')));
   assert.ok(JSON.parse(readFileSync(join(cwd, '.kiln/gate/report.json'))).fit.faults.length);
 });
+
+test('look writes an identified inspection from a program or its GLB', (t) => {
+  const cwd = mkdtempSync(join(tmpdir(), 'kiln-look-'));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  cpSync('examples/gate', cwd, { recursive: true });
+  const run = (...args) =>
+    spawnSync(process.execPath, [resolve('lib/host/cli.js'), ...args], { cwd, encoding: 'utf8' });
+  const options = [
+    '--light',
+    'stripes',
+    '--ground',
+    'dark',
+    '--pose',
+    '0.4',
+    '--from',
+    '0,0,1',
+    '--cut',
+    'x=1.2',
+  ];
+  const result = run('look', 'gate.js', ...options);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /CPU/);
+  const file = join(cwd, '.kiln/gate/look.png');
+  const first = readFileSync(file);
+  assert.equal(run('build', 'gate.js').status, 0);
+  const loaded = run('look', '.kiln/gate/gate.glb', ...options);
+  assert.equal(loaded.status, 0, loaded.stderr);
+  assert.deepEqual(readFileSync(file), first);
+  assert.notDeepEqual(readFileSync(join(cwd, '.kiln/gate/front.png')), first);
+  const bad = run('look', 'gate.js', '--pose', '-1');
+  assert.equal(bad.status, 1);
+  assert.match(bad.stderr, /pose/);
+});
