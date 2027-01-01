@@ -1,10 +1,10 @@
 import { Box3, InstancedMesh, LoadingManager, Mesh, Texture, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { triangle } from '../picture/cpu.js';
+import { loadModel, triangle } from '../picture/cpu.js';
 
 // Read the delivered meshes in their default pose. This test is for opaque,
 // solid surfaces. Leaf cards need their alpha cutouts and a different check.
-export async function readSolids(file: Uint8Array) {
+export async function readSolids(file: Uint8Array, painted = false) {
   const loader = new GLTFLoader(
     new LoadingManager().setURLModifier(() => {
       throw Error('Expected embedded geometry.');
@@ -16,9 +16,11 @@ export async function readSolids(file: Uint8Array) {
       return new Texture();
     },
   }));
-  const { scene } = await loader.parseAsync(Uint8Array.from(file).buffer, '');
+  const scene = painted
+    ? await loadModel(file, 0)
+    : (await loader.parseAsync(Uint8Array.from(file).buffer, '')).scene;
   scene.updateMatrixWorld(true);
-  const parts: { name: string; start: number; end: number }[] = [];
+  const parts: { name: string; start: number; end: number; mesh: Mesh }[] = [];
   const points: Vector3[] = [],
     indices: number[] = [];
   scene.traverseVisible((mesh) => {
@@ -27,6 +29,7 @@ export async function readSolids(file: Uint8Array) {
       throw Error('Use opaque solids for the silhouette check.');
     parts.push({
       name: mesh.name,
+      mesh,
       start: indices.length,
       end: indices.length + (mesh.geometry.index?.count ?? mesh.geometry.attributes.position.count),
     });
@@ -94,10 +97,48 @@ export async function outlines(a: Uint8Array, b: Uint8Array, distance: number) {
   if (!(distance > 0 && Number.isFinite(distance))) throw Error('Choose a positive distance.');
   const first = await readSolids(a),
     second = await readSolids(b);
-  const bounds = new Box3().setFromPoints(first.points).union(new Box3().setFromPoints(second.points));
+  const views = [];
+  for (const { x, y, z, right, up, center, w, h, scale } of projections(
+    first.points,
+    second.points,
+    distance,
+  )) {
+    const mask = ({ points, indices }: typeof first) => {
+      const screen = points.map((point) => {
+        const p = point.clone().sub(center);
+        return { x: w * 0.5 + p.dot(right) * scale, y: h * 0.5 + p.dot(up) * scale, z: 0, light: 0 };
+      });
+      const pixels = new Uint8Array(w * h);
+      const paint = (k: number) => {
+        pixels[k] = 1;
+      };
+      for (let i = 0; i < indices.length; i += 3)
+        triangle(screen[indices[i]], screen[indices[i + 1]], screen[indices[i + 2]], w, h, paint);
+      if (!pixels.includes(1)) throw Error('No visible pixels in this view.');
+      return pixels;
+    };
+    const l = mask(first),
+      r = mask(second);
+    let changed = 0;
+    for (let i = 0; i < l.length; i++) if (l[i] !== r[i]) changed++;
+    const pixels = changed ? Math.max(outside(l, r, w, h), outside(r, l, w, h)) : 0;
+    views.push({ from: [x, y, z], pixels, changed });
+  }
+  return {
+    distance,
+    lines: 1440,
+    verticalDegrees: 60,
+    views,
+    maxPixels: Math.max(...views.map((v) => v.pixels)),
+  };
+}
+
+export function* projections(a: Vector3[], b: Vector3[], distance: number) {
+  if (!(distance > 0 && Number.isFinite(distance))) throw Error('Choose a positive distance.');
+  const bounds = new Box3().setFromPoints(a).union(new Box3().setFromPoints(b));
   const center = bounds.getCenter(new Vector3());
   const scale = 1440 / (2 * distance * Math.tan(Math.PI / 6));
-  const views = [];
+
   for (const x of [-1, 0, 1])
     for (const y of [-1, 0, 1])
       for (const z of [-1, 0, 1]) {
@@ -114,32 +155,7 @@ export async function outlines(a: Uint8Array, b: Uint8Array, distance: number) {
         const w = span(right),
           h = span(up);
         if (!(w * h <= 16 * 1024 * 1024)) throw Error('Choose a distance that frames this object.');
-        const mask = ({ points, indices }: typeof first) => {
-          const screen = points.map((point) => {
-            const p = point.clone().sub(center);
-            return { x: w * 0.5 + p.dot(right) * scale, y: h * 0.5 + p.dot(up) * scale, z: 0, light: 0 };
-          });
-          const pixels = new Uint8Array(w * h);
-          const paint = (k: number) => {
-            pixels[k] = 1;
-          };
-          for (let i = 0; i < indices.length; i += 3)
-            triangle(screen[indices[i]], screen[indices[i + 1]], screen[indices[i + 2]], w, h, paint);
-          if (!pixels.includes(1)) throw Error('No visible pixels in this view.');
-          return pixels;
-        };
-        const l = mask(first),
-          r = mask(second);
-        let changed = 0;
-        for (let i = 0; i < l.length; i++) if (l[i] !== r[i]) changed++;
-        const pixels = changed ? Math.max(outside(l, r, w, h), outside(r, l, w, h)) : 0;
-        views.push({ from: [x, y, z], pixels, changed });
+
+        yield { x, y, z, right, up, dir, w, h, scale, center };
       }
-  return {
-    distance,
-    lines: 1440,
-    verticalDegrees: 60,
-    views,
-    maxPixels: Math.max(...views.map((v) => v.pixels)),
-  };
 }
