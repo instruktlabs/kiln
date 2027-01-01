@@ -9,8 +9,8 @@ Kiln turns agent-authored JavaScript into editable 3D assets. This integration
 connects supported clients to [kiln.instruktlabs.com](https://kiln.instruktlabs.com)
 using OAuth with Google or GitHub sign-in. Enrollment requires a private invitation;
 the introduction allows ten accounts sharing 200 native requests per month, with
-additional account quotas. Request access through
-[Discord](https://discord.gg/fSWVbMdQXK); joining the server does not enroll an account.
+additional account quotas. For help, visit
+[#kiln on Discord](https://instruktlabs.com/discord/kiln). Joining the server does not enroll an account.
 No local engine installation or model-provider API key is required for
 hosted operation.
 
