@@ -24,6 +24,7 @@ test('build from a workspace writes the checked GLB, record, log and a picture',
   assert.match(result.stdout, new RegExp(report.renderer + ' preview'));
   if (report.renderer === 'CPU') assert.match(report.reason, /\S/);
   else assert.equal(report.renderer, 'WebGPU');
+  assert.equal(existsSync(join(cwd, 'NVIDIA Corporation')), false, 'GPU driver files in project');
   const img = readFileSync(join(output, 'front.png'));
   assert.ok(img.length > 6000);
   assert.equal(img.toString('ascii', 1, 4), 'PNG');

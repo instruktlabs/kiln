@@ -23,6 +23,9 @@ export function render(bytes: Uint8Array, request: Request) {
     maxBuffer: 32 * 1024 * 1024,
     env: {
       SystemRoot: process.env.SystemRoot,
+      // Windows GPU drivers otherwise create a diagnostics directory in the asset folder.
+      LOCALAPPDATA: process.env.LOCALAPPDATA,
+      ProgramData: process.env.ProgramData,
       TEMP: process.env.TEMP,
       TMP: process.env.TMP,
       PATH: process.env.PATH,
