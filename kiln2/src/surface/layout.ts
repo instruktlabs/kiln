@@ -1,12 +1,8 @@
-// Boxes have six disjoint charts. Keep a common scale in metres and fit
+// Keep a common scale in metres and fit
 // the largest faces first. Split every free rectangle touched by a placement.
 type Rect = { left: number; right: number; top: number; bottom: number };
-export function boxLayout(p: number[], size: number) {
-  const faces = Array.from({ length: 6 }, (_, i) => {
-    const length = (stride: number) =>
-      Math.hypot(...[0, 1, 2].map((k) => p[12 * i + k + stride] - p[12 * i + k]));
-    return { i, w: length(3), h: length(6) };
-  }).sort((a, b) => b.w * b.h - a.w * a.h);
+export function layout(charts: { w: number; h: number }[], size: number) {
+  const faces = charts.map(({ w, h }, i) => ({ w, h, i })).sort((a, b) => b.w * b.h - a.w * a.h);
   if (faces.some((f) => !(f.w > 0 && f.h > 0))) throw Error('A chart needs a nonzero area.');
   function pack(scale: number) {
     let free: Rect[] = [{ left: 0, right: size, top: 0, bottom: size }];
@@ -48,6 +44,6 @@ export function boxLayout(p: number[], size: number) {
       lo = mid;
     } else hi = mid;
   }
-  if (!best) throw Error('Sheet too small for six faces.');
+  if (!best) throw Error('Sheet too small for these faces.');
   return best;
 }

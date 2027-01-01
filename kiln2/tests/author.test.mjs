@@ -11,7 +11,7 @@ test('author chapters build checked models from their complete listings', async 
   const page = read('SKILL.md');
   assert(Buffer.byteLength(page) <= 8000);
   let count = 0;
-  for (const name of ['solid', 'soft', 'moving', 'looking', 'sizes']) {
+  for (const name of ['solid', 'soft', 'moving', 'looking', 'sizes', 'surfaces']) {
     const path = `references/${name}.md`;
     assert(page.includes(`(${path})`));
     const text = read(path);
@@ -29,5 +29,5 @@ test('author chapters build checked models from their complete listings', async 
       count++;
     }
   }
-  assert(count >= 3);
+  assert(count >= 4);
 });

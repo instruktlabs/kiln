@@ -16,6 +16,7 @@ Run `words box` to inspect a signature. Use `build bench.js` for a draft. Open t
 
 - For boards, turned pieces, cutouts and your own geometry, read [Solid pieces](references/solid.md).
 - For rounded shapes and a band that must follow a surface, read [Soft forms](references/soft.md).
+- For painted bands, textures and relief, read [Paint a surface](references/surfaces.md).
 - For pivots, travel and clearance, read [Moving parts](references/moving.md).
 - For artifacts and visual diagnosis, read [Inspect a build](references/looking.md).
 - For parameters, variants and stable repetition, read [Size changes](references/sizes.md).

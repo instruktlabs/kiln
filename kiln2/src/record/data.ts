@@ -2,6 +2,7 @@ export type V = [number, number, number];
 export type Pair = [number, number];
 export interface Shape {
   box?: boolean;
+  ball?: number;
   wrapClearance?: number;
   uv?: number[];
   tangents?: number[];

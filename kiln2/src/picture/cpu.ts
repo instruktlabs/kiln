@@ -145,7 +145,10 @@ export async function picture(
     const ink: Color = mesh.material.color.clone().convertLinearToSRGB();
     if (view.clay) ink.setRGB(0.76, 0.744, 0.71);
     const sides: number[] = [],
-      normals: Vector3[] = [];
+      normals: Vector3[] = [],
+      tangents: Vector3[] = [],
+      axis = new Vector3(),
+      across = new Vector3();
     const beyond = (a: number, b: number, c: number, u: number, v: number, t: number) =>
       cut && sides[a] * u + sides[b] * v + sides[c] * t > cut.at;
     const points: Point[] = [],
@@ -154,7 +157,11 @@ export async function picture(
       const v = new Vector3().fromBufferAttribute(p, i).applyMatrix4(mesh.matrixWorld).sub(center);
       const dir = new Vector3().fromBufferAttribute(n, i).applyNormalMatrix(normalMatrix);
       if (cut) sides.push(v[cut.axis] + center[cut.axis]);
-      if (stripes) normals.push(dir);
+      if (stripes || bump || finish) normals.push(dir);
+      if (bump && tangent)
+        tangents.push(
+          new Vector3().fromBufferAttribute(tangent, i).transformDirection(mesh.matrixWorld),
+        );
       const light = flat
         ? 1
         : 0.66 + 0.12 * dir.y + 0.46 * Math.max(0, sun.dot(dir)) + 0.15 * Math.max(0, dir.dot(eye));
@@ -169,18 +176,6 @@ export async function picture(
         a = points[ia],
         b = points[ib],
         c = points[ic];
-      const normal =
-        bump || finish
-          ? new Vector3().fromBufferAttribute(n, ia).applyNormalMatrix(normalMatrix)
-          : undefined;
-      const axis =
-        bump && normal && tangent
-          ? new Vector3().fromBufferAttribute(tangent, ia).transformDirection(mesh.matrixWorld)
-          : undefined;
-      const across =
-        axis && normal
-          ? new Vector3().crossVectors(normal, axis).multiplyScalar(tangent.getW(ia))
-          : undefined;
       triangle(cast[ia], cast[ib], cast[ic], w, h, (k, u, v, t) => {
         if (!flat && !beyond(ia, ib, ic, u, v, t)) shadow[k] = 1;
       });
@@ -211,14 +206,27 @@ export async function picture(
           }
           const read = (data: Uint8Array, ch: number) =>
             sample(data, sheet.width, sheet.height, x, y, ch);
-          if (normal) {
-            lit.copy(normal);
-            if (axis && across)
+          if (bump || finish) {
+            lit
+              .copy(normals[ia])
+              .multiplyScalar(u)
+              .addScaledVector(normals[ib], v)
+              .addScaledVector(normals[ic], t)
+              .normalize();
+            if (bump && tangent) {
+              axis
+                .copy(tangents[ia])
+                .multiplyScalar(u)
+                .addScaledVector(tangents[ib], v)
+                .addScaledVector(tangents[ic], t);
+              axis.addScaledVector(lit, -axis.dot(lit)).normalize();
+              across.crossVectors(lit, axis).multiplyScalar(tangent.getW(ia));
               lit
                 .multiplyScalar(read(bump, 2) - 127.5)
                 .addScaledVector(axis, read(bump, 0) - 127.5)
                 .addScaledVector(across, read(bump, 1) - 127.5)
                 .normalize();
+            }
             const r = finish ? read(finish, 1) / 255 : mesh.material.roughness;
             const metal = finish ? read(finish, 2) / 255 : mesh.material.metalness;
             const ambient = finish && mesh.material.aoMap ? read(finish, 0) / 255 : 1;

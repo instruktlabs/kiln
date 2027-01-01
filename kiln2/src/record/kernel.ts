@@ -362,6 +362,7 @@ function shape(g: BufferGeometry): Shape {
   const data: Shape = { positions, indices, normals, box: g instanceof BoxGeometry };
   if (g.userData.wrapClearance !== undefined) data.wrapClearance = g.userData.wrapClearance;
   if (g.userData.ring) data.ring = g.userData.ring;
+  if (g instanceof SphereGeometry) data.ball = g.parameters.radius;
   if (g instanceof CylinderGeometry) data.rod = g.parameters.radiusTop;
   return data;
 }
@@ -406,6 +407,7 @@ function finish(root: unknown, draft: boolean) {
       const coat = finishSurface(data, typeof p.ink === 'string' ? paint(p.ink) : p.ink, () =>
         neighbours(whole, p),
       );
+      if (!coat.sheet) delete data.ball;
       record.things.push({
         ...t,
         shape: geometry(data),
