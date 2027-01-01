@@ -20,18 +20,18 @@
   },
   "files": [
     "dist",
-    "lib",
     "skills",
     "examples",
     "guide",
     "THIRD_PARTY_NOTICES.md"
   ],
   "scripts": {
-    "test": "bun run compile && node --test --test-concurrency=2 tests/*.test.mjs",
+    "test": "bun run bundle && node --test --test-concurrency=2 tests/*.test.mjs",
     "proof": "node proof/run.mjs",
     "typecheck": "tsc --noEmit",
     "lint": "biome check .",
-    "compile": "tsc --noEmit false --rootDir src --outDir lib && node tools/kernel.mjs"
+    "compile": "tsc --noEmit false --rootDir src --outDir lib && node tools/kernel.mjs",
+    "bundle": "bun run compile && node tools/bundle.mjs"
   },
   "peerDependencies": {
     "webgpu": "0.6.2",
@@ -68,5 +68,18 @@
     "@types/bun": "1.4.4",
     "@modelcontextprotocol/server": "2.4.0",
     "zod": "4.6.7"
+  },
+  "bin": {
+    "kiln": "dist/host/cli.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/types/host/sdk.d.ts",
+      "import": "./dist/host/sdk.js"
+    },
+    "./page": {
+      "types": "./dist/types/host/browser.d.ts",
+      "import": "./dist/page.js"
+    }
   }
 }

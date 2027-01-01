@@ -2,7 +2,7 @@ import { Box3, BufferGeometry, Float32BufferAttribute, Matrix4, Vector3 } from '
 import { MeshBVH } from 'three-mesh-bvh';
 import type { RecordData, Shape } from '../record/data.js';
 
-interface Fault {
+export interface Fault {
   kind: 'apart' | 'short' | 'distance' | 'inside' | 'unused' | 'floats';
   a: number;
   b: number;

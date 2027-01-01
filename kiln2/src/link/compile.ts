@@ -1,15 +1,10 @@
 import type { Node, Program } from 'acorn';
 import { fullAncestor } from 'acorn-walk';
+import type { Job } from '../host/types.js';
 import { type Issue, nameOf, suggest } from './diagnostics.js';
 import { link, type Module } from './index.js';
 
-export interface Job {
-  entry: string;
-  files: Record<string, string>;
-  sizes?: Record<string, unknown>;
-  steps?: number;
-  draft?: boolean;
-}
+export type { Job };
 export interface Result {
   issues: Issue[];
   value?: unknown;

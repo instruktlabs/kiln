@@ -15,7 +15,7 @@ export type { Request };
 
 export function render(bytes: Uint8Array, request: Request) {
   // Optional native modules, browser stand-ins and device loss stay out of the author process.
-  const worker = fileURLToPath(new URL('./gpu.js', import.meta.url));
+  const worker = fileURLToPath(new URL('../picture/gpu.js', import.meta.url));
   const p = spawnSync(process.execPath, [worker, JSON.stringify(request)], {
     input: bytes,
     windowsHide: true,

@@ -75,6 +75,7 @@ function words(name?: string) {
   }
   throw Error(`Unknown word ${name}.${suggest(name, Object.values(catalog).flat())}`);
 }
+console.log('Kiln 2.0.0  ' + process.cwd());
 const [command, name, ...args] = process.argv.slice(2);
 const log = (event: object) => {
   mkdirSync('.kiln', { recursive: true });

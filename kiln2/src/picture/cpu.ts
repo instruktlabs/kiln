@@ -35,14 +35,9 @@ export function triangle(a: Point, b: Point, c: Point, w: number, h: number, pix
     }
 }
 
-export interface View {
-  from?: [number, number, number];
-  cut?: { axis: 'x' | 'y' | 'z'; at: number };
-  light?: 'sun' | 'side' | 'flat' | 'stripes';
-  clay?: boolean;
-  squares?: boolean;
-  ground?: 'dark' | 'light';
-}
+import type { View } from '../host/types.js';
+
+export type { View };
 export function sample(
   data: Uint8Array,
   width: number,
