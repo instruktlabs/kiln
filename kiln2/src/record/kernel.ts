@@ -2,6 +2,18 @@ import { acceleratedRaycast, MeshBVH } from 'three-mesh-bvh';
 import { cover, dir, Place, vec, type Wrap } from '../forms/cover.js';
 import { blend, egg, type Field, grow, limb, strand, without } from '../forms/field.js';
 import { ownMesh, random } from '../shapes/mesh.js';
+import {
+  circle,
+  fillet,
+  type Outline,
+  outline,
+  route,
+  type Section,
+  type Station,
+  spring,
+  sweep,
+  widths,
+} from '../shapes/path.js';
 import { cut, round, skin } from '../shapes/solid.js';
 import { neighbours } from '../surface/open.js';
 import { type Coat, finishSurface, layer, paint } from '../surface/paint.js';
@@ -39,10 +51,13 @@ type Where = {
   ground?: boolean;
   turn?: Partial<Record<'x' | 'y' | 'z', number>>;
   at?: P;
+  toward?: P | string;
+  face?: P | string;
+  on?: Place;
   against?: Place;
   into?: Piece | Piece[];
 } & Partial<Record<'left' | 'right' | 'top' | 'bottom' | 'front' | 'back' | 'x' | 'y' | 'z', number>>;
-const at = (p: P) => (Array.isArray(p) ? new Vector3(...p) : p.clone());
+const at = vec;
 const xyz = (p: Vector3): V => [p.x, p.y, p.z];
 const rad = Math.PI / 180;
 const centred = (width: number, middle = 0) => [middle - width / 2, middle + width / 2] as Pair;
@@ -127,11 +142,14 @@ class Piece {
         if (g instanceof CylinderGeometry || g instanceof SphereGeometry)
           g.userData.scale = (g.userData.scale ?? 1) * factor;
       }
-      if (piece instanceof Line) piece.long *= factor;
+      if (piece instanceof Line) {
+        piece.long *= factor;
+        for (const p of piece.path ?? []) p.multiplyScalar(factor);
+      }
       for (const movement of piece.moves) movement.pivot.multiplyScalar(factor);
       for (const name of piece.offers) {
         const place = Reflect.get(piece, name);
-        if (place instanceof Vector3) place.multiplyScalar(factor);
+        for (const p of [place].flat()) if (p instanceof Vector3) p.multiplyScalar(factor);
       }
       for (const child of piece.children) resize(child);
     }
@@ -195,7 +213,7 @@ class Piece {
     return side(this, 2, true);
   }
   get mid() {
-    return this.bounds.getCenter(new Vector3());
+    return new Place(this.bounds.getCenter(new Vector3()));
   }
   get size() {
     return this.bounds.getSize(new Vector3());
@@ -210,7 +228,21 @@ class Piece {
           new Euler((w.turn.x ?? 0) * rad, (w.turn.y ?? 0) * rad, (w.turn.z ?? 0) * rad),
         ),
       );
-    const v = w.at ? at(w.at) : new Vector3(w.x ?? 0, w.y ?? 0, w.z ?? 0);
+    const v = w.on ? vec(w.on) : w.at ? at(w.at) : new Vector3(w.x ?? 0, w.y ?? 0, w.z ?? 0);
+    if (w.on || w.toward) {
+      const y = w.on
+        ? vec(w.on.face)
+        : w.toward instanceof Place
+          ? vec(w.toward).sub(v)
+          : dir(w.toward!);
+      if (y.lengthSq() < 1e-16) throw Error('Choose a target away from the origin.');
+      y.normalize();
+      let front = dir(w.face ?? 'z');
+      if (Math.abs(front.dot(y)) > 0.999999) front = new Vector3(0, -Math.sign(y.z), 0);
+      const x = new Vector3().crossVectors(y, front).normalize();
+      piece.matrix.premultiply(new Matrix4().makeBasis(x, y, new Vector3().crossVectors(x, y)));
+      if (w.on) piece.touches.push(...support(w.on));
+    }
     if (w.left !== undefined) v.x = w.left - piece.left;
     if (w.right !== undefined) v.x = w.right - piece.right;
     if (w.bottom !== undefined) v.y = w.bottom - piece.bottom;
@@ -258,13 +290,18 @@ class Piece {
     }
     return piece;
   }
-  offer(places: Record<string, Piece | P>) {
+  offer(places: Record<string, Piece | P | (Piece | P)[]>) {
+    const one = (v: P | Piece) =>
+      v instanceof Piece ? v : v instanceof Place ? v.clone() : new Place(vec(v));
     for (const [name, value] of Object.entries(places)) {
       if (name in this) throw Error(`${name} already belongs to the part.`);
       if (value instanceof Piece && !value.name) value.name = name;
       this.offers.push(name);
       Object.defineProperty(this, name, {
-        value: value instanceof Piece ? value : at(value),
+        value:
+          Array.isArray(value) && typeof value[0] !== 'number'
+            ? (value as (Piece | P)[]).map(one)
+            : one(value as Piece | P),
         enumerable: true,
       });
     }
@@ -325,22 +362,53 @@ class Line extends Piece {
     this.long = length;
   }
   long: number;
+  path?: Vector3[];
   get start() {
-    return new Vector3(0, -this.long / 2, 0).applyMatrix4(this.world);
+    return this.along(0);
   }
   get end() {
-    return new Vector3(0, this.long / 2, 0).applyMatrix4(this.world);
+    return this.along(1);
   }
-  along(at: number | Partial<Record<'x' | 'y' | 'z' | 'metres', number>>) {
-    const a = this.start,
-      b = this.end;
-    anchors.set(a, this);
-    if (typeof at === 'number') return a.lerp(b, at);
-    if (at.metres !== undefined) return a.lerp(b, at.metres / this.long);
-    for (const k of ['x', 'y', 'z'] as const)
-      if (at[k] !== undefined && a[k] !== b[k]) return a.lerp(b, (at[k] - a[k]) / (b[k] - a[k]));
-    throw Error('Choose a station on the length of this line.');
+  along(where: Station, opts?: { round?: number; lean?: number }) {
+    const m = this.world;
+    const pts = this.path ?? [new Vector3(0, -this.long / 2, 0), new Vector3(0, this.long / 2, 0)];
+    const p = route(pts.map((a) => vec(a).applyMatrix4(m))).along(where, opts);
+    anchors.set(p, this);
+    return p;
   }
+}
+function routed(g: BufferGeometry, points: Vector3[], ink?: Ink) {
+  const piece = new Piece(g, ink);
+  Object.setPrototypeOf(piece, Line.prototype);
+  return Object.assign(piece, { long: route(points).long, path: points });
+}
+function tube(places: P[], radius: Section, ink?: Ink, { bend = 3 * Math.max(...widths(radius)) } = {}) {
+  if (places.length > 2 && bend <= Math.max(...widths(radius)))
+    throw Error('Choose a bend larger than the tube radius.');
+  const path = fillet(places.map(vec), bend);
+  const piece = routed(sweep(path, radius), path, ink);
+  for (const p of [places[0], places[places.length - 1]])
+    if (p instanceof Vector3) {
+      const owner = anchors.get(p);
+      if (owner) piece.anchors.push(owner);
+    }
+  return piece;
+}
+function seats(p: Piece | P) {
+  if (p instanceof Line) return [p.start, p.end].map(vec);
+  if (!(p instanceof Piece)) return [vec(p)];
+  if (!p.geometry) return [vec(p.mid)];
+  p.geometry.computeBoundingBox();
+  const box = p.geometry.boundingBox!;
+  return [box.min.y, box.max.y].map((y) => box.getCenter(new Vector3()).setY(y).applyMatrix4(p.world));
+}
+function coil(a: Piece | P, b: Piece | P, options: Parameters<typeof spring>[2], ink?: Ink) {
+  const [from, to] = seats(a)
+    .flatMap((v) => seats(b).map((w) => [v, w]))
+    .sort(([v, w], [x, y]) => v.distanceTo(w) - x.distanceTo(y))[0];
+  const piece = routed(spring(from, to, options), [from, to], ink);
+  for (const seat of [a, b]) if (seat instanceof Piece) piece.anchors.push(seat);
+  return piece;
 }
 function bar(a: P, b: P, s: { width: number; depth: number; up?: string | V }, ink?: Ink) {
   return new Line(a, b, (h) => new BoxGeometry(positive(s.width), h, positive(s.depth)), ink, s.up);
@@ -575,15 +643,9 @@ function copyTree(item: Piece | Field, flip: boolean, uneven = 0) {
       sample: (x, y, z) =>
         item.sample(flip ? -x : x, y, z) + uneven * Math.sin(19 * y + 11 * z) * Math.sin(13 * x - 7 * z),
     };
-    if (
-      'start' in item &&
-      item.start instanceof Vector3 &&
-      'end' in item &&
-      item.end instanceof Vector3
-    ) {
-      const start = point(item.start),
-        end = point(item.end);
-      Object.assign(f, { start, end, along: (t: number) => start.clone().lerp(end, t) });
+    if ('points' in item && Array.isArray(item.points)) {
+      const s = item as Field & ReturnType<typeof route>;
+      Object.assign(f, route(s.points.map(point), s.radii));
     }
     surfaces.set(f, support(item));
     return f;
@@ -605,7 +667,7 @@ function copyTree(item: Piece | Field, flip: boolean, uneven = 0) {
     const t = new Piece(g, p.ink);
     if (p instanceof Line) {
       Object.setPrototypeOf(t, Line.prototype);
-      Object.assign(t, { long: p.long });
+      Object.assign(t, { long: p.long, path: p.path?.map(point) });
     }
     copies.set(p, t);
     t.source = p.source;
@@ -637,22 +699,27 @@ function copyTree(item: Piece | Field, flip: boolean, uneven = 0) {
     t.clears = p.clears.map((c) => ({ a: c.a.map(ref), b: c.b.map(ref), gap: c.gap }));
     for (const name of p.offers) {
       const v = Reflect.get(p, name);
-      t.offer({ [name]: v instanceof Piece ? ref(v) : point(v) });
+      const map = (a: Piece | Place) =>
+        a instanceof Piece ? ref(a) : new Place(point(a), point(a.face));
+      t.offer({ [name]: Array.isArray(v) ? v.map(map) : map(v) });
     }
   }
   return root;
 }
 function plate(
-  line: Pair[],
+  line: Pair[] | Outline,
   depth: Pair,
   ink?: Ink,
   {
     holes = [],
     rounding = 0,
-    axis = 'z',
-  }: { holes?: Pair[][]; rounding?: number; axis?: 'x' | 'y' | 'z' } = {},
+    axis = Array.isArray(line) ? 'z' : line.axis,
+  }: { holes?: (Pair[] | Outline)[]; rounding?: number; axis?: 'x' | 'y' | 'z' } = {},
 ) {
-  function points(list: Pair[]) {
+  function points(boundary: Pair[] | Outline) {
+    if (!Array.isArray(boundary) && boundary.axis !== axis)
+      throw Error('Plate outlines must share one projection axis.');
+    const list = Array.isArray(boundary) ? boundary : boundary.points;
     if (
       !Array.isArray(list) ||
       list.length < 3 ||
@@ -664,11 +731,12 @@ function plate(
   if (!['x', 'y', 'z'].includes(axis)) throw Error('Choose x, y or z for the plate axis.');
   const profile = new Profile(points(line));
   for (const hole of holes) profile.holes.push(new Path(points(hole)));
-  const g = new ExtrudeGeometry(profile, { depth: positive(depth[1] - depth[0]), bevelEnabled: false });
+  const thickness = positive(Math.abs(depth[1] - depth[0]));
+  const g = new ExtrudeGeometry(profile, { depth: thickness, bevelEnabled: false });
   // Keep the profile and its thickness near the origin. Store the large
   // translation on the node, before any float32 rounding of the depth.
   const offset = (depth[0] + depth[1]) / 2;
-  g.translate(0, 0, -(depth[1] - depth[0]) / 2);
+  g.translate(0, 0, -thickness / 2);
   if (axis !== 'z') {
     const pos = g.getAttribute('position');
     for (let i = 0; i < pos.count; i++) {
@@ -707,6 +775,10 @@ function aim(round: number, up = 0): V {
 }
 const kiln = Object.freeze({
   plate,
+  tube,
+  coil,
+  outline,
+  circle,
   around,
   aim,
   another: (v: Piece | Field) => copyTree(v, false),

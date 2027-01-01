@@ -1,5 +1,6 @@
 import { Box3, Vector3 } from 'three';
 import type { Pair, V } from '../record/data.js';
+import { route } from '../shapes/path.js';
 
 type Sample = (x: number, y: number, z: number) => number;
 export interface Field {
@@ -59,12 +60,7 @@ export function limb(a: Point, b: Point, start: Radius, end: Radius = start) {
     const e = d - t * length;
     return (1 - Math.sqrt((s * s) / (u * u) + (m + e * e) / (v * v))) * Math.min(u, v);
   });
-  return Object.assign(result, {
-    start: origin,
-    end: tip,
-    long: length,
-    along: (t: number) => origin.clone().lerp(tip, t),
-  });
+  return Object.assign(result, route([origin, tip], [start, end]));
 }
 function smoothMax(a: number, b: number, k: number) {
   if (k <= 0) return Math.max(a, b);
@@ -84,7 +80,13 @@ export function blend(k: number, ...parts: (Field | Field[])[]): Field {
   });
 }
 export function strand(rows: [Point, Radius][]) {
-  return blend(0, ...rows.slice(1).map(([p, r], i) => limb(rows[i][0], p, rows[i][1], r)));
+  return Object.assign(
+    blend(0, ...rows.slice(1).map(([p, r], i) => limb(rows[i][0], p, rows[i][1], r))),
+    route(
+      rows.map(([p]) => v(p)),
+      rows.map(([, r]) => r),
+    ),
+  );
 }
 export function grow(f: Field, by: number) {
   return field(f.bounds.clone().expandByScalar(by), (x, y, z) => f.sample(x, y, z) + by);

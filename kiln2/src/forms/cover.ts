@@ -16,6 +16,9 @@ export class Place extends Vector3 {
   ) {
     super(p.x, p.y, p.z);
   }
+  override clone(): this {
+    return new Place(vec(this), this.face) as this;
+  }
   move(by: V) {
     return new Place(vec(this).add(vec(by)), this.face);
   }
