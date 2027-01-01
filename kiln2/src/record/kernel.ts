@@ -2,6 +2,7 @@ import { acceleratedRaycast, MeshBVH } from 'three-mesh-bvh';
 import { cover, dir, Place, vec, type Wrap } from '../forms/cover.js';
 import { blend, egg, type Field, grow, limb, strand, without } from '../forms/field.js';
 import { cut, round, skin } from '../shapes/solid.js';
+import { finishSurface, paint } from '../surface/paint.js';
 
 export { install } from '../shapes/solid.js';
 
@@ -38,11 +39,6 @@ type Where = {
 const at = (p: P) => (Array.isArray(p) ? new Vector3(...p) : p.clone());
 const xyz = (p: Vector3): V => [p.x, p.y, p.z];
 const rad = Math.PI / 180;
-function paint(color: string, finish: Omit<Finish, 'color'> = {}): Finish {
-  if (!/^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(color))
-    throw Error('Choose a three or six digit paint colour.');
-  return Object.freeze({ ...finish, color });
-}
 const centred = (width: number, middle = 0) => [middle - width / 2, middle + width / 2] as Pair;
 const spread = (count: number, from: number, to: number) =>
   Array.from({ length: count }, (_, i) =>
@@ -332,13 +328,15 @@ function finish(root: unknown, draft: boolean) {
     ids.set(p, id);
     const name = p.name || (p.geometry ? 'piece' : 'part') + id;
     const t = { name, parent, source: p.source, matrix: p.matrix.toArray() };
-    if (p.geometry)
+    if (p.geometry) {
+      const data = shape(p.geometry);
+      const coat = finishSurface(data, typeof p.ink === 'string' ? paint(p.ink) : p.ink);
       record.things.push({
         ...t,
-        shape: geometry(shape(p.geometry)),
-        surface: surface(typeof p.ink === 'string' ? paint(p.ink) : p.ink),
+        shape: geometry(data),
+        surface: surface(coat),
       });
-    else record.things.push(t);
+    } else record.things.push(t);
     for (const c of p.children) visit(c, id);
   }
   visit(root, -1);

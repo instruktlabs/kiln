@@ -1,4 +1,4 @@
-import { zlibSync } from 'fflate';
+import { unzlibSync, zlibSync } from 'fflate';
 import { concat } from './util.js';
 
 function word(n: number) {
@@ -32,4 +32,31 @@ export function png(width: number, height: number, rgb: Uint8Array) {
     chunk('IDAT', zlibSync(scan, { level: 6 })),
     chunk('IEND', new Uint8Array()),
   ]);
+}
+
+// Decode the RGB, horizontal-difference profile written by png() above.
+export function readSheet(bytes: ArrayBuffer) {
+  const view = new DataView(bytes);
+  const width = view.getUint32(16),
+    height = view.getUint32(20);
+  if (
+    view.getUint32(0) !== 0x89504e47 ||
+    view.getUint16(24) !== 0x0802 ||
+    view.getUint32(37) !== 0x49444154 ||
+    width > 4096 ||
+    height > 4096
+  )
+    throw Error('Expected a Kiln RGB sheet.');
+  const stride = 3 * width;
+  const scan = unzlibSync(new Uint8Array(bytes, 41, view.getUint32(33)), {
+    out: new Uint8Array((stride + 1) * height),
+  });
+  const data = new Uint8Array(height * stride);
+  for (let y = 0; y < height; y++) {
+    const offset = y * (stride + 1);
+    if (scan[offset] !== 1) throw Error('Unknown row filter.');
+    for (let i = 0; i < stride; i++)
+      data[y * stride + i] = scan[offset + 1 + i] + (i < 3 ? 0 : data[y * stride + i - 3]);
+  }
+  return { width, height, data };
 }

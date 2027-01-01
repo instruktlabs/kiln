@@ -1,6 +1,6 @@
-import { AnimationMixer, Box3, type Color, Matrix3, Mesh, Vector3 } from 'three';
+import { AnimationMixer, Box3, type Color, DataTexture, Matrix3, Mesh, RGBFormat, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { png } from './png.js';
+import { png, readSheet } from './png.js';
 
 type Point = { x: number; y: number; z: number; light: number };
 type Pixel = (i: number, a: number, b: number, c: number) => void;
@@ -24,7 +24,22 @@ function triangle(a: Point, b: Point, c: Point, w: number, h: number, pixel: Pix
 }
 // Render only the delivered triangles. The authoring process has no picture code.
 export async function picture(bytes: Uint8Array, seconds = 0, width = 960, height = 540) {
-  const { scene, animations } = await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, '');
+  const loader = new GLTFLoader();
+  loader.register((parser) => ({
+    name: 'kiln-internal-png',
+    async loadTexture(index) {
+      const image = parser.json.images[parser.json.textures[index].source];
+      if (image.mimeType !== 'image/png' || image.bufferView === undefined)
+        throw Error('Expected an embedded PNG.');
+      const { width, height, data } = readSheet(
+        await parser.getDependency('bufferView', image.bufferView),
+      );
+      const t = new DataTexture(data, width, height, RGBFormat);
+      t.flipY = false;
+      return t;
+    },
+  }));
+  const { scene, animations } = await loader.parseAsync(Uint8Array.from(bytes).buffer, '');
   if (seconds && animations.length) {
     const m = new AnimationMixer(scene);
     m.clipAction(animations[0]).play();
@@ -59,6 +74,8 @@ export async function picture(bytes: Uint8Array, seconds = 0, width = 960, heigh
       n = g.getAttribute('normal'),
       idx = g.getIndex();
     const normalMatrix = new Matrix3().getNormalMatrix(mesh.matrixWorld);
+    const sheet = mesh.material.map?.image,
+      uv = g.getAttribute('uv');
     const ink: Color = mesh.material.color.clone().convertLinearToSRGB();
     const points: Point[] = [],
       cast: Point[] = [];
@@ -86,6 +103,13 @@ export async function picture(bytes: Uint8Array, seconds = 0, width = 960, heigh
         if (z < depth[k]) return;
         depth[k] = z;
         const l = 255 * (u * a.light + v * b.light + t * c.light);
+        if (sheet && uv) {
+          const x = Math.floor(sheet.width * (u * uv.getX(ia) + v * uv.getX(ib) + t * uv.getX(ic)));
+          const y = Math.floor(sheet.height * (u * uv.getY(ia) + v * uv.getY(ib) + t * uv.getY(ic)));
+          const texel = (y * sheet.width + x) * 3;
+          for (let ch = 0; ch < 3; ch++) color[k * 3 + ch] = (sheet.data[texel + ch] * l) / 255;
+          return;
+        }
         color[k * 3] = ink.r * l;
         color[k * 3 + 1] = ink.g * l;
         color[k * 3 + 2] = ink.b * l;

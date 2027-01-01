@@ -1,3 +1,4 @@
+import { png } from '../picture/png.js';
 import type { Finish, RecordData } from '../record/data.js';
 
 const encoder = new TextEncoder();
@@ -5,7 +6,7 @@ export async function fingerprint(bytes: Uint8Array<ArrayBuffer>) {
   const hash = await crypto.subtle.digest('SHA-256', bytes);
   return Array.from(new Uint8Array(hash), (v) => v.toString(16).padStart(2, '0')).join('');
 }
-function material(s: Finish) {
+function material(s: Finish, texture?: number) {
   const hex =
     s.color.length === 4
       ? s.color
@@ -23,6 +24,7 @@ function material(s: Finish) {
     name: s.color,
     pbrMetallicRoughness: {
       baseColorFactor: [...rgb, 1],
+      ...(texture === undefined ? {} : { baseColorTexture: { index: texture } }),
       roughnessFactor: s.rough ?? 0.74,
       metallicFactor: s.metal ?? 0,
     },
@@ -86,6 +88,7 @@ export async function glb(record: RecordData) {
       attributes: {
         POSITION: attribute(s.positions, 3, 34962, true),
         NORMAL: attribute(s.normals, 3, 34962),
+        ...(s.uv ? { TEXCOORD_0: attribute(s.uv, 2, 34962) } : {}),
       },
       indices: attribute(s.indices, 1, 34963),
     };
@@ -129,13 +132,26 @@ export async function glb(record: RecordData) {
     }
   }
   for (const n of nodes) if (n.matrix?.every((v, i) => v === (i % 5 === 0 ? 1 : 0))) delete n.matrix;
+  const images: object[] = [],
+    textures: object[] = [];
+  const materials = record.surfaces.map((s) => {
+    if (!s.sheet) return material(s);
+    const { size, rgb } = s.sheet;
+    const data = png(size, size, Uint8Array.from(rgb));
+    const bufferView = bufferViews.push({ buffer: 0, byteOffset: cursor, byteLength: data.length }) - 1;
+    blocks.push(data);
+    cursor += aligned(data.length);
+    const source = images.push({ bufferView, mimeType: 'image/png' }) - 1;
+    return material(s, textures.push({ source }) - 1);
+  });
   const doc = {
     asset: { version: '2.0', generator: 'Kiln 2', extras: { recordSHA256 } },
     scene: 0,
     scenes: [{ nodes: roots }],
     nodes,
     meshes,
-    materials: record.surfaces.map(material),
+    materials,
+    ...(images.length ? { images, textures } : {}),
     accessors,
     bufferViews,
     buffers: [{ byteLength: cursor }],

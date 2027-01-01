@@ -2,6 +2,7 @@ export type V = [number, number, number];
 export type Pair = [number, number];
 export interface Shape {
   box?: boolean;
+  uv?: number[];
   ring?: Pair;
   rod?: number;
   positions: number[];
@@ -10,6 +11,7 @@ export interface Shape {
 }
 export interface Finish {
   color: string;
+  sheet?: { size: number; rgb: number[] };
   rough?: number;
   metal?: number;
 }
