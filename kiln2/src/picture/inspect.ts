@@ -8,11 +8,12 @@ interface Request {
   width: number;
   height: number;
   view: View;
+  detail?: { center: [number, number, number]; id: number; without?: 'height' | 'roughness' };
 }
 
 export type { Request };
 
-function render(bytes: Uint8Array, request: Request) {
+export function render(bytes: Uint8Array, request: Request) {
   // Optional native modules, browser stand-ins and device loss stay out of the author process.
   const worker = fileURLToPath(new URL('./gpu.js', import.meta.url));
   const p = spawnSync(process.execPath, [worker, JSON.stringify(request)], {

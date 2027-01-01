@@ -69,11 +69,11 @@ function studio() {
   return sky;
 }
 
-async function render(bytes: Uint8Array, { seconds, width, height, view }: Request) {
+async function render(bytes: Uint8Array, { seconds, width, height, view, detail }: Request) {
   const model = await loadModel(bytes, seconds, true);
   const bounds = new T.Box3().setFromObject(model, true);
   if (bounds.isEmpty()) throw Error('No visible geometry.');
-  const center = bounds.getCenter(new T.Vector3()),
+  const center = detail ? new T.Vector3(...detail.center) : bounds.getCenter(new T.Vector3()),
     size = bounds.getSize(new T.Vector3());
   const radius = size.length();
   const eye = new T.Vector3(...(view.from ?? [0.36, 0.29, 1])).normalize();
@@ -83,12 +83,12 @@ async function render(bytes: Uint8Array, { seconds, width, height, view }: Reque
     up = new T.Vector3().crossVectors(eye, right);
   const span = (v: T.Vector3) =>
     Math.abs(v.x) * size.x + Math.abs(v.y) * size.y + Math.abs(v.z) * size.z;
-  const scale = 0.82 * Math.min(width / span(right), height / span(up));
+  const scale = detail ? 1000 : 0.82 * Math.min(width / span(right), height / span(up));
   const camera = new T.OrthographicCamera(
     (-0.5 * width) / scale,
     (0.5 * width) / scale,
-    (0.48 * height) / scale,
-    (-0.52 * height) / scale,
+    ((detail ? 0.5 : 0.48) * height) / scale,
+    ((detail ? -0.5 : -0.52) * height) / scale,
     0.01 * radius,
     6 * radius,
   );
@@ -101,8 +101,17 @@ async function render(bytes: Uint8Array, { seconds, width, height, view }: Reque
   scene.environment = studio();
   scene.environmentIntensity = 0.58;
   const clay = new T.MeshStandardMaterial({ color: 0xb7b1a7, roughness: 0.83, side: T.DoubleSide });
+  let order = 0;
   model.traverseVisible((m) => {
     if (!(m instanceof T.Mesh)) return;
+    if (detail) {
+      if (order++ !== detail.id) {
+        m.visible = false;
+        return;
+      }
+      if (detail.without === 'height') m.material.normalMap = null;
+      if (detail.without === 'roughness') m.material.roughnessMap = null;
+    }
     m.castShadow = !m.material.transparent;
     m.receiveShadow = true;
     if (view.clay) m.material = clay;
@@ -133,7 +142,7 @@ async function render(bytes: Uint8Array, { seconds, width, height, view }: Reque
   });
   sun.shadow.camera.updateProjectionMatrix();
   scene.add(sun, sun.target, new T.HemisphereLight(0xffffff, 0xfff8ef, 0.82));
-  if (eye.y >= 0) {
+  if (!detail && eye.y >= 0) {
     const plane = new T.Mesh(
       new T.PlaneGeometry(20 * radius, 20 * radius),
       new T.MeshStandardMaterial({ color: dark ? 0x37383d : 0xb5b3ae, roughness: 1 }),
