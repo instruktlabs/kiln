@@ -69,7 +69,26 @@ export async function bundleRoad() {
   };
 }
 
-export async function makeRoad(media, clocks, destination, knightSource) {
+export function siteLaunch(html) {
+  if (html.includes('rel="canonical"')) return html;
+  return html.replace(
+    '</title>',
+    '</title>\n' +
+      [
+        '<meta name="robots" content="noindex, nofollow">',
+        '<meta name="description" content="Explore North Road on foot or drive through the oak woods and mud outside the castle in this interactive Kiln 2.0 scene.">',
+        '<link rel="canonical" href="https://kilnstudio.tools/north-road/">',
+      ].join('\n'),
+  );
+}
+export async function makeRoad(
+  media,
+  clocks,
+  destination,
+  knightSource,
+  meshes,
+  { hosted = false } = {},
+) {
   const models = knightSource ? await packRoadModels(media, knightSource) : null;
   const list = planMedia(
     models
@@ -122,7 +141,7 @@ export async function makeRoad(media, clocks, destination, knightSource) {
     if (Buffer.isBuffer(path)) writeFileSync(to, path);
     else copyFileSync(path, to);
   }
-  const { metadata, values } = makeRig();
+  const { metadata, values } = makeRig(meshes);
   writeFileSync(join(destination, 'crowd/rig.bin'), new Uint8Array(values.buffer));
   writeFileSync(join(destination, 'crowd/rig.json'), JSON.stringify(metadata));
   writeFileSync(join(destination, knight), bytes);
@@ -130,7 +149,7 @@ export async function makeRoad(media, clocks, destination, knightSource) {
   writeFileSync(join(destination, 'web/sizes.json'), JSON.stringify(list));
   writeFileSync(join(destination, 'licenses.txt'), notices);
   writeFileSync(join(destination, 'road.js'), entry);
-  writeFileSync(join(destination, 'index.html'), html);
+  writeFileSync(join(destination, 'index.html'), hosted ? siteLaunch(html) : html);
   console.log(
     `Built North Road with ${required.length} models and ${list.length - required.length} external textures`,
   );

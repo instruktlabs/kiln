@@ -1,0 +1,39 @@
+{
+  "inputs": {
+    "clothes-source.json": "78b16585ef8ea7e8bb1afaaf4fad6f9fd77272efda062415419585d58652db12",
+    "clothes.png": "5a5be587452e47d4b398191698f9b39af54d2fde010ac683c3652f581c022d9d",
+    "faces-green-source.json": "4f18b528f99813e769bdefc435f13df59d86434c3a6c96ca726b8bbff907a2c7",
+    "faces-green.png": "b083afddf061e97f4dc16bd3da83114179e48b430cbde70dffc86bcf5f9e5463",
+    "faces-source.json": "013fb98e7a2a8a1d43e0bc7f765a489541df8a7d52b337d0118565bd2f05e093",
+    "faces.png": "444db18e624aabc55762b962be7eb28b01288506ad49d95f3d87178794127609",
+    "villagers-source.json": "9a81e242dab4d2e889c00ced9d838b993fa4bb682a2d48bbf2415ee1a27f44f1",
+    "villagers.png": "7d35b35b845d1419ac7873ac14e470f3acbaa92d02bb34f3ebb3636ac55d3928"
+  },
+  "outputs": {
+    "portraits.png": {
+      "sha256": "b49cfa7b3b0683beef2761f9a66da928b41d2f50c5a47b4e6dcec3ddae2b975c",
+      "bytes": 2689743,
+      "width": 896,
+      "height": 1920,
+      "rgba": "5bc4712299ce4be59b6d41c897e3528e91e29605f1159ff0968074e956481b79"
+    },
+    "tunics.png": {
+      "sha256": "efa11c849fd1c07d12074923640bee6b4968c9e25f44f2e6ddea2304b9786a84",
+      "bytes": 1420653,
+      "width": 896,
+      "height": 1408,
+      "rgba": "6349b0fcc9100549d2d67d3ceb611eb90406bb78cefc0f36d56080acf2838ccd"
+    },
+    "cards.png": {
+      "sha256": "9f3913a34e576e803f9f03bdbb3ddd29c6002b4d2d201d63cb1b84b44b254ba1",
+      "bytes": 653657,
+      "width": 1280,
+      "height": 3712,
+      "rgba": "4409bd3ab4ed5f0c9f93e3bfdd736032f1dcdb2e4920068303309f836c944db5"
+    },
+    "shades.json": {
+      "sha256": "52a7585ee6c694c628748ebf341c5d0a90af811a90d9111a47903b08fbc1f317",
+      "bytes": 618
+    }
+  }
+}

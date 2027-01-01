@@ -2,7 +2,8 @@
   "root": false,
   "formatter": {
     "indentStyle": "space",
-    "lineWidth": 105
+    "lineWidth": 105,
+    "includes": ["**", "!scenes/north-road/pictures/inputs/*.json"]
   },
   "javascript": {
     "formatter": {

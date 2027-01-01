@@ -1,0 +1,8 @@
+{
+  "made_with": "OpenAI image_gen built-in",
+  "date": "2027-01-01",
+  "prompt": "Use the same 4 columns by 2 rows placement, framing and proportions and green backdrop. Change these eight medieval garments into eight well cared for, clean, complete living town residents’ garments. Replace all tears, damage, stains, missing areas and fraying with intact fresh cloth and tailored hems. Add distinct woven brocade edging, fine ties, pewter clasps, decorative stitching and varied traditional handmade textile details to the garments of merchants, craftspeople, farmers, a cook and a baker. All textiles remain grey with varied brightness for game tinting. Orthographic, even neutral white light. Preserve pure flat uniform chroma green background, invisible wearers, no skin, limbs, labels or text.",
+  "shows": "Intact medieval garments",
+  "rights": "Original generated output for the Kiln scene. No external reference images.",
+  "input": "clothes.png"
+}

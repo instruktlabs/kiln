@@ -53,3 +53,14 @@ test('the built scene is relocatable and has no external module or host dependen
     ),
   );
 });
+
+test('the hosted launch has a canonical page and a noindex hint without changing standalone output', async () => {
+  const { siteLaunch } = await import('../tools/road.mjs');
+  const local = readFileSync('scenes/north-road/index.html', 'utf8');
+  const published = siteLaunch(local);
+  assert.match(published, /<meta name="robots" content="noindex, nofollow">/);
+  assert.match(published, /<meta name="description" content="[^"]+">/);
+  assert.ok(published.includes('<link rel="canonical" href="https://kilnstudio.tools/north-road/">'));
+  assert.equal(siteLaunch(published), published);
+  assert.ok(!local.includes('kilnstudio.tools'));
+});

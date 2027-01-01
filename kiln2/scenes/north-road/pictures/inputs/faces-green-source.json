@@ -1,0 +1,8 @@
+{
+  "made_with": "OpenAI image_gen built-in",
+  "date": "2027-01-01",
+  "prompt": "Preserve the entire original 4 by 4 portrait grid. Only replace all the grey background behind every portrait by one absolutely uniform, flat pure RGB green chroma-key background, #00ff00. No grey haze, no shadows or gradient on backdrop, no green reflected in the subjects. Keep the exact same sixteen invented adult villagers, positions, head sizes, expressions, hair silhouettes, eye lines, clothing, and 4 by 4 borderless grid. Crisp edges, suitable for alpha masking.",
+  "shows": "Fictional adult villagers on a green background",
+  "rights": "Original generated output for the Kiln scene. No external reference images.",
+  "input": "faces.png"
+}
