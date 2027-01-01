@@ -391,7 +391,7 @@ function step(dt) {
   }
   body.updateMatrixWorld(true);
   if (riding) buggy.pose(body, dt);
-  else fitCarrier(clip, time);
+  else fitCarrier(clip, time, 1 - T.MathUtils.smoothstep(fade, 0, 0.19));
   constrain(clip === 'to arms' ? time >= 1.1 : clip === 'sheathe' ? time < 1.9 : armed);
   if (!riding) feet.fix(dt || 1 / 60);
   cloth.update(dt, moving ? (run ? 2.97 : 1.35) : 0, riding && buggy.folds);

@@ -201,3 +201,22 @@ test('the live panel is cut on an even grain, including the sword side', async (
     }
   }
 });
+
+test('the resting hand turns around its contact on the scabbard without stretching the arm', async () => {
+  const { restGrip } = await import('../scenes/north-road/garments.js');
+  const hand = new T.Quaternion().setFromUnitVectors(
+    new T.Vector3(1, 0, 0),
+    new T.Vector3(-0.21, 0.13, 0.97).normalize(),
+  );
+  const wrist = new T.Vector3(0.31, 0.015, 0.055),
+    elbow = new T.Vector3(0.281, 0.155, -0.156);
+  const hold = new T.Vector3(0.258, 0.026, 0.107);
+  const local = hold.clone().sub(wrist).applyQuaternion(hand.clone().invert());
+  const angle = () => new T.Vector3(1, 0, 0).applyQuaternion(hand).angleTo(wrist.clone().sub(elbow));
+  const old = angle();
+  restGrip(hand, wrist, elbow, hold, 0);
+  assert(Math.abs(old - angle()) < 1e-6);
+  restGrip(hand, wrist, elbow, hold, 1);
+  assert(angle() < 0.4);
+  assert(local.applyQuaternion(hand).add(wrist).distanceTo(hold) < 1e-6);
+});

@@ -73,7 +73,10 @@ export function carrier(body) {
     elbow = new Vector3(),
     wrist = new Vector3(),
     q = new Quaternion();
-  return function fit(clip, time) {
+  const plates = [100, 92, 80, 55].map((share) => [get(`upper_part_${share}`), share / 100]);
+  const pivot = new Vector3(),
+    pole = new Vector3();
+  return function fit(clip, time, blend = 1) {
     const t = carrierWeight(clip, time);
     offset.set(0.073, 0.003, 0.034).multiplyScalar(t);
     hook.position.copy(origin).add(offset);
@@ -89,11 +92,26 @@ export function carrier(body) {
       return;
     offset.applyQuaternion(hook.parent.getWorldQuaternion(q));
     upper.getWorldPosition(shoulder);
-    fore.getWorldPosition(elbow).sub(shoulder);
+    fore.getWorldPosition(elbow);
     palm.getWorldQuaternion(q);
-    palm.getWorldPosition(wrist).add(offset);
+    palm.getWorldPosition(wrist).addScaledVector(offset, blend);
+    const weight =
+      blend *
+      (clip === 'stand'
+        ? 1
+        : clip === 'to arms'
+          ? 1 - MathUtils.smoothstep(time, 0, 0.91)
+          : MathUtils.smoothstep(time, 2, 2.9));
+    pivot.set(0, -0.044, 0).applyMatrix4(hook.matrixWorld);
+    restGrip(q, wrist, elbow, pivot, weight);
+    pole.set(0.056, 0, 0).applyQuaternion(hook.parent.getWorldQuaternion(new Quaternion()));
+    elbow.sub(shoulder).addScaledVector(pole, weight);
     reach(upper, fore, palm, wrist, elbow);
     orient(palm, q);
+    for (const [bone, share] of plates) {
+      bone.quaternion.identity().slerp(upper.quaternion, share);
+      bone.updateMatrixWorld(true);
+    }
     for (const name of ['upper', 'fore', 'palm']) {
       const h = get(`${name}_half`);
       h.quaternion.identity().slerp(get(name).quaternion, 0.5);
@@ -109,4 +127,16 @@ export function carrierWeight(clip, time) {
   if (clip === 'sheathe')
     return 1 - MathUtils.smoothstep(time, 0.87, 1.84) + MathUtils.smoothstep(time, 1.93, 2.87);
   return 1;
+}
+
+// Flex about the closed fingers. Turning the hand about the wrist instead
+// would pull the knuckles off the scabbard as the elbow comes forward.
+export function restGrip(hand, wrist, elbow, contact, weight) {
+  if (!weight) return;
+  const along = new Vector3(1, 0, 0).applyQuaternion(hand);
+  const lower = wrist.clone().sub(elbow).normalize();
+  const turn = new Quaternion().setFromUnitVectors(along, lower);
+  turn.slerp(new Quaternion(), 1 - 0.57 * weight);
+  wrist.sub(contact).applyQuaternion(turn).add(contact);
+  hand.premultiply(turn);
 }
