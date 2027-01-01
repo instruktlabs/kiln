@@ -36,8 +36,6 @@ does not publish a package.
   `--textures manifest` lists it without its `material` link, and an atlas that states the
   `expected` hashes of the old map fails with a mismatch. Kiln 1.10.1 and earlier refuse a derived
   normal map saved by this version, so upgrade every engine that reads the same library.
-  `withGreenUpNormals` in `@instruktlabs/kiln/material-library/node` gives a host the corrected
-  records.
 - **Depth pictures and the architecture check handle large meshes.** Both passed a whole list as
   the arguments of one call. In Node, a depth picture of more than about 41,000 triangles failed
   with a stack overflow, as did the architecture check when parts of one role had more than about
