@@ -1,12 +1,17 @@
 import { Box3, Vector3 } from 'three';
 import type { Pair, V } from '../record/data.js';
 import { route } from '../shapes/path.js';
+import type { Support } from './branch.js';
+import { clamp, Line, smooth } from './curve.js';
+import { joinWood, type Wood } from './wood.js';
 
 type Sample = (x: number, y: number, z: number) => number;
 export interface Field {
   bounds: Box3;
   sample: Sample;
   form: true;
+  wood?: Wood;
+  supports?: Support[];
 }
 type Point = V | Vector3;
 type Radius = number | Pair;
@@ -73,19 +78,42 @@ export function blend(k: number, ...parts: (Field | Field[])[]): Field {
   const box = new Box3();
   for (const form of forms) box.union(form.bounds);
   box.expandByScalar(k * 0.5);
-  return field(box, (x, y, z) => {
+  const blended = field(box, (x, y, z) => {
     let d = -Infinity;
     for (const f of forms) d = smoothMax(d, f.sample(x, y, z), k);
     return d;
   });
+  const base = forms.find((p) => p.wood)?.wood;
+  const supports = forms.flatMap((p) => p.supports ?? []);
+  if (base && forms.every((p) => p.wood === base || p.supports))
+    blended.wood = joinWood(base, supports, k);
+  if (forms.every((p) => p.supports)) blended.supports = supports;
+  return blended;
 }
-export function strand(rows: [Point, Radius][]) {
+export function strand(rows: [Point, Radius][], { waver = 0, broken = false } = {}) {
+  const points = rows.map(([p, r]) => [
+    ...v(p).toArray(),
+    size(typeof r === 'number' ? r : Math.min(...r)),
+  ]);
+  const raw = new Line(points);
+  const line = waver
+    ? smooth(points, {
+        every: clamp(points[0][3] * 0.6, raw.long / 60, raw.long / 6),
+        waver,
+        seed:
+          Math.round(
+            points.reduce((m, r) => m * 31 + r[0] * 97 + r[1] * 57 + r[2] * 13 + r[3] * 7, 1) * 1000,
+          ) % 100003,
+      })
+    : raw;
+  if (waver) rows = line.rows.map(([x, y, z, r]) => [[x, y, z], r]);
   return Object.assign(
     blend(0, ...rows.slice(1).map(([p, r], i) => limb(rows[i][0], p, rows[i][1], r))),
     route(
       rows.map(([p]) => v(p)),
       rows.map(([, r]) => r),
     ),
+    { line, broken, supports: [{ line, broken }] },
   );
 }
 export function grow(f: Field, by: number) {

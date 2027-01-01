@@ -1,6 +1,8 @@
 export type V = [number, number, number];
 export type Pair = [number, number];
 export interface Shape {
+  colors?: number[];
+  wind?: number[];
   box?: boolean;
   ball?: number;
   wrapClearance?: number;
@@ -13,13 +15,21 @@ export interface Shape {
   indices: number[];
 }
 export interface Finish {
+  mask?: number;
+  name?: string;
   flat?: boolean;
   coat?: number;
   fuzz?: number;
   seeThrough?: number;
   occlusion?: boolean;
   color: string;
-  sheet?: { size: number; rgb: number[]; normal?: number[]; orm?: number[] };
+  sheet?: {
+    height?: number;
+    size: number;
+    rgb: string | number[];
+    normal?: string | number[];
+    orm?: string | number[];
+  };
   rough?: number;
   metal?: number;
 }
@@ -42,6 +52,7 @@ export interface Mechanism {
   spins: Shaft[];
 }
 export interface RecordData {
+  sway?: { top: number; boughs: number; leaves: number };
   mechanism?: Mechanism;
   use?: { close?: number; seen?: number; triangles?: number; megabytes?: number };
   levels?: { name: string; distance: number }[];

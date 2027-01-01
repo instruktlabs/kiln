@@ -1,6 +1,7 @@
 import { mechanismClips } from '../moves/clips.js';
 import { png } from '../picture/png.js';
 import type { Finish, RecordData } from '../record/data.js';
+import { pixels } from '../surface/pixels.js';
 
 const encoder = new TextEncoder();
 export async function fingerprint(bytes: Uint8Array<ArrayBuffer>) {
@@ -33,7 +34,8 @@ function material(s: Finish, texture?: number, normal?: number, orm?: number) {
       : {}),
   };
   return {
-    name: s.color,
+    name: s.name ?? s.color,
+    ...(s.mask ? { alphaMode: 'MASK', alphaCutoff: s.mask } : {}),
     ...(s.occlusion && orm !== undefined ? { occlusionTexture: { index: orm } } : {}),
     ...(s.seeThrough ? { alphaMode: 'BLEND' } : {}),
     ...(Object.keys(extensions).length ? { extensions } : {}),
@@ -108,6 +110,8 @@ export async function glb(record: RecordData) {
         ...(s.tangents ? { TANGENT: attribute(s.tangents, 4, 34962) } : {}),
         POSITION: attribute(s.positions, 3, 34962, true),
         NORMAL: attribute(s.normals, 3, 34962),
+        ...(s.colors ? { COLOR_0: attribute(s.colors, 3, 34962) } : {}),
+        ...(s.wind ? { _WIND: attribute(s.wind, 4, 34962) } : {}),
         ...(s.uv ? { TEXCOORD_0: attribute(s.uv, 2, 34962) } : {}),
       },
       indices: attribute(s.indices, 1, 34963),
@@ -177,9 +181,9 @@ export async function glb(record: RecordData) {
     textures: object[] = [];
   const materials = record.surfaces.map((s) => {
     if (!s.sheet) return material(s);
-    const { size, rgb, normal, orm } = s.sheet;
-    function texture(rgb: number[]) {
-      const data = png(size, size, Uint8Array.from(rgb));
+    const { size, height = size, rgb, normal, orm } = s.sheet;
+    function texture(rgb: string | number[]) {
+      const data = png(size, height, pixels(rgb));
       const bufferView =
         bufferViews.push({ buffer: 0, byteOffset: cursor, byteLength: data.length }) - 1;
       blocks.push(data);
@@ -187,7 +191,12 @@ export async function glb(record: RecordData) {
       const source = images.push({ bufferView, mimeType: 'image/png' }) - 1;
       return textures.push({ source }) - 1;
     }
-    return material(s, texture(rgb), normal && texture(normal), orm && texture(orm));
+    return material(
+      s,
+      texture(rgb),
+      normal ? texture(normal) : undefined,
+      orm ? texture(orm) : undefined,
+    );
   });
   const used = [...new Set(materials.flatMap((m) => Object.keys(m.extensions ?? {})))];
   const doc = {
@@ -197,6 +206,7 @@ export async function glb(record: RecordData) {
       generator: 'Kiln 2',
       extras: {
         recordSHA256,
+        ...(record.sway ? { sway: record.sway } : {}),
         ...(record.mechanism ? { mechanism: record.mechanism } : {}),
         ...(record.levels ? { levels: record.levels } : {}),
         ...(record.use ? { use: record.use } : {}),

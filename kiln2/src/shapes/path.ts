@@ -56,7 +56,8 @@ export function route(points: Vector3[], radii?: Section[]) {
           new Vector3().crossVectors(transverse(face).applyAxisAngle(face, (round * tau) / 360), face),
           (lean * tau) / 360,
         );
-    return new Place(p, face);
+    const thick = radii ? widths(radii[i])[0] * (1 - t) + widths(radii[i + 1])[0] * t : 0;
+    return Object.assign(new Place(p, face), { thick });
   }
   function girth(where: Station) {
     if (!radii) throw Error('This path has no measured cross section.');

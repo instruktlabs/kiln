@@ -22,6 +22,7 @@ function run(
     finish: (value: unknown, draft: boolean) => unknown;
   },
 ) {
+  const defaultBudget = budget === 5e6;
   let file = entry,
     line = 1;
   const step = (next: string, at: number) => {
@@ -130,7 +131,12 @@ function run(
     const value = build(engine.packages, step, engine.label);
     if (budget < 0) return reject('The program exceeded its step limit.');
     if (value === undefined) return reject('Return a part from this function.');
-    return stringify({ issues: [], value: engine.finish(value, draft) });
+    // Rasterizing a material calls the same bounded function for every texel.
+    // Keep the program limit separate and preserve smaller caller-supplied caps.
+    if (defaultBudget) budget = 32000000;
+    const result = engine.finish(value, draft);
+    if (budget < 0) return reject('The paint exceeded its step limit.');
+    return stringify({ issues: [], value: result });
   } catch (error) {
     return reject(error instanceof Error ? error.message : String(error));
   }

@@ -16,15 +16,16 @@ function chunk(type: string, bytes: Uint8Array) {
   return concat([word(bytes.length), payload, word(c ^ 0xffffffff)]);
 }
 export function png(width: number, height: number, rgb: Uint8Array) {
-  if (rgb.length !== width * height * 3) throw Error('Wrong number of picture samples.');
-  const header = concat([word(width), word(height), Uint8Array.of(8, 2, 0, 0, 0)]);
-  const stride = width * 3,
+  const channels = rgb.length === width * height * 4 ? 4 : 3;
+  if (rgb.length !== width * height * channels) throw Error('Wrong number of picture samples.');
+  const header = concat([word(width), word(height), Uint8Array.of(8, channels === 4 ? 6 : 2, 0, 0, 0)]);
+  const stride = width * channels,
     scan = new Uint8Array((stride + 1) * height);
   for (let y = 0; y < height; y++) {
     const start = y * (stride + 1);
     scan[start] = 1;
     for (let x = 0; x < stride; x++)
-      scan[start + 1 + x] = rgb[y * stride + x] - (x < 3 ? 0 : rgb[y * stride + x - 3]);
+      scan[start + 1 + x] = rgb[y * stride + x] - (x < channels ? 0 : rgb[y * stride + x - channels]);
   }
   return concat([
     Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10),
@@ -34,20 +35,21 @@ export function png(width: number, height: number, rgb: Uint8Array) {
   ]);
 }
 
-// Decode the RGB, horizontal-difference profile written by png() above.
+// Decode the RGB or RGBA horizontal-difference profile written by png() above.
 export function readSheet(bytes: ArrayBuffer) {
   const view = new DataView(bytes);
+  const channels = view.getUint16(24) === 0x0806 ? 4 : 3;
   const width = view.getUint32(16),
     height = view.getUint32(20);
   if (
     view.getUint32(0) !== 0x89504e47 ||
-    view.getUint16(24) !== 0x0802 ||
+    (channels === 3 && view.getUint16(24) !== 0x0802) ||
     view.getUint32(37) !== 0x49444154 ||
     width > 4096 ||
     height > 4096
   )
     throw Error('Expected a Kiln RGB sheet.');
-  const stride = 3 * width;
+  const stride = channels * width;
   const scan = unzlibSync(new Uint8Array(bytes, 41, view.getUint32(33)), {
     out: new Uint8Array((stride + 1) * height),
   });
@@ -56,7 +58,7 @@ export function readSheet(bytes: ArrayBuffer) {
     const offset = y * (stride + 1);
     if (scan[offset] !== 1) throw Error('Unknown row filter.');
     for (let i = 0; i < stride; i++)
-      data[y * stride + i] = scan[offset + 1 + i] + (i < 3 ? 0 : data[y * stride + i - 3]);
+      data[y * stride + i] = scan[offset + 1 + i] + (i < channels ? 0 : data[y * stride + i - channels]);
   }
   return { width, height, data };
 }

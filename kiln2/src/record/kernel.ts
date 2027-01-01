@@ -1,6 +1,10 @@
 import { acceleratedRaycast, MeshBVH } from 'three-mesh-bvh';
+import { branch } from '../forms/branch.js';
+import { spreadCards } from '../forms/cards.js';
 import { cover, dir, Place, vec, type Wrap } from '../forms/cover.js';
 import { blend, egg, type Field, grow, limb, strand, without } from '../forms/field.js';
+import { sheetMesh } from '../forms/sheet.js';
+import { timber } from '../forms/wood.js';
 import { relief } from '../shapes/emboss.js';
 import { Loft, loft, pressed, region } from '../shapes/loft.js';
 import { ownMesh, random } from '../shapes/mesh.js';
@@ -17,8 +21,9 @@ import {
   widths,
 } from '../shapes/path.js';
 import { cut, round, skin } from '../shapes/solid.js';
+import { mix, smoothstep } from '../surface/grain.js';
 import { neighbours } from '../surface/open.js';
-import { type Coat, finishSurface, layer, paint } from '../surface/paint.js';
+import { type Coat, finishSurface, layer, namePaint, paint } from '../surface/paint.js';
 import * as available from './three.js';
 
 export { install } from '../shapes/solid.js';
@@ -144,6 +149,14 @@ class Piece {
     return control;
   }
   template?: Piece;
+  cardPaint?: (draft: boolean) => Finish;
+  breeze?: NonNullable<RecordData['sway']>;
+  sway(wind: NonNullable<RecordData['sway']>) {
+    if (![wind.top, wind.boughs, wind.leaves].every((n) => Number.isFinite(n) && n >= 0))
+      throw Error('Wind distances must be non-negative.');
+    this.breeze = { ...wind };
+    return this;
+  }
   budget?: RecordData['use'];
   use(budget: NonNullable<RecordData['use']>) {
     for (const [key, n] of Object.entries(budget)) {
@@ -524,6 +537,7 @@ function finish(root: unknown, draft: boolean) {
   const whole = root;
   const record: RecordData = {
     draft,
+    ...(root.breeze ? { sway: root.breeze } : {}),
     ...(root.budget ? { use: root.budget } : {}),
     shapes: [],
     surfaces: [],
@@ -557,9 +571,24 @@ function finish(root: unknown, draft: boolean) {
     const t = { name, parent, source: p.source, matrix: p.matrix.toArray() };
     if (p.geometry) {
       const data = shape(p.geometry);
-      const coat = finishSurface(data, typeof p.ink === 'string' ? paint(p.ink) : p.ink, () =>
-        neighbours(whole, p),
-      );
+      if (p.cardPaint) {
+        for (const [key, attr] of [
+          ['colors', 'color'],
+          ['uv', 'uv'],
+          ['wind', 'wind'],
+          ['tangents', 'tangent'],
+        ] as const)
+          data[key] = Array.from(p.geometry.getAttribute(attr).array);
+      }
+      const coat = p.cardPaint
+        ? p.cardPaint(draft)
+        : finishSurface(
+            data,
+            typeof p.ink === 'string' ? paint(p.ink) : p.ink,
+            () => neighbours(whole, p),
+            p.geometry,
+            draft,
+          );
       if (!coat.sheet) delete data.ball;
       record.things.push({
         ...t,
@@ -735,7 +764,7 @@ function ball(p: P, r: number, ink?: Ink) {
   return piece;
 }
 function soft(f: Field, ink: Ink, { detail = 0.015 } = {}) {
-  const piece = new Piece(skin(f, detail), ink);
+  const piece = new Piece(f.wood ? timber(f.wood) : skin(f, detail), ink);
   piece.touches = support(f);
   return piece;
 }
@@ -931,7 +960,28 @@ function emboss(on: Piece, blocks: (Pair[] | Outline)[], opts: Parameters<typeof
   piece.touches.push(on);
   return piece;
 }
+function card(subject: Piece) {
+  if (!(subject instanceof Piece) || subject.parent)
+    throw Error('Choose a whole unplaced part for the card.');
+  return { subject };
+}
+function scatter(
+  cards: ReturnType<typeof card>[],
+  places: Parameters<typeof spreadCards>[1],
+  options?: Parameters<typeof spreadCards>[2],
+) {
+  const subjects = [cards].flat().map((c) => c.subject);
+  const { g, paint } = spreadCards(subjects, places, options);
+  for (const subject of subjects) created.delete(subject);
+  const piece = new Piece(g);
+  piece.cardPaint = paint;
+  return piece;
+}
 const kiln = Object.freeze({
+  sheet: (edge: number[][], ink: Ink, how?: Parameters<typeof sheetMesh>[1]) =>
+    new Piece(sheetMesh(edge, how), ink),
+  card,
+  scatter,
   loft,
   emboss,
   panel: (surface: Loft, ink?: Ink, options?: Parameters<typeof pressed>[1]) =>
@@ -953,6 +1003,7 @@ const kiln = Object.freeze({
   egg: traced(egg),
   limb: traced(limb),
   strand: traced(strand),
+  branch: traced(branch),
   soft,
   blend: traced(blend),
   grow: traced(grow),
@@ -964,6 +1015,8 @@ const kiln = Object.freeze({
   wrap,
   turned,
   paint,
+  mix,
+  smoothstep,
   part: () => new Piece(),
   box,
   bar,
@@ -978,6 +1031,7 @@ export const engine = {
     source = { file, line };
   },
   label: (name: string, value: unknown) => {
+    namePaint(name, value);
     if (value instanceof Piece && !value.explicit) value.name = name;
     if (Array.isArray(value)) {
       const base = name.replace(/s$/, '');

@@ -8,32 +8,16 @@ import {
   LoadingManager,
   Matrix3,
   Mesh,
+  RepeatWrapping,
   RGBFormat,
   Vector3,
 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { png, readSheet } from './png.js';
 
-type Point = { x: number; y: number; z: number; light: number };
-type Pixel = (i: number, a: number, b: number, c: number) => void;
-export function triangle(a: Point, b: Point, c: Point, w: number, h: number, pixel: Pixel) {
-  const dx = b.x - a.x,
-    dy = b.y - a.y,
-    ex = c.x - a.x,
-    ey = c.y - a.y;
-  const area = dx * ey - dy * ex;
-  if (Math.abs(area) < 1e-8) return;
-  const x0 = Math.max(0, Math.floor(Math.min(a.x, b.x, c.x))),
-    x1 = Math.min(w - 1, Math.ceil(Math.max(a.x, b.x, c.x)));
-  const y0 = Math.max(0, Math.floor(Math.min(a.y, b.y, c.y))),
-    y1 = Math.min(h - 1, Math.ceil(Math.max(a.y, b.y, c.y)));
-  for (let y = y0; y <= y1; y++)
-    for (let x = x0; x <= x1; x++) {
-      const u = ((x - a.x) * ey - (y - a.y) * ex) / area,
-        v = (dx * (y - a.y) - dy * (x - a.x)) / area;
-      if (u >= 0 && v >= 0 && u + v <= 1.000001) pixel(y * w + x, 1 - u - v, u, v);
-    }
-}
+import { type Point, triangle } from './triangle.js';
+
+export { triangle };
 
 import type { View } from '../host/types.js';
 
@@ -45,6 +29,7 @@ export function sample(
   u: number,
   v: number,
   ch: number,
+  channels = 3,
 ) {
   const x = Math.min(width - 1, Math.max(0, width * u - 0.5)),
     y = Math.min(height - 1, Math.max(0, height * v - 0.5));
@@ -52,9 +37,9 @@ export function sample(
     j = Math.floor(y),
     dx = x - i,
     dy = y - j;
-  const a = (j * width + i) * 3 + ch,
-    b = a + (i + 1 < width ? 3 : 0),
-    row = j + 1 < height ? width * 3 : 0;
+  const a = (j * width + i) * channels + ch,
+    b = a + (i + 1 < width ? channels : 0),
+    row = j + 1 < height ? width * channels : 0;
   return (
     (data[a] * (1 - dx) + data[b] * dx) * (1 - dy) + (data[a + row] * (1 - dx) + data[b + row] * dx) * dy
   );
@@ -77,18 +62,20 @@ export async function loadModel(bytes: Uint8Array, seconds: number, rgba = false
         await parser.getDependency('bufferView', image.bufferView),
       );
       let t: DataTexture;
-      if (rgba) {
-        const pixels = new Uint8Array(width * height * 4);
-        for (let i = 0; i < width * height; i++) {
-          for (let c = 0; c < 3; c++) pixels[4 * i + c] = data[3 * i + c];
-          pixels[4 * i + 3] = 255;
-        }
+      if (rgba || data.length === width * height * 4) {
+        const pixels = data.length === width * height * 4 ? data : new Uint8Array(width * height * 4);
+        if (pixels !== data)
+          for (let i = 0; i < width * height; i++) {
+            for (let c = 0; c < 3; c++) pixels[4 * i + c] = data[3 * i + c];
+            pixels[4 * i + 3] = 255;
+          }
         t = new DataTexture(pixels, width, height);
         t.magFilter = LinearFilter;
         t.minFilter = LinearMipmapLinearFilter;
         t.generateMipmaps = true;
         t.needsUpdate = true;
       } else t = new DataTexture(data, width, height, RGBFormat);
+      t.wrapS = t.wrapT = RepeatWrapping;
       t.flipY = false;
       return t;
     },
@@ -154,7 +141,10 @@ export async function picture(
     const tangent = g.getAttribute('tangent');
     const half = eye.clone().add(sun).normalize(),
       lit = new Vector3();
-    const sheet = view.clay ? undefined : mesh.material.map?.image,
+    const map = mesh.material.map?.image,
+      alpha = map && map.data.length === map.width * map.height * 4;
+    const tint = g.getAttribute('color');
+    const sheet = view.clay ? undefined : map,
       uv = g.getAttribute('uv');
     const ink: Color = mesh.material.color.clone().convertLinearToSRGB();
     if (view.clay) ink.setRGB(0.76, 0.744, 0.71);
@@ -190,12 +180,21 @@ export async function picture(
         a = points[ia],
         b = points[ib],
         c = points[ic];
+      const visible = (u: number, v: number, t: number) => {
+        if (!alpha || !uv) return true;
+        const x = u * uv.getX(ia) + v * uv.getX(ib) + t * uv.getX(ic),
+          y = u * uv.getY(ia) + v * uv.getY(ib) + t * uv.getY(ic);
+        return (
+          sample(map.data, map.width, map.height, x - Math.floor(x), y - Math.floor(y), 3, 4) >=
+          255 * mesh.material.alphaTest
+        );
+      };
       triangle(cast[ia], cast[ib], cast[ic], w, h, (k, u, v, t) => {
-        if (!flat && !beyond(ia, ib, ic, u, v, t)) shadow[k] = 1;
+        if (!flat && visible(u, v, t) && !beyond(ia, ib, ic, u, v, t)) shadow[k] = 1;
       });
       triangle(a, b, c, w, h, (k, u, v, t) => {
         const z = u * a.z + v * b.z + t * c.z;
-        if (z < depth[k] || beyond(ia, ib, ic, u, v, t)) return;
+        if (z < depth[k] || !visible(u, v, t) || beyond(ia, ib, ic, u, v, t)) return;
         depth[k] = z;
         const l = 255 * (u * a.light + v * b.light + t * c.light);
         if (stripes) {
@@ -219,7 +218,15 @@ export async function picture(
             return;
           }
           const read = (data: Uint8Array, ch: number) =>
-            sample(data, sheet.width, sheet.height, x, y, ch);
+            sample(
+              data,
+              sheet.width,
+              sheet.height,
+              x - Math.floor(x),
+              y - Math.floor(y),
+              ch,
+              data === map.data && alpha ? 4 : 3,
+            );
           if (bump || finish) {
             lit
               .copy(normals[ia])
@@ -248,7 +255,15 @@ export async function picture(
             const specular = Math.max(0, lit.dot(half)) ** (2 + 125 * (1 - r) ** 2);
             const sky = 0.32 + 0.34 * Math.max(0, 2 * lit.y * lit.dot(eye) - eye.y);
             for (let ch = 0; ch < 3; ch++) {
-              const base = read(sheet.data, ch);
+              const base =
+                read(sheet.data, ch) *
+                (tint
+                  ? Math.sqrt(
+                      tint.getComponent(ia, ch) * u +
+                        tint.getComponent(ib, ch) * v +
+                        tint.getComponent(ic, ch) * t,
+                    )
+                  : 1);
               color[k * 3 + ch] =
                 base * (diffuse * (1 - metal) + metal * (sky + 0.22 * r)) +
                 (24 + (base - 24) * metal) * specular * (1 - 0.64 * r);

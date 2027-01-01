@@ -1,8 +1,11 @@
+import type { BufferGeometry } from 'three';
 import { Vector3 } from 'three';
 import type { Finish, Shape } from '../record/data.js';
+import { grainTools, rgb as linear } from './grain.js';
 import { layout } from './layout.js';
 import { type neighbours, openness } from './open.js';
 import { patches, tangentFrame } from './patches.js';
+import { tileOf } from './repeat.js';
 
 type Sample = {
   x: number;
@@ -17,14 +20,27 @@ type Sample = {
   open: number;
   round: number;
 };
-type Painter = (p: Sample) => Finish & { height?: number };
-export type Coat = (at: Sample, under: ReturnType<Painter>) => ReturnType<Painter>;
+export type Painter = (p: Sample & ReturnType<typeof grainTools>) => Finish & { height?: number };
+export type Coat = (at: Parameters<Painter>[0], under: ReturnType<Painter>) => ReturnType<Painter>;
 export function layer(base: Finish, coat: Coat) {
   const painter = painters.get(base);
   return paint((p) => coat(p, painter ? painter(p) : base), base);
 }
-const painters = new WeakMap<Finish, Painter>();
-export function paint(color: string | Painter, finish: Omit<Finish, 'color'> = {}): Finish {
+export const painters = new WeakMap<Finish, Painter>();
+type Options = {
+  every?: number | number[];
+  tint?: string | ((p: { x: number; y: number; z: number; up: number; thick: number }) => string);
+};
+const repeats = new WeakMap<Finish, Options>();
+const names = new WeakMap<object, string>();
+export function namePaint(name: string, ink: unknown) {
+  if (ink && typeof ink === 'object' && painters.has(ink as Finish) && !names.has(ink))
+    names.set(ink, name);
+}
+export function paint(
+  color: string | Painter,
+  { every, tint, ...finish }: Omit<Finish, 'color'> & Options = {},
+): Finish {
   for (const field of ['rough', 'metal', 'fuzz', 'seeThrough', 'coat'] as const) {
     const n = finish[field];
     if (n !== undefined && (!Number.isFinite(n) || n < 0 || n > 1))
@@ -33,6 +49,7 @@ export function paint(color: string | Painter, finish: Omit<Finish, 'color'> = {
   if (typeof color === 'function') {
     const ink = Object.freeze({ ...finish, color: '#ffffff' });
     painters.set(ink, color);
+    if (every !== undefined) repeats.set(ink, { every, ...(tint ? { tint } : {}) });
     return ink;
   }
   if (!/^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(color))
@@ -47,9 +64,44 @@ export function finishSurface(
   s: Shape,
   ink: Finish,
   nearby: () => ReturnType<typeof neighbours>,
+  g?: BufferGeometry,
+  draft = false,
 ): Finish {
   const painter = painters.get(ink);
   if (!painter) return ink;
+  const options = repeats.get(ink);
+  if (options && g?.hasAttribute('uv') && g.hasAttribute('thick')) {
+    const dims = typeof options.every === 'number' ? [options.every, options.every] : options.every;
+    if (!dims || dims.length !== 2 || !dims.every((v) => v > 0 && Number.isFinite(v)))
+      throw Error('Choose positive distances to repeat the paint.');
+    const w = draft ? 128 : 512,
+      h = Math.max(1, Math.min(1024, Math.round((w * dims[1]) / dims[0])));
+    s.uv = Array.from(g.getAttribute('uv').array);
+    s.wind = Array.from(g.getAttribute('wind').array);
+    g.computeTangents();
+    s.tangents = Array.from(g.getAttribute('tangent').array);
+    const tint = options.tint,
+      thick = g.getAttribute('thick');
+    s.colors = [];
+    for (let i = 0; i < thick.count; i++) {
+      const [x, y, z] = s.positions.slice(3 * i, 3 * i + 3);
+      s.colors.push(
+        ...linear(
+          typeof tint === 'function'
+            ? tint({ x, y, z, up: s.normals[3 * i + 1], thick: thick.getX(i) })
+            : (tint ?? '#ffffff'),
+        ),
+      );
+    }
+    return {
+      color: '#ffffff',
+      name: names.get(ink) ?? 'grain',
+      metal: 1,
+      rough: 1,
+      occlusion: true,
+      sheet: tileOf(painter, dims, w, h),
+    };
+  }
   const faces = patches(s);
   const trees = nearby();
   const size = 512,
@@ -72,6 +124,7 @@ export function finishSurface(
     open: 1,
     round: 0,
   };
+  const place = Object.assign(sample, grainTools(sample));
   let rough: number | undefined,
     metal: number | undefined,
     shaded = false,
@@ -111,7 +164,7 @@ export function finishSurface(
         sample.edge = face.edge(u, v);
         const open = visible(u, v);
         sample.open = open;
-        const look = painter(sample);
+        const look = painter(place);
         const offset = 3 * (x + y * size);
         if (!/^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(look.color))
           throw Error('The paint function must return a colour at every sample.');
