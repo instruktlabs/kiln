@@ -16,11 +16,14 @@ import {
   CylinderGeometry,
   DoubleSide,
   Euler,
+  ExtrudeGeometry,
   Float32BufferAttribute,
   LatheGeometry,
   Matrix4,
   Mesh,
   MeshBasicMaterial,
+  Path,
+  Shape as Profile,
   Raycaster,
   SphereGeometry,
   Vector2,
@@ -107,6 +110,33 @@ class Piece {
     public ink: Ink = '#959595',
   ) {
     created.add(this);
+  }
+  scale(factor: number) {
+    positive(factor);
+    // Bake a uniform size into the finished part. Keep every node rigid so
+    // distances, hinge pivots and contact bounds stay in the same units.
+    function resize(piece: Piece) {
+      const m = piece.matrix.elements;
+      for (let i = 12; i < 15; i++) m[i] *= factor;
+      const g = piece.geometry;
+      if (g) {
+        g.scale(factor, factor, factor);
+        g.boundsTree?.refit();
+        if (g.userData.ring) g.userData.ring = g.userData.ring.map((v: number) => v * factor);
+        if (g.userData.wrapClearance !== undefined) g.userData.wrapClearance *= factor;
+        if (g instanceof CylinderGeometry || g instanceof SphereGeometry)
+          g.userData.scale = (g.userData.scale ?? 1) * factor;
+      }
+      if (piece instanceof Line) piece.long *= factor;
+      for (const movement of piece.moves) movement.pivot.multiplyScalar(factor);
+      for (const name of piece.offers) {
+        const place = Reflect.get(piece, name);
+        if (place instanceof Vector3) place.multiplyScalar(factor);
+      }
+      for (const child of piece.children) resize(child);
+    }
+    resize(this);
+    return this;
   }
   paint(coat: Coat) {
     if (!this.geometry) throw Error('Choose a surface to paint.');
@@ -294,7 +324,7 @@ class Line extends Piece {
     this.matrix.makeBasis(x, y, z).setPosition(from.lerp(to, 0.5));
     this.long = length;
   }
-  readonly long: number;
+  long: number;
   get start() {
     return new Vector3(0, -this.long / 2, 0).applyMatrix4(this.world);
   }
@@ -315,8 +345,12 @@ class Line extends Piece {
 function bar(a: P, b: P, s: { width: number; depth: number; up?: string | V }, ink?: Ink) {
   return new Line(a, b, (h) => new BoxGeometry(positive(s.width), h, positive(s.depth)), ink, s.up);
 }
-function rod(a: P, b: P, r: number, ink?: Ink, { sides = 24 } = {}) {
-  return new Line(a, b, (h) => new CylinderGeometry(positive(r), r, h, sides), ink);
+function rod(a: P, b: P, r: number | Pair, ink?: Ink, { sides = 24 } = {}) {
+  if (!Number.isInteger(sides) || sides < 3 || sides > 4096) throw Error('Choose 3 to 4096 sides.');
+  const [from, to] = typeof r === 'number' ? [r, r] : r;
+  if (!Number.isFinite(from + to) || Math.min(from, to) < 0 || Math.max(from, to) <= 0)
+    throw Error('Choose two nonnegative radii with at least one positive.');
+  return new Line(a, b, (h) => new CylinderGeometry(to, from, h, sides), ink);
 }
 function ring(
   a: P,
@@ -362,8 +396,9 @@ function shape(g: BufferGeometry): Shape {
   const data: Shape = { positions, indices, normals, box: g instanceof BoxGeometry };
   if (g.userData.wrapClearance !== undefined) data.wrapClearance = g.userData.wrapClearance;
   if (g.userData.ring) data.ring = g.userData.ring;
-  if (g instanceof SphereGeometry) data.ball = g.parameters.radius;
-  if (g instanceof CylinderGeometry) data.rod = g.parameters.radiusTop;
+  if (g instanceof SphereGeometry) data.ball = g.parameters.radius * (g.userData.scale ?? 1);
+  if (g instanceof CylinderGeometry && g.parameters.radiusTop === g.parameters.radiusBottom)
+    data.rod = g.parameters.radiusTop * (g.userData.scale ?? 1);
   return data;
 }
 function finish(root: unknown, draft: boolean) {
@@ -607,7 +642,73 @@ function copyTree(item: Piece | Field, flip: boolean, uneven = 0) {
   }
   return root;
 }
+function plate(
+  line: Pair[],
+  depth: Pair,
+  ink?: Ink,
+  {
+    holes = [],
+    rounding = 0,
+    axis = 'z',
+  }: { holes?: Pair[][]; rounding?: number; axis?: 'x' | 'y' | 'z' } = {},
+) {
+  function points(list: Pair[]) {
+    if (
+      !Array.isArray(list) ||
+      list.length < 3 ||
+      !list.every((p) => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite))
+    )
+      throw Error('A plate outline needs three or more points.');
+    return list.map(([x, y]) => new Vector2(x, y));
+  }
+  if (!['x', 'y', 'z'].includes(axis)) throw Error('Choose x, y or z for the plate axis.');
+  const profile = new Profile(points(line));
+  for (const hole of holes) profile.holes.push(new Path(points(hole)));
+  const g = new ExtrudeGeometry(profile, { depth: positive(depth[1] - depth[0]), bevelEnabled: false });
+  // Keep the profile and its thickness near the origin. Store the large
+  // translation on the node, before any float32 rounding of the depth.
+  const offset = (depth[0] + depth[1]) / 2;
+  g.translate(0, 0, -(depth[1] - depth[0]) / 2);
+  if (axis !== 'z') {
+    const pos = g.getAttribute('position');
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i),
+        y = pos.getY(i),
+        z = pos.getZ(i);
+      if (axis === 'x') pos.setXYZ(i, z, y, x);
+      else pos.setXYZ(i, x, z, y);
+    }
+    // Exchanging axes also reverses the winding.
+    g.setIndex(
+      Array.from({ length: pos.count }, (_, i) => (i % 3 === 0 ? i : i % 3 === 1 ? i + 1 : i - 1)),
+    );
+    g.computeVertexNormals();
+  }
+  const piece = new Piece(g, ink);
+  piece.matrix.setPosition(new Vector3().setComponent('xyz'.indexOf(axis), offset));
+  return rounding ? piece.round(rounding) : piece;
+}
+function around(count: number, thing: Piece, { about = 'y' } = {}) {
+  if (!Number.isInteger(count) || count < 1 || count > 4096)
+    throw Error('Choose a whole number of copies from 1 to 4096.');
+  if (!['x', 'y', 'z'].includes(about)) throw Error('Choose x, y or z for the rotation axis.');
+  const group = new Piece();
+  for (let i = 0; i < count; i++) {
+    const p = i === 0 ? thing : copyTree(thing, false);
+    if (!(p instanceof Piece)) throw Error('Choose a solid or part to repeat.');
+    group.add(p, { turn: { [about]: (360 * i) / count } });
+  }
+  return group;
+}
+function aim(round: number, up = 0): V {
+  if (!Number.isFinite(round) || !Number.isFinite(up)) throw Error('Choose finite angles in degrees.');
+  const r = Math.cos(up * rad);
+  return [r * Math.sin(round * rad), Math.sin(up * rad), r * Math.cos(round * rad)];
+}
 const kiln = Object.freeze({
+  plate,
+  around,
+  aim,
   another: (v: Piece | Field) => copyTree(v, false),
   mirrored: (v: Piece | Field, { uneven = 0 } = {}) => copyTree(v, true, uneven),
   mesh,
