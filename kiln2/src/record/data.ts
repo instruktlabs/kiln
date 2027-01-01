@@ -3,6 +3,7 @@ export type Pair = [number, number];
 export interface Shape {
   box?: boolean;
   uv?: number[];
+  tangents?: number[];
   ring?: Pair;
   rod?: number;
   positions: number[];
@@ -12,7 +13,7 @@ export interface Shape {
 export interface Finish {
   flat?: boolean;
   color: string;
-  sheet?: { size: number; rgb: number[] };
+  sheet?: { size: number; rgb: number[]; normal?: number[]; orm?: number[] };
   rough?: number;
   metal?: number;
 }

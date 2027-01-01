@@ -74,6 +74,11 @@ export async function picture(bytes: Uint8Array, seconds = 0, width = 960, heigh
       n = g.getAttribute('normal'),
       idx = g.getIndex();
     const normalMatrix = new Matrix3().getNormalMatrix(mesh.matrixWorld);
+    const bump = mesh.material.normalMap?.image?.data;
+    const finish = mesh.material.roughnessMap?.image?.data;
+    const tangent = g.getAttribute('tangent');
+    const half = eye.clone().add(sun).normalize(),
+      lit = new Vector3();
     const sheet = mesh.material.map?.image,
       uv = g.getAttribute('uv');
     const ink: Color = mesh.material.color.clone().convertLinearToSRGB();
@@ -95,6 +100,18 @@ export async function picture(bytes: Uint8Array, seconds = 0, width = 960, heigh
         a = points[ia],
         b = points[ib],
         c = points[ic];
+      const normal =
+        bump || finish
+          ? new Vector3().fromBufferAttribute(n, ia).applyNormalMatrix(normalMatrix)
+          : undefined;
+      const axis =
+        bump && normal && tangent
+          ? new Vector3().fromBufferAttribute(tangent, ia).transformDirection(mesh.matrixWorld)
+          : undefined;
+      const across =
+        axis && normal
+          ? new Vector3().crossVectors(normal, axis).multiplyScalar(tangent.getW(ia))
+          : undefined;
       triangle(cast[ia], cast[ib], cast[ic], w, h, (k) => {
         shadow[k] = 1;
       });
@@ -107,7 +124,26 @@ export async function picture(bytes: Uint8Array, seconds = 0, width = 960, heigh
           const x = Math.floor(sheet.width * (u * uv.getX(ia) + v * uv.getX(ib) + t * uv.getX(ic)));
           const y = Math.floor(sheet.height * (u * uv.getY(ia) + v * uv.getY(ib) + t * uv.getY(ic)));
           const texel = (y * sheet.width + x) * 3;
-          for (let ch = 0; ch < 3; ch++) color[k * 3 + ch] = (sheet.data[texel + ch] * l) / 255;
+          if (normal) {
+            lit.copy(normal);
+            if (axis && across)
+              lit
+                .multiplyScalar(bump[texel + 2] - 127.5)
+                .addScaledVector(axis, bump[texel] - 127.5)
+                .addScaledVector(across, bump[texel + 1] - 127.5)
+                .normalize();
+            const r = finish ? finish[texel + 1] / 255 : mesh.material.roughness;
+            const metal = finish ? finish[texel + 2] / 255 : mesh.material.metalness;
+            const diffuse = 0.47 + 0.16 * lit.y + 0.79 * Math.max(0, lit.dot(sun));
+            const specular = Math.max(0, lit.dot(half)) ** (2 + 125 * (1 - r) ** 2);
+            const sky = 0.32 + 0.34 * Math.max(0, 2 * lit.y * lit.dot(eye) - eye.y);
+            for (let ch = 0; ch < 3; ch++) {
+              const base = sheet.data[texel + ch];
+              color[k * 3 + ch] =
+                base * (diffuse * (1 - metal) + metal * (sky + 0.22 * r)) +
+                (24 + (base - 24) * metal) * specular * (1 - 0.64 * r);
+            }
+          } else for (let ch = 0; ch < 3; ch++) color[k * 3 + ch] = (sheet.data[texel + ch] * l) / 255;
           return;
         }
         color[k * 3] = ink.r * l;

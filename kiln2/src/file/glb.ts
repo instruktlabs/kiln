@@ -6,7 +6,7 @@ export async function fingerprint(bytes: Uint8Array<ArrayBuffer>) {
   const hash = await crypto.subtle.digest('SHA-256', bytes);
   return Array.from(new Uint8Array(hash), (v) => v.toString(16).padStart(2, '0')).join('');
 }
-function material(s: Finish, texture?: number) {
+function material(s: Finish, texture?: number, normal?: number, orm?: number) {
   const hex =
     s.color.length === 4
       ? s.color
@@ -22,8 +22,10 @@ function material(s: Finish, texture?: number) {
   });
   return {
     name: s.color,
+    ...(normal === undefined ? {} : { normalTexture: { index: normal } }),
     ...(s.flat ? { doubleSided: true } : {}),
     pbrMetallicRoughness: {
+      ...(orm === undefined ? {} : { metallicRoughnessTexture: { index: orm } }),
       baseColorFactor: [...rgb, 1],
       ...(texture === undefined ? {} : { baseColorTexture: { index: texture } }),
       roughnessFactor: s.rough ?? 0.74,
@@ -87,6 +89,7 @@ export async function glb(record: RecordData) {
       throw Error('An index or normal is missing from this mesh.');
     return {
       attributes: {
+        ...(s.tangents ? { TANGENT: attribute(s.tangents, 4, 34962) } : {}),
         POSITION: attribute(s.positions, 3, 34962, true),
         NORMAL: attribute(s.normals, 3, 34962),
         ...(s.uv ? { TEXCOORD_0: attribute(s.uv, 2, 34962) } : {}),
@@ -137,13 +140,17 @@ export async function glb(record: RecordData) {
     textures: object[] = [];
   const materials = record.surfaces.map((s) => {
     if (!s.sheet) return material(s);
-    const { size, rgb } = s.sheet;
-    const data = png(size, size, Uint8Array.from(rgb));
-    const bufferView = bufferViews.push({ buffer: 0, byteOffset: cursor, byteLength: data.length }) - 1;
-    blocks.push(data);
-    cursor += aligned(data.length);
-    const source = images.push({ bufferView, mimeType: 'image/png' }) - 1;
-    return material(s, textures.push({ source }) - 1);
+    const { size, rgb, normal, orm } = s.sheet;
+    function texture(rgb: number[]) {
+      const data = png(size, size, Uint8Array.from(rgb));
+      const bufferView =
+        bufferViews.push({ buffer: 0, byteOffset: cursor, byteLength: data.length }) - 1;
+      blocks.push(data);
+      cursor += aligned(data.length);
+      const source = images.push({ bufferView, mimeType: 'image/png' }) - 1;
+      return textures.push({ source }) - 1;
+    }
+    return material(s, texture(rgb), normal && texture(normal), orm && texture(orm));
   });
   const doc = {
     asset: { version: '2.0', generator: 'Kiln 2', extras: { recordSHA256 } },
