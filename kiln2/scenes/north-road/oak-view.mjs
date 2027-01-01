@@ -54,3 +54,21 @@ export function tile(frameId) {
   const row = id.add(0.5).div(7).floor();
   return [id.sub(row.mul(7)), row];
 }
+
+// Test the whole stem against the horizontal camera segment. Cutting by fragment
+// depth would slice a tree behind the player when the camera pitches down.
+export function trunkVisibility(eye, target, tree, size) {
+  const dx = eye.x - target.x,
+    dz = eye.z - target.z;
+  const x = tree.x - target.x,
+    z = tree.z - target.z;
+  const t = Math.min(1, Math.max(0, (x * dx + z * dz) / (dx * dx + dz * dz || 1)));
+  const gap = Math.hypot(x - t * dx, z - t * dz) - 0.6 * size;
+  const u = Math.min(1, Math.max(0, (gap + 0.02) / 0.3));
+  return u * u * (3 - 2 * u);
+}
+
+export function branchDepth(eye, feet) {
+  const room = Math.hypot(eye.x - feet.x, eye.y - (feet.y + 1.02), eye.z - feet.z);
+  return Math.max(0, Math.min(12, room) - 1.5);
+}

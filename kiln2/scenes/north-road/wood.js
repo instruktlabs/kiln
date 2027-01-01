@@ -13,7 +13,7 @@ import {
   vec3,
 } from 'three/tsl';
 import { distant } from './impostor.js';
-import { canopy } from './oak-view.mjs';
+import { branchDepth, canopy, trunkVisibility } from './oak-view.mjs';
 import { breeze } from './terrain.js';
 
 export async function forest(ctx) {
@@ -59,11 +59,18 @@ export async function forest(ctx) {
         m.vertexColors = true;
         m.roughness = 0.91;
         m.alphaTest = material.alphaTest ? (lod === 3 ? 0.34 : 0.48) : 0;
+        if (!material.alphaTest && lod <= 1) {
+          const visibility = new T.InstancedBufferAttribute(
+            new Float32Array(Math.ceil(trees.length / 3)),
+            1,
+          );
+          geometry.setAttribute('trunkAlpha', visibility.setUsage(T.DynamicDrawUsage));
+        }
         // Feather the canopy between the eye and player without hiding distant trees.
         if (lod <= 1)
           m.maskNode = Fn(() => {
             const viewDepth = positionView.z.negate();
-            const full = smoothstep(distance.sub(0.65), distance.add(0.18), viewDepth);
+            const full = smoothstep(distance.sub(0.42), distance, viewDepth);
             const edge = smoothstep(0.44, 0.91, positionView.xy.length().div(viewDepth));
             const threshold = screenCoordinate.x
               .mul(0.06711056)
@@ -71,7 +78,10 @@ export async function forest(ctx) {
               .fract()
               .mul(52.982)
               .fract();
-            return full.max(edge).greaterThanEqual(threshold);
+            const visible = full.max(edge);
+            return (
+              material.alphaTest ? visible : visible.min(attribute('trunkAlpha', 'float'))
+            ).greaterThan(threshold);
           })();
         m.positionNode = Fn(() => {
           const p = positionLocal,
@@ -104,9 +114,7 @@ export async function forest(ctx) {
     pv = new T.Matrix4(),
     ranges = [14, 32, 70, 169];
   function update() {
-    distance.value = ctx.exploring
-      ? 0.15
-      : Math.min(12, camera.position.distanceTo(ctx.body.position) - 0.5);
+    distance.value = ctx.exploring ? 0 : branchDepth(camera.position, ctx.body.position);
     frustum.setFromProjectionMatrix(
       pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
       camera.coordinateSystem,
@@ -120,7 +128,14 @@ export async function forest(ctx) {
       a.last = lod;
       const batch = batches[4 * a.kind + lod];
       if (batch.add) batch.add(batch.n, a, camera);
-      else for (const m of batch.meshes) m.setMatrixAt(batch.n, a.matrix);
+      else
+        for (const m of batch.meshes) {
+          m.setMatrixAt(batch.n, a.matrix);
+          m.geometry.attributes.trunkAlpha?.setX(
+            batch.n,
+            ctx.exploring ? 1 : trunkVisibility(camera.position, ctx.body.position, a.at, a.size),
+          );
+        }
       batch.n++;
     }
     for (const b of batches)
@@ -129,6 +144,7 @@ export async function forest(ctx) {
         m.count = b.n;
         if (b.n) {
           m.instanceMatrix.needsUpdate = true;
+          if (m.geometry.attributes.trunkAlpha) m.geometry.attributes.trunkAlpha.needsUpdate = true;
           b.submit?.();
         }
       }
