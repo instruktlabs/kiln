@@ -1,3 +1,7 @@
+import { cpSync } from 'node:fs';
+
+cpSync('src/words', 'lib/words', { recursive: true });
+
 import { writeFileSync } from 'node:fs';
 import { build } from 'esbuild-wasm';
 

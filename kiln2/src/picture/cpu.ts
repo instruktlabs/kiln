@@ -1,0 +1,117 @@
+import { AnimationMixer, Box3, type Color, Matrix3, Mesh, Vector3 } from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { png } from './png.js';
+
+type Point = { x: number; y: number; z: number; light: number };
+type Pixel = (i: number, a: number, b: number, c: number) => void;
+function triangle(a: Point, b: Point, c: Point, w: number, h: number, pixel: Pixel) {
+  const dx = b.x - a.x,
+    dy = b.y - a.y,
+    ex = c.x - a.x,
+    ey = c.y - a.y;
+  const area = dx * ey - dy * ex;
+  if (Math.abs(area) < 1e-8) return;
+  const x0 = Math.max(0, Math.floor(Math.min(a.x, b.x, c.x))),
+    x1 = Math.min(w - 1, Math.ceil(Math.max(a.x, b.x, c.x)));
+  const y0 = Math.max(0, Math.floor(Math.min(a.y, b.y, c.y))),
+    y1 = Math.min(h - 1, Math.ceil(Math.max(a.y, b.y, c.y)));
+  for (let y = y0; y <= y1; y++)
+    for (let x = x0; x <= x1; x++) {
+      const u = ((x - a.x) * ey - (y - a.y) * ex) / area,
+        v = (dx * (y - a.y) - dy * (x - a.x)) / area;
+      if (u >= 0 && v >= 0 && u + v <= 1.000001) pixel(y * w + x, 1 - u - v, u, v);
+    }
+}
+// Render only the delivered triangles. The authoring process has no picture code.
+export async function picture(bytes: Uint8Array, seconds = 0, width = 960, height = 540) {
+  const { scene, animations } = await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, '');
+  if (seconds && animations.length) {
+    const m = new AnimationMixer(scene);
+    m.clipAction(animations[0]).play();
+    m.setTime(seconds);
+  }
+  scene.updateMatrixWorld(true);
+  const bounds = new Box3().setFromObject(scene, true),
+    center = bounds.getCenter(new Vector3());
+  const eye = new Vector3(0.36, 0.29, 1).normalize(),
+    right = new Vector3().crossVectors(new Vector3(0, 1, 0), eye).normalize();
+  const up = new Vector3().crossVectors(eye, right),
+    sun = new Vector3(-0.6, 1, 0.48).normalize();
+  const size = bounds.getSize(new Vector3());
+  const span = (dir: Vector3) =>
+    Math.abs(dir.x) * size.x + Math.abs(dir.y) * size.y + Math.abs(dir.z) * size.z;
+  const w = width * 2,
+    h = height * 2,
+    scale = 0.82 * Math.min(w / span(right), h / span(up));
+  const project = (v: Vector3, light: number): Point => ({
+    x: w * 0.5 + v.dot(right) * scale,
+    y: h * 0.48 - v.dot(up) * scale,
+    z: v.dot(eye),
+    light,
+  });
+  const depth = new Float32Array(w * h).fill(-Infinity),
+    shadow = new Uint8Array(w * h),
+    color = new Uint8ClampedArray(3 * w * h);
+  scene.traverse((mesh) => {
+    if (!(mesh instanceof Mesh)) return;
+    const g = mesh.geometry,
+      p = g.getAttribute('position'),
+      n = g.getAttribute('normal'),
+      idx = g.getIndex();
+    const normalMatrix = new Matrix3().getNormalMatrix(mesh.matrixWorld);
+    const ink: Color = mesh.material.color.clone().convertLinearToSRGB();
+    const points: Point[] = [],
+      cast: Point[] = [];
+    for (let i = 0; i < p.count; i++) {
+      const v = new Vector3().fromBufferAttribute(p, i).applyMatrix4(mesh.matrixWorld).sub(center);
+      const dir = new Vector3().fromBufferAttribute(n, i).applyNormalMatrix(normalMatrix);
+      const light =
+        0.66 + 0.12 * dir.y + 0.46 * Math.max(0, sun.dot(dir)) + 0.15 * Math.max(0, dir.dot(eye));
+      points.push(project(v, light));
+      cast.push(project(v.addScaledVector(sun, -(v.y + size.y * 0.5) / sun.y), 0));
+    }
+    const id = (k: number) => (idx ? idx.getX(k) : k);
+    for (let i = 0; i < (idx?.count ?? p.count); i += 3) {
+      const ia = id(i),
+        ib = id(i + 1),
+        ic = id(i + 2),
+        a = points[ia],
+        b = points[ib],
+        c = points[ic];
+      triangle(cast[ia], cast[ib], cast[ic], w, h, (k) => {
+        shadow[k] = 1;
+      });
+      triangle(a, b, c, w, h, (k, u, v, t) => {
+        const z = u * a.z + v * b.z + t * c.z;
+        if (z < depth[k]) return;
+        depth[k] = z;
+        const l = 255 * (u * a.light + v * b.light + t * c.light);
+        color[k * 3] = ink.r * l;
+        color[k * 3 + 1] = ink.g * l;
+        color[k * 3 + 2] = ink.b * l;
+      });
+    }
+  });
+  const output = new Uint8Array(width * height * 3);
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const i = y * w + x;
+      if (depth[i] !== -Infinity) continue;
+      const light = 222 - 23 * ((x / w - 0.5) ** 2 + (y / h - 0.45) ** 2) - (11 * y) / h;
+      let shade = 0;
+      for (const dy of [-w * 3, 0, w * 3])
+        for (const dx of [-3, 0, 3]) shade += shadow[i + dx + dy] ?? 0;
+      color[3 * i] = light - shade * 5.4;
+      color[3 * i + 1] = light + 1 - shade * 5.1;
+      color[3 * i + 2] = light - 2 - shade * 4.5;
+    }
+  for (let y = 0; y < height; y++)
+    for (let x = 0; x < width; x++)
+      for (let k = 0; k < 3; k++) {
+        const i = (y * w + x) * 6 + k;
+        output[(y * width + x) * 3 + k] = Math.round(
+          (color[i] + color[i + 3] + color[i + w * 3] + color[i + w * 3 + 3]) / 4,
+        );
+      }
+  return png(width, height, output);
+}
