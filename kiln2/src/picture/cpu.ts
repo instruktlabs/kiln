@@ -3,6 +3,8 @@ import {
   Box3,
   type Color,
   DataTexture,
+  LinearFilter,
+  LinearMipmapLinearFilter,
   LoadingManager,
   Matrix3,
   Mesh,
@@ -62,19 +64,12 @@ export function sample(
     (data[a] * (1 - dx) + data[b] * dx) * (1 - dy) + (data[a + row] * (1 - dx) + data[b + row] * dx) * dy
   );
 }
-// Render only the delivered triangles. The authoring process has no picture code.
-export async function picture(
-  bytes: Uint8Array,
-  seconds = 0,
-  width = 960,
-  height = 540,
-  view: View = {},
-) {
+export async function loadModel(bytes: Uint8Array, seconds: number, rgba = false) {
   if (bytes.byteLength < 20 || new DataView(bytes.buffer, bytes.byteOffset).getUint32(0) !== 0x676c5446)
     throw Error('Expected a binary GLB.');
   const loader = new GLTFLoader(
     new LoadingManager().setURLModifier(() => {
-      throw Error('Choose a self-contained GLB for a CPU preview.');
+      throw Error('Choose a self-contained GLB for inspection.');
     }),
   );
   loader.register((parser) => ({
@@ -86,7 +81,19 @@ export async function picture(
       const { width, height, data } = readSheet(
         await parser.getDependency('bufferView', image.bufferView),
       );
-      const t = new DataTexture(data, width, height, RGBFormat);
+      let t: DataTexture;
+      if (rgba) {
+        const pixels = new Uint8Array(width * height * 4);
+        for (let i = 0; i < width * height; i++) {
+          for (let c = 0; c < 3; c++) pixels[4 * i + c] = data[3 * i + c];
+          pixels[4 * i + 3] = 255;
+        }
+        t = new DataTexture(pixels, width, height);
+        t.magFilter = LinearFilter;
+        t.minFilter = LinearMipmapLinearFilter;
+        t.generateMipmaps = true;
+        t.needsUpdate = true;
+      } else t = new DataTexture(data, width, height, RGBFormat);
       t.flipY = false;
       return t;
     },
@@ -98,6 +105,18 @@ export async function picture(
     m.setTime(seconds);
   }
   scene.updateMatrixWorld(true);
+  return scene;
+}
+
+// Render only the delivered triangles. The authoring process has no picture code.
+export async function picture(
+  bytes: Uint8Array,
+  seconds = 0,
+  width = 960,
+  height = 540,
+  view: View = {},
+) {
+  const scene = await loadModel(bytes, seconds);
   const bounds = new Box3().setFromObject(scene, true),
     center = bounds.getCenter(new Vector3());
   if (bounds.isEmpty()) throw Error('No visible geometry.');

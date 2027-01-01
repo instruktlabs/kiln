@@ -14,7 +14,8 @@ import { inspectFit } from '../check/fit.js';
 import { fingerprint, glb } from '../file/glb.js';
 import { catalog } from '../link/catalog.js';
 import { suggest } from '../link/diagnostics.js';
-import { picture, type View } from '../picture/cpu.js';
+import type { View } from '../picture/cpu.js';
+import { inspectPicture } from '../picture/inspect.js';
 import type { RecordData } from '../record/data.js';
 import { execute } from './node.js';
 
@@ -126,13 +127,13 @@ async function look(bytes: Uint8Array, stem: string) {
       view.cut = { axis: v[0] as 'x' | 'y' | 'z', at: +v.slice(2) };
     else throw Error('Invalid ' + key + ' ' + v);
   }
-  const png = await picture(bytes, pose, 960, 540, view);
+  const { png, renderer, reason } = await inspectPicture(bytes, pose, 960, 540, view);
   const folder = join('.kiln', stem);
   mkdirSync(folder, { recursive: true });
   const output = join(folder, 'look.png');
   writeFileSync(output, png);
-  log({ file: await fingerprint(Uint8Array.from(bytes)), renderer: 'CPU', view, pose, output });
-  console.log('CPU inspection at ' + output + ' (' + pose + ' s).');
+  log({ file: await fingerprint(Uint8Array.from(bytes)), renderer, reason, view, pose, output });
+  console.log(renderer + ' inspection at ' + output + ' (' + pose + ' s).');
 }
 async function main() {
   if (command === 'words') {
@@ -176,11 +177,12 @@ async function main() {
   });
   if (validation.issues.numErrors || validation.issues.numWarnings)
     throw Error(validation.issues.messages.map((m) => m.message).join('\n'));
-  const preview = await picture(fileBytes);
+  const { png: preview, renderer, reason } = await inspectPicture(fileBytes);
   const dir = join('.kiln', stem);
   mkdirSync(dir, { recursive: true });
   const report = {
-    renderer: 'CPU',
+    renderer,
+    reason,
     draft: true,
     file: await fingerprint(fileBytes),
     sizes: options,
@@ -196,7 +198,7 @@ async function main() {
   log(report);
   console.log(fit.summary);
   console.log(
-    `Draft at ${dir} (${fileBytes.length} bytes). CPU preview. GLB validation passed. ${fit.faults.length} fit faults across ${fit.samples} poses.`,
+    `Draft at ${dir} (${fileBytes.length} bytes). ${renderer} preview. GLB validation passed. ${fit.faults.length} fit faults across ${fit.samples} poses.`,
   );
   if (fit.faults.length) process.exitCode = 1;
 }

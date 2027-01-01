@@ -20,6 +20,10 @@ test('build from a workspace writes the checked GLB, record, log and a picture',
   const data = JSON.parse(readFileSync(join(output, 'record.json')));
   assert.equal(data.things.filter((t) => t.shape !== undefined).length, 16);
   assert.equal(data.draft, true);
+  const report = JSON.parse(readFileSync(join(output, 'report.json')));
+  assert.match(result.stdout, new RegExp(report.renderer + ' preview'));
+  if (report.renderer === 'CPU') assert.match(report.reason, /\S/);
+  else assert.equal(report.renderer, 'WebGPU');
   const img = readFileSync(join(output, 'front.png'));
   assert.ok(img.length > 6000);
   assert.equal(img.toString('ascii', 1, 4), 'PNG');
