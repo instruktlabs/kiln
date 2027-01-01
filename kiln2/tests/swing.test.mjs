@@ -199,3 +199,12 @@ test('an overlapping clearance set never compares a shape to itself', async () =
   assert.deepEqual(fit.faults, []);
   assert.equal(fit.distances[0].mm, 250);
 });
+
+test('final motion checks include every twentieth and retain adaptive samples between them', async () => {
+  const { value, issues } = await execute({ entry: 'gate.js', files, draft: false });
+  assert.deepEqual(issues, []);
+  const fit = inspectFit(value);
+  assert.equal(fit.fixedSamples, 21);
+  assert(fit.samples > fit.fixedSamples);
+  assert.deepEqual(fit.faults, []);
+});

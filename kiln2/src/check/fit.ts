@@ -245,6 +245,8 @@ export function inspectFit(record: RecordData) {
     const start = test(0);
     if (!moving.some((group) => group.has(i) !== group.has(j))) return;
     const end = test(1);
+    // Keep the adaptive search for narrow contacts between the fixed poses.
+    if (!record.draft) for (let step = 1; step < 20; step++) test(step / 20);
     const affected = moving.flatMap((group, k) => (group.has(i) || group.has(j) ? [k] : []));
     const k = affected[0],
       onLeft = moving[k].has(i);
@@ -440,5 +442,8 @@ export function inspectFit(record: RecordData) {
       groups.values(),
       (g) => g.text + (g.count > 1 ? ` ${g.count - 1} more from the same two lines.` : ''),
     ).join('\n') || 'All measured fits hold, nothing is wrong.';
-  return { samples, intos, faults, connections, distances, summary };
+  const fixedSamples = Array.from({ length: 21 }, (_, i) => i / 20).filter((t) =>
+    intervals.has(t),
+  ).length;
+  return { samples, fixedSamples, intos, faults, connections, distances, summary };
 }
