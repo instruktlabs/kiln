@@ -4,7 +4,7 @@ As of 15 December 2026, most development time goes to
 [Greenware](https://github.com/instruktlabs/greenware), Kiln’s successor.
 Kiln will still receive updates.
 
-The release summary below covers Kiln 1.10.1 (29 November 2026).
+The release summary below covers Kiln 1.10.2 (1 January 2027).
 Scene performance evidence below retains its original candidate scope; Cabin in
 the Woods carries its own 1.2.3 review report.
 [CHANGELOG.md](CHANGELOG.md) defines engine release behavior.
@@ -13,9 +13,9 @@ Dated plans and reviews retain their original candidate scopes.
 
 ## Delivered
 
-Kiln 1.10.1 is published on npm as `@instruktlabs/kiln`, with a matching
-[GitHub release and tag](https://github.com/instruktlabs/kiln/releases/tag/v1.10.1).
-The public site reads the 1.10.1 publication record. Standalone authoring,
+Kiln 1.10.2 is published on npm as `@instruktlabs/kiln`, with a matching
+[GitHub release and tag](https://github.com/instruktlabs/kiln/releases/tag/v1.10.2).
+The public site reads the 1.10.2 publication record. Standalone authoring,
 optional projects, materials, Live Review, calibrated review lighting, bounded
 tool results, the compiled SDK and shared CLI/MCP contracts remain the core.
 
@@ -42,7 +42,9 @@ Version 1.10.0 serves Kiln's Agent Skills over MCP, so a server added by hand gi
 the authoring, refinement, QA and scene skills, and each workspace chooses whether its skills
 come from the server or from disk. Version 1.10.1 keeps every carried colour and option in
 runtime exports of assets whose save left some unclassified, and lets `kiln_discover` return the
-host capabilities beside a search.
+host capabilities beside a search. Version 1.10.2 names every setting a GLB leaves out, shows
+library normal maps the right way out, and repairs review pictures of large meshes, vertex
+colours and compressed GLBs.
 
 Version 1.9.0 adds `fenceRun`, filled openings and merge by material to the assembly
 helpers. It gives clearer messages for common authoring mistakes, accepts `file` paths inside
