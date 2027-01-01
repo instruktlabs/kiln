@@ -1,5 +1,5 @@
 import type { Manifold, ManifoldToplevel } from 'manifold-3d/manifold';
-import { BufferGeometry, Float32BufferAttribute } from 'three';
+import { BufferGeometry, Float32BufferAttribute, Vector3 } from 'three';
 
 let lib: ManifoldToplevel;
 export function install(m: ManifoldToplevel) {
@@ -36,7 +36,21 @@ function geometry(solid: Manifold) {
     }
     g.setAttribute('position', new Float32BufferAttribute(p, 3));
     g.setAttribute('normal', new Float32BufferAttribute(n, 3));
-    g.setIndex(Array.from(mesh.triVerts));
+    // The field solver can emit coincident vertices where the surface
+    // passes exactly through a grid sample. Test the actual exported precision.
+    const index: number[] = [],
+      a = new Vector3(),
+      b = new Vector3(),
+      c = new Vector3();
+    const attr = g.getAttribute('position'),
+      t = mesh.triVerts;
+    for (let i = 0; i < t.length; i += 3) {
+      a.fromBufferAttribute(attr, t[i]);
+      b.fromBufferAttribute(attr, t[i + 1]);
+      c.fromBufferAttribute(attr, t[i + 2]);
+      if (b.sub(a).cross(c.sub(a)).lengthSq() > 0) index.push(t[i], t[i + 1], t[i + 2]);
+    }
+    g.setIndex(index);
     return g;
   } finally {
     withNormals.delete();

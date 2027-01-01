@@ -69,3 +69,14 @@ test('a plate between mirrored faces keeps its thickness in either order', async
     /positive/,
   );
 });
+
+test('rounded pierced stock preserves its outside, hole and specified depths', async () => {
+  const a = await build(
+    "return plate(circle([0,0,0],.14),[-.01,0],'#ccc',{holes:[circle([0,0,0],.08)],rounding:.001})",
+  );
+  const p = a.shapes[0].positions;
+  const d = [];
+  for (let i = 0; i < p.length; i += 3) d.push(Math.hypot(p[i], p[i + 1]));
+  assert(Math.abs(Math.max(...d) - 0.14) < 1e-6);
+  assert(Math.abs(Math.min(...d) - 0.08) < 1e-6);
+});

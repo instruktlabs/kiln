@@ -1,6 +1,8 @@
 import { acceleratedRaycast, MeshBVH } from 'three-mesh-bvh';
 import { cover, dir, Place, vec, type Wrap } from '../forms/cover.js';
 import { blend, egg, type Field, grow, limb, strand, without } from '../forms/field.js';
+import { relief } from '../shapes/emboss.js';
+import { Loft, loft, pressed, region } from '../shapes/loft.js';
 import { ownMesh, random } from '../shapes/mesh.js';
 import {
   circle,
@@ -290,7 +292,7 @@ class Piece {
     }
     return piece;
   }
-  offer(places: Record<string, Piece | P | (Piece | P)[]>) {
+  offer(places: Record<string, Piece | Loft | P | (Piece | P)[]>) {
     const one = (v: P | Piece) =>
       v instanceof Piece ? v : v instanceof Place ? v.clone() : new Place(vec(v));
     for (const [name, value] of Object.entries(places)) {
@@ -299,9 +301,11 @@ class Piece {
       this.offers.push(name);
       Object.defineProperty(this, name, {
         value:
-          Array.isArray(value) && typeof value[0] !== 'number'
-            ? (value as (Piece | P)[]).map(one)
-            : one(value as Piece | P),
+          value instanceof Loft
+            ? value
+            : Array.isArray(value) && typeof value[0] !== 'number'
+              ? (value as (Piece | P)[]).map(one)
+              : one(value as Piece | P),
         enumerable: true,
       });
     }
@@ -572,6 +576,7 @@ function turned(rows: Pair[], ink?: Ink, { sides = 32 } = {}) {
   }
   const flat = new BufferGeometry().setAttribute('position', new Float32BufferAttribute(vertices, 3));
   flat.computeVertexNormals();
+  flat.userData.profile = rows;
   return new Piece(flat, ink);
 }
 const mat = new MeshBasicMaterial({ side: DoubleSide });
@@ -701,7 +706,7 @@ function copyTree(item: Piece | Field, flip: boolean, uneven = 0) {
       const v = Reflect.get(p, name);
       const map = (a: Piece | Place) =>
         a instanceof Piece ? ref(a) : new Place(point(a), point(a.face));
-      t.offer({ [name]: Array.isArray(v) ? v.map(map) : map(v) });
+      t.offer({ [name]: v instanceof Loft ? v : Array.isArray(v) ? v.map(map) : map(v) });
     }
   }
   return root;
@@ -732,11 +737,20 @@ function plate(
   const profile = new Profile(points(line));
   for (const hole of holes) profile.holes.push(new Path(points(hole)));
   const thickness = positive(Math.abs(depth[1] - depth[0]));
-  const g = new ExtrudeGeometry(profile, { depth: thickness, bevelEnabled: false });
+  if (!(rounding >= 0 && 2 * rounding < thickness))
+    throw Error('Choose rounding less than half the plate thickness.');
+  const g = new ExtrudeGeometry(profile, {
+    depth: thickness - 2 * rounding,
+    bevelEnabled: rounding > 0,
+    bevelThickness: rounding,
+    bevelSize: rounding,
+    bevelOffset: -rounding,
+    bevelSegments: 3,
+  });
   // Keep the profile and its thickness near the origin. Store the large
   // translation on the node, before any float32 rounding of the depth.
   const offset = (depth[0] + depth[1]) / 2;
-  g.translate(0, 0, -thickness / 2);
+  g.translate(0, 0, rounding - thickness / 2);
   if (axis !== 'z') {
     const pos = g.getAttribute('position');
     for (let i = 0; i < pos.count; i++) {
@@ -754,7 +768,7 @@ function plate(
   }
   const piece = new Piece(g, ink);
   piece.matrix.setPosition(new Vector3().setComponent('xyz'.indexOf(axis), offset));
-  return rounding ? piece.round(rounding) : piece;
+  return piece;
 }
 function around(count: number, thing: Piece, { about = 'y' } = {}) {
   if (!Number.isInteger(count) || count < 1 || count > 4096)
@@ -773,7 +787,18 @@ function aim(round: number, up = 0): V {
   const r = Math.cos(up * rad);
   return [r * Math.sin(round * rad), Math.sin(up * rad), r * Math.cos(round * rad)];
 }
+function emboss(on: Piece, blocks: (Pair[] | Outline)[], opts: Parameters<typeof relief>[2]) {
+  const piece = new Piece(relief(on.geometry?.userData.profile, blocks, opts), on.ink);
+  piece.matrix.copy(on.matrix);
+  piece.touches.push(on);
+  return piece;
+}
 const kiln = Object.freeze({
+  loft,
+  emboss,
+  panel: (surface: Loft, ink?: Ink, options?: Parameters<typeof pressed>[1]) =>
+    new Piece(pressed(surface, options), ink),
+  within: (sheet: Loft, ...lines: (Outline | Outline[])[]) => region(sheet, true, lines),
   plate,
   tube,
   coil,
@@ -793,7 +818,10 @@ const kiln = Object.freeze({
   soft,
   blend: traced(blend),
   grow: traced(grow),
-  without: traced(without),
+  without: (subject: Loft | Field, ...others: (Outline | Outline[] | Field | { soft: number })[]) =>
+    subject instanceof Loft
+      ? region(subject, false, others as (Outline | Outline[])[])
+      : traced(without)(subject, ...(others as (Field | { soft: number })[])),
   outermost,
   wrap,
   turned,

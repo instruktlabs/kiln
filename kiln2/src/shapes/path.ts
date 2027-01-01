@@ -216,6 +216,7 @@ export interface Outline {
   axis: Axis;
   from: string;
   points: Pair[];
+  circle?: { r: number; x: number; y: number };
   gap: number;
 }
 export function outline(places: Point[], { from = '+z', bend = 0, gap = 0 } = {}): Outline {
@@ -240,7 +241,7 @@ export function circle(at: Point, r: number, { from = '+z', gap = 0 } = {}) {
   const t = dir(from),
     x = transverse(t),
     y = new Vector3().crossVectors(t, x);
-  return outline(
+  const line = outline(
     Array.from({ length: 64 }, (_, i) =>
       vec(at)
         .addScaledVector(x, r * Math.cos((tau * i) / 64))
@@ -248,4 +249,7 @@ export function circle(at: Point, r: number, { from = '+z', gap = 0 } = {}) {
     ),
     { from, gap },
   );
+  const p = vec(at);
+  line.circle = { r, x: line.axis === 'x' ? p.z : p.x, y: line.axis === 'y' ? p.z : p.y };
+  return line;
 }

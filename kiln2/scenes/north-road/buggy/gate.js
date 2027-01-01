@@ -3,6 +3,29 @@ import * as T from 'three';
 // The two tubes share the frame atlas. Split complete tube
 // islands, including the welded collars, without copying triangles twice.
 export function sideGate(scene) {
+  // Regenerated rigs keep the two authored tubes together in car space.
+  const rails = scene.getObjectByName('driver_rails');
+  if (rails) {
+    const pivot = new T.Vector3(0.556, 0.676, -0.36);
+    const v = new T.Vector3(),
+      positions = rails.geometry.attributes.position;
+    for (let i = 0; i < positions.count; i++) {
+      v.fromBufferAttribute(positions, i);
+      if (v.y > 0.8) {
+        v.y -= 0.116;
+        v.z -= 0.019 * (v.z + 0.36);
+      }
+      v.sub(pivot);
+      positions.setXYZ(i, v.x, v.y, v.z);
+    }
+    positions.needsUpdate = true;
+    rails.geometry.computeBoundingBox();
+    rails.geometry.computeBoundingSphere();
+    rails.name = 'driver_gate';
+    rails.position.copy(pivot);
+    scene.add(rails);
+    return rails;
+  }
   const frame = scene.getObjectByName('buggy_frame,'),
     g = frame.geometry,
     pos = g.attributes.position;

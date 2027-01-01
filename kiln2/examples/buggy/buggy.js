@@ -20,9 +20,10 @@ export function buggy({ track = 1.51, base = 2.3, high = 0.36 } = {}) {
   const steer = buggy.add(steering({ frame: chassis, tie: mounts(front).tie, hands }));
 
   // Four corners of one design. At the back the tie rod holds on to the frame.
-  const one = wheel();
+  const one = wheel(),
+    otherWheel = another(one);
   const fore = buggy.add(corner({ hub: front, rack: steer.rack, frame: chassis, wheel: one }));
-  const aft = buggy.add(corner({ hub: rear, rack: chassis, frame: chassis, wheel: another(one) }));
+  const aft = buggy.add(corner({ hub: rear, rack: chassis, frame: chassis, wheel: otherWheel }));
   for (const c of [fore, aft]) buggy.add(mirrored(c));
 
   const shell = buggy.add(body({ axle: front.move([0, 0.07, 0]) }));
