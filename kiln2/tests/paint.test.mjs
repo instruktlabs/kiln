@@ -24,6 +24,9 @@ test('a 512 pixel painted sheet travels inside the GLB', { timeout: 30000 }, asy
   assert.ok(png > 20);
   assert.equal(bytes.readUInt32BE(png + 16), 512);
   assert.equal(bytes.readUInt32BE(png + 20), 512);
+  await sameInChrome(job, m);
+});
+async function sameInChrome(job, m) {
   const packet = await build({
     stdin: {
       contents:
@@ -42,7 +45,7 @@ test('a 512 pixel painted sheet travels inside the GLB', { timeout: 30000 }, asy
   );
   console.log('sheet', m.fingerprint, other);
   assert.equal(other, m.fingerprint);
-});
+}
 test('the CPU preview samples the saved sheet without a browser', async () => {
   const { picture } = await import('../lib/picture/cpu.js');
   const { value } = await execute(job);
@@ -118,4 +121,38 @@ test('thin edges and broad faces share one physical texel scale without overlapp
   }
   assert(Math.min(...density) > 240, String(density));
   assert(Math.max(...density) / Math.min(...density) < 1.06, String(density));
+});
+
+test('angular paint boundaries keep the same side of a diagonal in both hosts', async () => {
+  const fixture = {
+    ...job,
+    files: {
+      'tile.js': `import {box,paint} from 'kiln'
+ export function tile(){
+   return box([1,1,.079],paint(({x,y})=>{
+    const angle=Math.atan2(y,x)
+    const bright=Math.sin(8*angle)>0
+    return {color:bright?'#ffeac2':'#bc5840',metal:bright?.1:.75}
+   }))
+ }`,
+    },
+  };
+  const { value, issues } = await execute(fixture);
+  assert.deepEqual(issues, []);
+  const bytes = Buffer.from(await glb(value));
+  await sameInChrome(fixture, await measure(bytes, Buffer.from(JSON.stringify(value))));
+});
+
+test('the shared angle preserves quadrants, precision and signed zeros', async () => {
+  const { polarAngle } = await import('../lib/host/angle.js');
+  const values = [-Infinity, -1e308, -1, -0.1, -0, 0, 1e-200, 0.35, 1, 1e308, Infinity, NaN];
+  for (const x of values)
+    for (const y of values) {
+      const ref = Math.atan2(y, x),
+        got = polarAngle(y, x);
+      if (!ref) assert(Object.is(ref, got));
+      else assert(Math.abs(ref - got) < 1e-15);
+    }
+  for (let i = -5000; i <= 5000; i++)
+    assert(Math.abs(polarAngle(i, 1743) - Math.atan2(i, 1743)) < 1e-15);
 });

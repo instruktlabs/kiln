@@ -1,8 +1,10 @@
 import type { Job } from '../link/compile.js';
+import { polarAngle } from './angle.js';
 import { initSolid, kernel } from './packed.js';
 
 // This function is serialized into each fresh realm. It must close over nothing.
 function run(
+  angle: typeof Math.atan2,
   draft: boolean,
   entry: string,
   budget: number,
@@ -46,6 +48,7 @@ function run(
       configurable: false,
     });
   }
+  Object.defineProperty(Math, 'atan2', { value: angle });
   Object.defineProperty(Math, 'random', {
     value: () => {
       throw Error('Use a seeded random function.');
@@ -137,5 +140,5 @@ export function source(job: Job, script: string, engine = kernel) {
   const setup = /\b(?:cut|round|soft)\b/.test(script)
     ? `(${initSolid})(${engine})`
     : `(${engine}).engine`;
-  return `"use strict";Promise.resolve(${setup}).then(__engine=>(${run.toString()})(${job.draft !== false},${JSON.stringify(job.entry)},${steps},({Array,Float32Array,Float64Array,Int8Array,Int16Array,Int32Array,Uint8Array,Uint16Array,Uint32Array})=>(${script}),__engine))`;
+  return `"use strict";Promise.resolve(${setup}).then(__engine=>(${run.toString()})(${polarAngle.toString()},${job.draft !== false},${JSON.stringify(job.entry)},${steps},({Array,Float32Array,Float64Array,Int8Array,Int16Array,Int32Array,Uint8Array,Uint16Array,Uint32Array})=>(${script}),__engine))`;
 }
