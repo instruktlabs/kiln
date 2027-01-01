@@ -42,6 +42,7 @@ function key(n: AnyNode, computed: boolean) {
 }
 
 export function inspect(program: Program, namespaces: Map<string, readonly string[]>, report: Report) {
+  const uses = new Set<Identifier>();
   const scopes = new Map<AnyNode, Set<string>>();
   const ids = new Set<Identifier>();
   function bind(owner: AnyNode, p: Pattern | null | undefined) {
@@ -115,6 +116,7 @@ export function inspect(program: Program, namespaces: Map<string, readonly strin
       report(n, 'name', `${n.name} is not defined.${suggest(n.name, visible)}`);
       return;
     }
+    if (owner === program) uses.add(n);
     const math = !owner && n.name === 'Math';
     const available = owner === program ? namespaces.get(n.name) : undefined;
     if (!math && !available) return;
@@ -136,4 +138,5 @@ export function inspect(program: Program, namespaces: Map<string, readonly strin
         check(p.type === 'RestElement' ? undefined : key(p.key, p.computed));
     } else check(undefined);
   });
+  return uses;
 }

@@ -45,3 +45,26 @@ test('invalid input is reported without executing any module', async () => {
   assert.equal(res.issues[0].file, 'b.js');
   assert.match(res.issues[0].message, /Date/);
 });
+test('sizes passed to an imported part are checked in the calling file, including aliases', async () => {
+  const job = {
+    entry: 'door.js',
+    files: {
+      'door.js':
+        "import {pin as hinge} from './pin.js'\nexport function door(){\n return hinge({raduis:3})\n}",
+      'pin.js': 'export function pin({radius=1}={}){return radius}',
+    },
+  };
+  const r = await execute(job);
+  assert.equal(r.issues[0]?.file, 'door.js');
+  assert.equal(r.issues[0].line, 3);
+  assert.match(r.issues[0].message, /radius/);
+  job.files['door.js'] =
+    "import {pin as hinge} from './pin.js'\nexport function door(){const hinge=({other})=>other;return hinge({other:9})}";
+  assert.deepEqual((await execute(job)).value, 9);
+});
+test('the file stem can identify a private entry without making it importable elsewhere', async () => {
+  const files = { 'part.js': 'function part(){return 17}' };
+  assert.equal((await execute({ entry: 'part.js', files })).value, 17);
+  files['other.js'] = "import {part} from './part.js'; export function other(){return part()}";
+  assert.equal((await execute({ entry: 'other.js', files })).issues[0].code, 'import');
+});

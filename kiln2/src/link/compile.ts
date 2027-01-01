@@ -1,7 +1,7 @@
 import type { Node, Program } from 'acorn';
 import { fullAncestor } from 'acorn-walk';
 import { type Issue, nameOf, suggest } from './diagnostics.js';
-import { link } from './index.js';
+import { link, type Module } from './index.js';
 
 export interface Job {
   entry: string;
@@ -17,8 +17,7 @@ export interface Result {
 const quote = JSON.stringify;
 function entryFunction(p: Program, key: string) {
   for (const n of p.body) {
-    if (n.type !== 'ExportNamedDeclaration') continue;
-    const d = n.declaration;
+    const d = n.type === 'ExportNamedDeclaration' ? n.declaration : n;
     if (d?.type === 'FunctionDeclaration' && d.id.name === key) return d;
     if (d?.type === 'VariableDeclaration')
       for (const v of d.declarations) {
@@ -40,6 +39,7 @@ function sizeCheck(
   file: string,
   sizes: Record<string, unknown>,
   issues: Issue[],
+  location?: Node,
 ) {
   const fn = entryFunction(p, key);
   if (!fn) return;
@@ -57,7 +57,7 @@ function sizeCheck(
     if (!keys.includes(name))
       issues.push({
         file,
-        line: line(fn),
+        line: line(location ?? fn),
         code: 'size',
         message: `${key} does not take ${name}.${suggest(name, keys)}`,
       });
@@ -123,12 +123,7 @@ function apply(text: string, changes: Change[]) {
   }
   return out + text.slice(start);
 }
-function moduleText(
-  text: string,
-  file: string,
-  m: ReturnType<typeof link>['modules'] extends Map<string, infer M> ? M : never,
-  issues: Issue[],
-) {
+function moduleText(text: string, file: string, m: Module, issues: Issue[]) {
   const imports: string[] = [],
     exports = new Map(m.names.map((name) => [name, name]));
   const changes: Change[] = [];
@@ -168,6 +163,7 @@ export function prepare(job: Job) {
   const root = modules.get(entry);
   if (!root) return { issues, script: '' };
   const key = root.names.includes('alone') ? 'alone' : (entry.split('/').pop()?.slice(0, -3) ?? '');
+  if (!root.names.includes(key) && entryFunction(root.program, key)) root.names.push(key);
   if (!root.names.includes(key))
     issues.push({
       file: entry,
@@ -179,7 +175,28 @@ export function prepare(job: Job) {
   let script = '';
   for (const file of order) {
     const m = modules.get(file);
-    if (m) script += moduleText(files[file], file, m, issues);
+    if (!m) continue;
+    const functions = new Map<string, { p: Program; key: string }>();
+    for (const [node, target] of m.edges) {
+      const dep = modules.get(target);
+      if (!dep) continue;
+      for (const spec of node.specifiers)
+        if (spec.type === 'ImportSpecifier')
+          functions.set(spec.local.name, { p: dep.program, key: nameOf(spec.imported) });
+    }
+    fullAncestor(m.program, (n) => {
+      if (n.type !== 'CallExpression' || n.callee.type !== 'Identifier' || !m.uses.has(n.callee)) return;
+      const arg = n.arguments[0];
+      if (arg?.type !== 'ObjectExpression') return;
+      const fn = functions.get(n.callee.name) ?? { p: m.program, key: n.callee.name };
+      for (const property of arg.properties) {
+        if (property.type !== 'Property' || property.computed) continue;
+        const k = property.key;
+        if (k.type === 'Identifier' || k.type === 'Literal')
+          sizeCheck(fn.p, fn.key, file, { [nameOf(k)]: true }, issues, property);
+      }
+    });
+    script += moduleText(files[file], file, m, issues);
   }
   if (issues.length) return { issues, script: '' };
   const call = `__kiln$modules[${quote(entry)}][${quote(key)}](JSON.parse(${quote(quote(sizes))}))`;

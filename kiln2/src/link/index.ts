@@ -48,7 +48,8 @@ function exportsOf(program: Program, report: Report) {
   }
   return [...names];
 }
-interface Module {
+export interface Module {
+  uses: Set<import('acorn').Identifier>;
   program: Program;
   names: string[];
   edges: Map<ImportDeclaration, string>;
@@ -70,7 +71,13 @@ export function link(files: Readonly<Record<string, string>>, entry: string) {
     const report: Report = (n, code, message) => add(file, n.loc?.start.line ?? 1, code, message);
     try {
       const program = parse(files[file], { ecmaVersion: 2024, sourceType: 'module', locations: true });
-      modules.set(file, { program, names: exportsOf(program, report), edges: new Map(), report });
+      modules.set(file, {
+        program,
+        names: exportsOf(program, report),
+        edges: new Map(),
+        uses: new Set(),
+        report,
+      });
     } catch (err) {
       const e = err as Error & { loc?: { line: number } };
       add(file, e.loc?.line ?? 1, 'syntax', e.message);
@@ -106,7 +113,7 @@ export function link(files: Readonly<Record<string, string>>, entry: string) {
           m.report(s, 'import', `${source} does not export ${name}.${suggest(name, available)}`);
       }
     }
-    inspect(m.program, ns, m.report);
+    m.uses = inspect(m.program, ns, m.report);
   }
   const order: string[] = [];
   const done = new Set<string>(),
