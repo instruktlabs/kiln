@@ -153,7 +153,11 @@ export async function glb(record: RecordData) {
     return material(s, texture(rgb), normal && texture(normal), orm && texture(orm));
   });
   const doc = {
-    asset: { version: '2.0', generator: 'Kiln 2', extras: { recordSHA256 } },
+    asset: {
+      version: '2.0',
+      generator: 'Kiln 2',
+      extras: { recordSHA256, ...(record.use ? { use: record.use } : {}) },
+    },
     scene: 0,
     scenes: [{ nodes: roots }],
     nodes,

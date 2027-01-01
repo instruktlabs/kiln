@@ -77,6 +77,16 @@ function traced<A extends unknown[], B extends Field>(build: (...args: A) => B) 
   };
 }
 class Piece {
+  budget?: RecordData['use'];
+  use(budget: NonNullable<RecordData['use']>) {
+    for (const [key, n] of Object.entries(budget)) {
+      if (!['close', 'seen', 'triangles', 'megabytes'].includes(key))
+        throw Error('Unknown use option ' + key + '.');
+      if (!Number.isFinite(n) || n <= 0) throw Error(key + ' must be positive.');
+    }
+    this.budget = { ...budget };
+    return this;
+  }
   offers: string[] = [];
   touches: Piece[] = [];
   fitted: Piece[] = [];
@@ -352,6 +362,7 @@ function finish(root: unknown, draft: boolean) {
   if (!(root instanceof Piece)) return root;
   const record: RecordData = {
     draft,
+    ...(root.budget ? { use: root.budget } : {}),
     shapes: [],
     surfaces: [],
     things: [],

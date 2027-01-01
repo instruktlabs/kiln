@@ -79,27 +79,50 @@ const log = (event: object) => {
   mkdirSync('.kiln', { recursive: true });
   appendFileSync('.kiln/log.jsonl', `${JSON.stringify({ command, name, ...event })}\n`);
 };
+async function costs(bytes: Uint8Array, folder?: string) {
+  const { weigh, describeWeight } = await import('../check/weigh.js');
+  const report = await weigh(
+    bytes,
+    folder === undefined
+      ? undefined
+      : (uri) => {
+          const p = join(folder, uri);
+          const stat = lstatSync(p);
+          if (!stat.isFile() || stat.size > 128 * 1024 * 1024)
+            throw Error('Expected a regular image file up to 128 MiB beside the GLB.');
+          return Uint8Array.from(readFileSync(p)).buffer;
+        },
+  );
+  log(report);
+  console.log(describeWeight(report));
+}
 async function main() {
   if (command === 'words') {
     console.log(words(name));
     return;
   }
-  if (command !== 'build' || !name) throw Error('Use build file.js or words [name].');
+  if (command === 'weigh' && name?.endsWith('.glb')) {
+    if (args.length) throw Error('Sizes apply to programs only.');
+    return costs(readFileSync(name), dirname(name));
+  }
+  if ((command !== 'build' && command !== 'weigh') || !name)
+    throw Error('Use build file.js, weigh file.js, weigh file.glb or words [name].');
   const file = find(name),
     base = dirname(file),
     entry = basename(file),
     stem = basename(file, '.js');
   if (!stem || stem === '.' || stem === '..') throw Error('Choose a file name before .js.');
-  console.log(`Building ${relative('.', file).replaceAll('\\', '/')}`);
+  if (command === 'build') console.log(`Building ${relative('.', file).replaceAll('\\', '/')}`);
   const files = Object.fromEntries(
     list(base).map((p) => [relative(base, p).replaceAll('\\', '/'), readFileSync(p, 'utf8')]),
   );
   const options = sizes(args);
-  const { issues, value } = await execute({ files, entry, sizes: options });
+  const { issues, value } = await execute({ files, entry, sizes: options, draft: command !== 'weigh' });
   if (issues.length) throw Error(issues.map((i) => `${i.file}:${i.line} ${i.message}`).join('\n'));
   const record = value as RecordData;
   if (!record?.shapes?.length || !record.things.length)
     throw Error('Return a part with at least one shape.');
+  if (command === 'weigh') return costs(await glb(record));
   const fit = inspectFit(record);
   const fileBytes = await glb(record);
   const validation = await validateBytes(fileBytes, {

@@ -30,6 +30,7 @@ export interface Thing {
   surface?: number;
 }
 export interface RecordData {
+  use?: { close?: number; seen?: number; triangles?: number; megabytes?: number };
   draft: boolean;
   shapes: Shape[];
   surfaces: Finish[];
