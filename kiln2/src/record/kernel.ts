@@ -59,7 +59,23 @@ function side(piece: Piece, axis: number, high: boolean) {
   const bounds = piece.bounds;
   return (high ? bounds.max : bounds.min).getComponent(axis);
 }
+const surfaces = new WeakMap<object, Piece[]>();
+function support(p: unknown) {
+  if (p instanceof Place) return surfaces.get(p.face) ?? [];
+  if (typeof p === 'object' && p !== null) return surfaces.get(p) ?? [];
+  return [];
+}
+function traced<A extends unknown[], B extends Field>(build: (...args: A) => B) {
+  return (...args: A) => {
+    const form = build(...args);
+    const on = new Set<Piece>();
+    for (const a of args.flat(3)) for (const owner of support(a)) on.add(owner);
+    if (on.size) surfaces.set(form, [...on]);
+    return form;
+  };
+}
 class Piece {
+  touches: Piece[] = [];
   fitted: Piece[] = [];
   measured?: Map<Piece, number>;
   source = source;
@@ -154,6 +170,7 @@ class Piece {
     if (w.back !== undefined) v.z = w.back - piece.back;
     piece.matrix.premultiply(new Matrix4().makeTranslation(v.x, v.y, v.z));
     if (w.against) {
+      piece.touches.push(...support(w.against));
       const z = w.against.face.clone().normalize();
       const y = Math.abs(z.y) > 0.99 ? dir('z') : dir('y');
       const x = new Vector3().crossVectors(y, z).normalize();
@@ -386,6 +403,8 @@ function finish(root: unknown, draft: boolean) {
       });
     }
   for (const [p, id] of ids) {
+    for (const owner of p.touches)
+      if (ids.has(owner)) record.joins.push({ a: id, b: index(owner), surface: true });
     for (const other of p.fitted)
       if (ids.has(other)) record.joins.push({ a: id, b: index(other), fitted: true });
     for (const anchor of p.anchors) record.joins.push({ a: id, b: index(anchor) });
@@ -430,6 +449,7 @@ function outermost(over: Piece | Piece[], from: P, way: P | string) {
   const direction = dir(way),
     ray = new Raycaster(vec(from), direction);
   const meshes: Mesh[] = [];
+  const owners = new Map<Mesh, Piece>();
   function collect(piece: Piece) {
     if (piece.geometry) {
       const mesh = new Mesh(piece.geometry, mat);
@@ -440,6 +460,7 @@ function outermost(over: Piece | Piece[], from: P, way: P | string) {
         mesh.raycast = acceleratedRaycast;
       }
       mesh.matrixWorld.copy(piece.world);
+      owners.set(mesh, piece);
       meshes.push(mesh);
     }
     for (const child of piece.children) collect(child);
@@ -447,31 +468,39 @@ function outermost(over: Piece | Piece[], from: P, way: P | string) {
   for (const item of [over].flat()) collect(item);
   const hit = ray.intersectObjects(meshes, false).at(-1);
   if (!hit) throw Error('This ray misses the surface. Move the start inside the form.');
-  return new Place(hit.point, direction);
+  const place = new Place(hit.point, direction);
+  const owner = owners.get(hit.object as Mesh);
+  if (owner) surfaces.set(place.face, [owner]);
+  return place;
 }
 function wrap(over: Piece | Piece[], options: Wrap, ink: Ink) {
-  return new Piece(
+  const piece = new Piece(
     cover(options, (p, d) => outermost(over, p, d)),
     ink,
   );
+  piece.touches = [over].flat();
+  return piece;
 }
 function ball(p: P, r: number, ink?: Ink) {
   const piece = new Piece(new SphereGeometry(positive(r), 24, 16), ink);
+  piece.touches = support(p);
   piece.matrix.setPosition(vec(p));
   return piece;
 }
 function soft(f: Field, ink: Ink, { detail = 0.015 } = {}) {
-  return new Piece(skin(f, detail), ink);
+  const piece = new Piece(skin(f, detail), ink);
+  piece.touches = support(f);
+  return piece;
 }
 const kiln = Object.freeze({
   ball,
-  egg,
-  limb,
-  strand,
+  egg: traced(egg),
+  limb: traced(limb),
+  strand: traced(strand),
   soft,
-  blend,
-  grow,
-  without,
+  blend: traced(blend),
+  grow: traced(grow),
+  without: traced(without),
   outermost,
   wrap,
   turned,

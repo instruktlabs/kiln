@@ -29,3 +29,25 @@ test('very fine detail fails at the soft call before allocating a large grid', a
   assert.match(r.issues[0].message, /detail/);
   assert.equal(r.issues[0].line, 5);
 });
+
+test('the surface that supports a wrap or clasp is named and measured', async () => {
+  const { inspectFit } = await import('../lib/check/fit.js');
+  const run = async (s) => {
+    const { issues, value } = await execute({ entry: 'load.js', files: { 'load.js': s } });
+    assert.deepEqual(issues, []);
+    return inspectFit(value);
+  };
+  const good = await run(text);
+  assert.deepEqual(good.faults, []);
+  assert.deepEqual(
+    good.connections.map((c) => c.message),
+    ['strap meets skin', 'buckle meets strap'],
+  );
+  const loose = await run(text.replace('against:at', 'against:at.out(.03)'));
+  assert.deepEqual(
+    loose.connections.map((c) => c.message),
+    ['strap meets skin'],
+  );
+  assert.equal(loose.faults[0].kind, 'floats');
+  assert.match(loose.faults[0].message, /buckle.*strap/);
+});

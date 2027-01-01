@@ -176,3 +176,26 @@ test('the summary groups repeated errors and keeps both measured gaps', async ()
   assert.equal(fit.faults.filter((f) => f.kind === 'short').length, 2);
   assert.match(fit.summary, /arm.*hingePost.*20 mm.*1 more from the same two lines/);
 });
+
+test('nested construction keeps the actual line where the solid is made', async () => {
+  const fit = await run((s) => s.replace('low.front + 0.01', '0'));
+  const expected = files['gate.js'].split('\n').findIndex((line) => line.trim() === 'bar(') + 1;
+  assert.ok(fit.summary.includes(`leaf.brace (gate.js:${expected})`), fit.summary);
+});
+test('an overlapping clearance set never compares a shape to itself', async () => {
+  const { issues, value } = await execute({
+    entry: 'apart.js',
+    files: {
+      'apart.js': `import {part,box} from 'kiln'
+ export function apart(){
+ const whole=part(),a=whole.add(box([1,1,1])),b=whole.add(box([1,1,1]),{x:1.25})
+ whole.clear(a,[a,b],.1)
+ return whole
+ }`,
+    },
+  });
+  assert.deepEqual(issues, []);
+  const fit = inspectFit(value);
+  assert.deepEqual(fit.faults, []);
+  assert.equal(fit.distances[0].mm, 250);
+});

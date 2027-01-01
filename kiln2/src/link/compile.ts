@@ -65,13 +65,27 @@ function sizeCheck(
 }
 
 type Change = { start: number; end: number; text: string };
-function instrument(program: Program, file: string, changes: Change[], issues: Issue[]) {
+function instrument(
+  program: Program,
+  constructors: Set<string>,
+  file: string,
+  changes: Change[],
+  issues: Issue[],
+) {
   function insert(start: number, text: string) {
     changes.push({ start, end: start, text });
   }
+  const sites: Node[] = [];
   const mark = (n: Node) => `__kiln$step(${quote(file)},${line(n)});`;
   fullAncestor(program, (n, _, path) => {
     const parent = path.at(-2);
+    if (
+      n.type === 'CallExpression' &&
+      n.callee.type === 'Identifier' &&
+      constructors.has(n.callee.name)
+    ) {
+      sites.push(n.callee);
+    }
     if (
       n.type === 'VariableDeclarator' &&
       n.id.type === 'Identifier' &&
@@ -113,6 +127,11 @@ function instrument(program: Program, file: string, changes: Change[], issues: I
       }
     }
   });
+  // Put the step inside any label attached to the full call expression.
+  for (const n of sites) {
+    insert(n.start, `(${mark(n).slice(0, -1)},`);
+    insert(n.end, ')');
+  }
 }
 function apply(text: string, changes: Change[]) {
   let start = 0,
@@ -127,9 +146,18 @@ function moduleText(text: string, file: string, m: Module, issues: Issue[]) {
   const imports: string[] = [],
     exports = new Map(m.names.map((name) => [name, name]));
   const changes: Change[] = [];
+  const constructors = new Set<string>();
   for (const [n, target] of m.edges) {
     const source = `__kiln$modules[${quote(target)}]`;
     for (const s of n.specifiers) {
+      if (
+        target === 'kiln' &&
+        s.type === 'ImportSpecifier' &&
+        ['box', 'bar', 'rod', 'ring', 'turned', 'ball', 'soft', 'wrap', 'part'].includes(
+          nameOf(s.imported),
+        )
+      )
+        constructors.add(s.local.name);
       const access =
         s.type === 'ImportNamespaceSpecifier'
           ? ''
@@ -153,7 +181,7 @@ function moduleText(text: string, file: string, m: Module, issues: Issue[]) {
       changes.push({ start: n.start, end: d.start, text: named ? '' : 'const __kiln$default=' });
     }
   }
-  instrument(m.program, file, changes, issues);
+  instrument(m.program, constructors, file, changes, issues);
   const props = Array.from(exports, ([k, v]) => `[${quote(k)}]:${v}`).join(',');
   return `__kiln$modules[${quote(file)}]=(()=>{\n${imports.join('\n')}\n${apply(text, changes)}\n;return Object.freeze({${props}});})();\n`;
 }

@@ -35,7 +35,7 @@ export interface RecordData {
   moves: { pins: number[]; id: number; pivot: V; axis: V; degrees: number }[];
   intos: { id: number; targets: number[] }[];
   clears: { a: number[]; b: number[]; gap: number }[];
-  joins: { a: number; b: number; fitted?: boolean }[];
+  joins: { a: number; b: number; fitted?: boolean; surface?: boolean }[];
   unused: { name: string; source: Source }[];
   stated: unknown[];
 }

@@ -187,7 +187,12 @@ export function inspectFit(record: RecordData) {
     });
   }
   const broken = new Set<number>();
-  for (const { a, b, fitted } of record.joins) {
+  for (const { a, b, fitted, surface } of record.joins) {
+    if (
+      surface &&
+      !solids(a).some((i) => solids(b).some((j) => i !== j && distance(rest(i), rest(j)) <= tolerance))
+    )
+      continue;
     if (fitted) {
       const d = distance(rest(a), rest(b));
       if (d > tolerance) {
@@ -273,6 +278,7 @@ export function inspectFit(record: RecordData) {
     refine(0, 1, start, end, record.draft ? 10 : 14);
   }
   for (const clear of record.clears) {
+    const pairs = new Set<string>();
     const left = clear.a.flatMap(solids),
       right = clear.b.flatMap(solids);
     let min = Infinity,
@@ -281,6 +287,8 @@ export function inspectFit(record: RecordData) {
       b = 0;
     for (const i of left)
       for (const j of right) {
+        if (i === j || pairs.has(key(i, j))) continue;
+        pairs.add(key(i, j));
         asked.add(key(i, j));
         const test = (t: number) => {
           const at = sample(t),
@@ -295,6 +303,7 @@ export function inspectFit(record: RecordData) {
         };
         sweep(i, j, clear.gap, test);
       }
+    if (!Number.isFinite(min)) throw Error('The clearance request has no distinct pair to measure.');
     distances.push({ a, b, mm: min * 1000, when });
     if (min < clear.gap - tolerance)
       faults.push({
@@ -418,6 +427,7 @@ export function inspectFit(record: RecordData) {
         ? f.message
         : [
             f.kind,
+            f.kind === 'floats' ? names(f.a) : '',
             ...[f.a, f.b].map((id) => `${things[id].source.file}:${things[id].source.line}`),
             f.mm.toFixed(2),
           ].join('|');
