@@ -14,7 +14,7 @@ import { packRgbaReadback } from './readback.mjs';
 import { PNG } from 'pngjs';
 import { acquireGpu } from './gpu.mjs';
 import { validateRenderMode } from './contract.mjs';
-import { selfContainedResourceUrl, validateSelfContainedGlb } from './glb-input.mjs';
+import { validateSelfContainedGlb } from './glb-input.mjs';
 import {
   DEFAULT_PRESENTATION_PRESET_ID,
   PRESENTATION_PRESET_IDS,
@@ -45,7 +45,7 @@ globalThis.createImageBitmap = async (blob) => {
 };
 
 const THREE = await import('three/webgpu');
-const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
+const { createGlbLoader, parseGlb } = await import('./load-glb.mjs');
 const { RoomEnvironment } = await import('three/addons/environments/RoomEnvironment.js');
 
 /**
@@ -145,8 +145,7 @@ export async function initRenderer(opts = {}) {
   );
   const environment = environments.get(PRESENTATION_PROFILE_ID);
 
-  const loader = new GLTFLoader();
-  loader.manager.setURLModifier(selfContainedResourceUrl);
+  const loader = createGlbLoader();
   ctx = { renderer, environment, environments, loader, gpuState, device: gpuState.device };
   return ctx;
 }
@@ -302,8 +301,7 @@ export async function renderGlb(glbBytes, opts = {}) {
   const presentation = getPresentationPreset(presentationPresetId);
 
   const t0 = performance.now();
-  const ab = glbBytes.buffer.slice(glbBytes.byteOffset, glbBytes.byteOffset + glbBytes.byteLength);
-  const gltf = await new Promise((res, rej) => loader.parse(ab, '', res, rej));
+  const gltf = await parseGlb(loader, glbBytes);
   let scene = null;
   const requestTargets = [];
   try {

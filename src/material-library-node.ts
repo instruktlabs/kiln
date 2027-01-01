@@ -62,6 +62,12 @@ import { PORTABLE_MATERIAL_V3_LIMITS } from './procedural-material-v3';
 const digest = (bytes: Uint8Array | string): `sha256:${string}` =>
   `sha256:${createHash('sha256').update(bytes).digest('hex')}`;
 const encoder = { name: 'sharp' as const, version: sharp.versions.sharp! };
+const encodePng = async (pixels: Uint8Array, width: number, height: number) =>
+  new Uint8Array(
+    await sharp(pixels, { raw: { width, height, channels: 4 } })
+      .png({ compressionLevel: 9, adaptiveFiltering: false })
+      .toBuffer(),
+  );
 type MapDraftCommon = {
   slot: MaterialLibrarySlot;
   sourceId: string;
@@ -120,28 +126,58 @@ function derivedNormalPixels<T extends { pixels: Uint8Array }>(
   compiled: T,
   size: { width: number; height: number; usage: string },
   derive: MaterialNormalDerivation | undefined,
+  greenDown = false,
 ): T {
   if (!derive) return compiled;
   materialNormalDerivationSchema.parse(derive);
   if (size.usage !== 'normal') throw new Error('Height derivation requires a normal map slot');
-  const height = new DataTexture(compiled.pixels, size.width, size.height);
+  // Kiln 1.10.1 and earlier pointed green down the image. Deriving from the image upside down and
+  // turning the result back reverses green alone, so it gives their pixels exactly.
+  const turned = (pixels: Uint8Array) => {
+    if (!greenDown) return pixels;
+    const out = new Uint8Array(pixels.length);
+    const row = size.width * 4;
+    for (let at = 0; at < pixels.length; at += row)
+      out.set(pixels.subarray(at, at + row), pixels.length - row - at);
+    return out;
+  };
+  const height = new DataTexture(turned(compiled.pixels), size.width, size.height);
   const normal = normalMapFromHeight(height, { strength: derive.strength });
   if (!(normal.image.data instanceof Uint8Array))
     throw new Error('Normal derivation must produce RGBA8 pixels');
-  const pixels = Uint8Array.from(normal.image.data);
+  const pixels = Uint8Array.from(turned(normal.image.data));
   height.dispose();
   normal.dispose();
   return { ...compiled, pixels };
 }
-function materialPixels(spec: ProceduralTextureSpecV2, derive?: MaterialNormalDerivation) {
+function materialPixels(
+  spec: ProceduralTextureSpecV2,
+  derive?: MaterialNormalDerivation,
+  greenDown?: boolean,
+) {
   const compiled = compileProceduralTextureSpecV2(spec);
   const { size, usage } = compiled.spec;
-  return derivedNormalPixels(compiled, { width: size, height: size, usage }, derive);
+  return derivedNormalPixels(compiled, { width: size, height: size, usage }, derive, greenDown);
 }
-function materialPixelsV3(spec: unknown, derive?: MaterialNormalDerivation) {
+function materialPixelsV3(spec: unknown, derive?: MaterialNormalDerivation, greenDown?: boolean) {
   const compiled = compileProceduralTextureSpecV3(spec);
-  return derivedNormalPixels(compiled, compiled.spec, derive);
+  return derivedNormalPixels(compiled, compiled.spec, derive, greenDown);
 }
+type SavedRecipe =
+  | NonNullable<MaterialMapV1['procedural']>
+  | Extract<MaterialMapV2['recipe'], { kind: 'procedural' }>;
+const savedRecipePixels = ({ spec, derive }: SavedRecipe, greenDown?: boolean) =>
+  spec.schemaVersion === 3
+    ? materialPixelsV3(spec, derive, greenDown)
+    : materialPixels(spec, derive, greenDown);
+/** A genuine record pins what its recipe compiles to, here or in Kiln 1.10.1 and earlier. */
+const savedRecipeVerifies = (recipe: SavedRecipe) =>
+  (recipe.derive ? [false, true] : [false]).some((greenDown) => {
+    const compiled = savedRecipePixels(recipe, greenDown);
+    return (
+      compiled.recipeHash === recipe.recipeHash && digest(compiled.pixels) === recipe.pixelHash
+    );
+  });
 /** Bake existing bounded procedural recipes or accept normalized PNG bytes supplied by the host. */
 export async function createMaterialRecordV1(draft: MaterialDraftV1): Promise<MaterialRecordV1> {
   assertMaterialJson(draft, true);
@@ -183,13 +219,7 @@ export async function createMaterialRecordV1(draft: MaterialDraftV1): Promise<Ma
       const compiled = materialPixels(input.procedural, input.derive);
       if (compiled.spec.usage !== MATERIAL_LIBRARY_USAGE[input.slot])
         throw new Error('Procedural map usage mismatch');
-      bytes = new Uint8Array(
-        await sharp(compiled.pixels, {
-          raw: { width: compiled.spec.size, height: compiled.spec.size, channels: 4 },
-        })
-          .png({ compressionLevel: 9, adaptiveFiltering: false })
-          .toBuffer(),
-      );
+      bytes = await encodePng(compiled.pixels, compiled.spec.size, compiled.spec.size);
       procedural = {
         compiler: 'kiln.procedural-texture.v2',
         spec: compiled.spec,
@@ -281,15 +311,11 @@ export async function verifyMaterialRecordV1(record: MaterialRecordV1): Promise<
       .toBuffer({ resolveWithObject: true });
     if (info.width !== map.width || info.height !== map.height || info.channels !== 4)
       throw new Error('Material decoded image mismatch');
-    if (map.procedural) {
-      const compiled = materialPixels(map.procedural.spec, map.procedural.derive);
-      if (
-        compiled.recipeHash !== map.procedural.recipeHash ||
-        digest(compiled.pixels) !== map.procedural.pixelHash ||
-        digest(data) !== map.procedural.pixelHash
-      )
-        throw new Error('Procedural material recipe or pixel hash mismatch');
-    }
+    if (
+      map.procedural &&
+      (digest(data) !== map.procedural.pixelHash || !savedRecipeVerifies(map.procedural))
+    )
+      throw new Error('Procedural material recipe or pixel hash mismatch');
   }
 }
 
@@ -381,13 +407,14 @@ export async function createMaterialLibraryTextureResolver(
   records: MaterialRecord[],
   fallback: TextureResolver = DEFAULT_TEXTURE_RESOLVER,
 ): Promise<TextureResolver> {
-  const snapshots = await decodeMaterialLibraryPayload(await createMaterialLibraryPayload(records));
+  const verified = await decodeMaterialLibraryPayload(await createMaterialLibraryPayload(records));
+  const snapshots = await withGreenUpNormals(verified);
   const maps = new Map<string, { record: MaterialRecord; map: MaterialMapV1 | MaterialMapV2 }>();
   for (const record of snapshots)
     for (const map of record.manifest.maps)
       maps.set(materialLibraryResourceId(record.manifest, map.slot), { record, map });
   return Object.freeze({
-    pinnedMaterialMaps: createPinnedMaterialMapPort(snapshots),
+    pinnedMaterialMaps: createPinnedMaterialMapPort(verified, snapshots),
     describeApprovedTexture(id: unknown) {
       const entry = typeof id === 'string' ? maps.get(id) : undefined;
       return entry
@@ -760,12 +787,18 @@ function recordClosureReader(
   };
 }
 
-/** The input closure is admitted and encoded-verified before this capability is constructed. */
-function createPinnedMaterialMapPort(records: readonly MaterialRecord[]): PinnedMaterialMapPortV1 {
+/**
+ * The input closure is admitted and encoded-verified before this capability is constructed.
+ * `served` holds the maps to hand out where they differ from the stored ones.
+ */
+function createPinnedMaterialMapPort(
+  records: readonly MaterialRecord[],
+  served: readonly MaterialRecord[] = records,
+): PinnedMaterialMapPortV1 {
   const entries = new Map<string, { record: MaterialRecord; map: MaterialMapV1 | MaterialMapV2 }>();
-  for (const record of records) {
+  for (const { manifest } of records) validateMaterialManifestIdentityAny(manifest);
+  for (const record of served) {
     validateMaterialRecordShapeAny(record);
-    validateMaterialManifestIdentityAny(record.manifest);
     for (const map of record.manifest.maps) {
       if (digest(record.files[map.file]!) !== map.sha256)
         throw new Error('Material integrity hash mismatch');
@@ -874,15 +907,91 @@ async function verifyMaterialRecordContents(
         digest(compiled.pixels) !== map.pixelHash
       )
         throw new Error('Atlas recipe/manifest/pixel hash mismatch');
-    } else {
-      const compiled =
-        recipe.spec.schemaVersion === 3
-          ? materialPixelsV3(recipe.spec, recipe.derive)
-          : materialPixels(recipe.spec, recipe.derive);
-      if (compiled.recipeHash !== recipe.recipeHash || digest(compiled.pixels) !== recipe.pixelHash)
-        throw new Error('Procedural recipe/pixel hash mismatch');
-    }
+    } else if (!savedRecipeVerifies(recipe))
+      throw new Error('Procedural recipe/pixel hash mismatch');
   }
+}
+
+/** The map as it must be read, or undefined when the stored one is right. */
+async function greenUpMap(
+  map: MaterialMapV1 | MaterialMapV2,
+  sources: { stored: MaterialRecord[]; served: MaterialRecord[] },
+): Promise<{ map: MaterialMapV1 | MaterialMapV2; bytes: Uint8Array } | undefined> {
+  if (map.slot !== 'normal') return undefined;
+  const recipe = 'recipe' in map ? map.recipe : 'procedural' in map ? map.procedural : undefined;
+  let pixels: Uint8Array;
+  let served: object;
+  if (recipe && 'manifest' in recipe) {
+    if (sources.served.every((source, i) => source === sources.stored[i])) return undefined;
+    // The stated source hashes name the stored bytes, and the record verified against those.
+    const regions = recipe.spec.regions.map((region) => {
+      if (region.source.kind !== 'resource') return region;
+      const { expected: _, ...source } = region.source;
+      return { ...region, source };
+    });
+    const compiled = await compileTextureAtlasSpecV1(
+      { ...recipe.spec, regions },
+      { resources: createPinnedMaterialMapPort(sources.stored, sources.served) },
+    );
+    pixels = compiled.pixels;
+    served = { recipe: { ...recipe, spec: compiled.spec, manifest: compiled.manifest } };
+  } else {
+    if (!recipe?.derive) return undefined;
+    pixels = savedRecipePixels(recipe).pixels;
+    const pixelHash = digest(pixels);
+    if (pixelHash === recipe.pixelHash) return undefined;
+    served = { ['recipe' in map ? 'recipe' : 'procedural']: { ...recipe, pixelHash } };
+  }
+  const bytes = await encodePng(pixels, map.width, map.height);
+  return {
+    map: {
+      ...map,
+      ...served,
+      sha256: digest(bytes),
+      bytes: bytes.length,
+      ...('pixelHash' in map ? { pixelHash: digest(pixels) } : {}),
+    },
+    bytes,
+  };
+}
+
+/**
+ * Verified records as anything drawn or exported from them must read them. A normal map that Kiln
+ * 1.10.1 or earlier derived has green pointing down the image, which glTF reads as relief turned
+ * over. It is derived again here, and an atlas that copied it is composed again when `records`
+ * holds its sources. The library's records keep their bytes and identity, and a changed copy only
+ * names the revision it came from.
+ * @internal Shared with the map export.
+ */
+export async function withGreenUpNormals(
+  records: readonly MaterialRecord[],
+): Promise<MaterialRecord[]> {
+  const byIdentity = new Map(records.map((record) => [identity(record.manifest), record]));
+  const done = new Map<MaterialRecord, MaterialRecord>();
+  const visit = async (record: MaterialRecord): Promise<MaterialRecord> => {
+    const ready = done.get(record);
+    if (ready) return ready;
+    const stored = materialRecordDependencyPins(record.manifest).flatMap(
+      (pin) => byIdentity.get(`${pin.resourceId}/${pin.revisionId}`) ?? [],
+    );
+    const served: MaterialRecord[] = [];
+    for (const source of stored) served.push(await visit(source));
+    const maps: (MaterialMapV1 | MaterialMapV2)[] = [];
+    const files = { ...record.files };
+    for (const map of record.manifest.maps) {
+      const changed = await greenUpMap(map, { stored, served });
+      if (changed) files[map.file] = changed.bytes;
+      maps.push(changed?.map ?? map);
+    }
+    const result = maps.every((map, i) => map === record.manifest.maps[i])
+      ? record
+      : ({ manifest: { ...record.manifest, maps }, files } as MaterialRecord);
+    done.set(record, result);
+    return result;
+  };
+  const result: MaterialRecord[] = [];
+  for (const record of records) result.push(await visit(record));
+  return result;
 }
 
 /** Verify the complete immutable dependency closure; admission precedes byte snapshots and PNG decode. */
@@ -1223,11 +1332,7 @@ export async function createMaterialRecordV2(
           ? { width: compiled.spec.width, height: compiled.spec.height }
           : { width: compiled.spec.size, height: compiled.spec.size };
       pixelHash = digest(compiled.pixels);
-      bytes = new Uint8Array(
-        await sharp(compiled.pixels, { raw: { ...d, channels: 4 } })
-          .png({ compressionLevel: 9, adaptiveFiltering: false })
-          .toBuffer(),
-      );
+      bytes = await encodePng(compiled.pixels, d.width, d.height);
       recipe = {
         kind: 'procedural',
         compilerId:
@@ -1250,13 +1355,7 @@ export async function createMaterialRecordV2(
     } else if (item.atlas !== undefined) {
       const compiled = await compileTextureAtlasSpecV1(item.atlas, { resources });
       pixelHash = compiled.manifest.decodedPixelHash;
-      bytes = new Uint8Array(
-        await sharp(compiled.pixels, {
-          raw: { width: compiled.spec.width, height: compiled.spec.height, channels: 4 },
-        })
-          .png({ compressionLevel: 9, adaptiveFiltering: false })
-          .toBuffer(),
-      );
+      bytes = await encodePng(compiled.pixels, compiled.spec.width, compiled.spec.height);
       recipe = {
         kind: 'atlas',
         compilerId: compiled.manifest.compilerId,

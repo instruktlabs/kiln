@@ -711,9 +711,13 @@ export function renderDiagnosticView(
     rgb[pixel * 3 + 2] = background[2];
   }
   const depth = new Float64Array(size * size).fill(-Infinity);
-  const depths = triangles.flatMap((triangle) => triangle.z);
-  const minDepth = depths.length > 0 ? Math.min(...depths) : 0;
-  const maxDepth = depths.length > 0 ? Math.max(...depths) : 1;
+  // A loop, not a spread: an argument per triangle corner overflows the call stack on a large mesh.
+  let minDepth = triangles.length > 0 ? Infinity : 0;
+  let maxDepth = triangles.length > 0 ? -Infinity : 1;
+  for (const { z } of triangles) {
+    minDepth = Math.min(minDepth, z[0], z[1], z[2]);
+    maxDepth = Math.max(maxDepth, z[0], z[1], z[2]);
+  }
   const depthRange = Math.max(1e-9, maxDepth - minDepth);
   const contactTolerance = Math.max(1e-4, (scene.bounds.max[1] - scene.bounds.min[1]) * 0.015);
   const regionMap = new Map<string, DiagnosticOverlayRegion>();

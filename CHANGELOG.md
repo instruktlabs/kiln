@@ -7,6 +7,54 @@ does not publish a package.
 
 ## Unreleased
 
+## 1.10.2 (2027-01-01)
+
+- **A build names every material setting and scene object its GLB leaves out.** Neither GLB
+  converter writes all of three.js. A program that set `clearcoat`, `transmission`, `normalScale`
+  or a texture's `repeat`, or that used lights or an `InstancedMesh`, got a GLB without them and no
+  warning. The new `EXPORT_FEATURE_UNSUPPORTED` warning names each material, its parts and the
+  lost settings, and says whether the other converter keeps them (`KILN_GLTF_EXPORTER=three`,
+  experimental). Lost vertex data, skins and morph targets now share one
+  `EXPORT_ATTRIBUTE_UNSUPPORTED` line instead of one per mesh and feature. Both come first in
+  `warnings`, so a compact `kiln_render` result keeps them. No GLB changes, and `legacy` stays the
+  default. The [export guide](docs/export-profiles.md#material-settings-and-scene-objects-a-glb-leaves-out)
+  compares the converters, and the [converter notes](docs/community-exporter.md#what-still-blocks-making-it-the-default)
+  list what still keeps `three` from being the default.
+- **Normal maps from the scanned material library no longer show bumps as dents.** Kiln wrote
+  tangents with the wrong handedness for glTF, so every viewer that uses them showed a library map
+  with its relief turned over. `normalMapFromHeight` pointed green down the image, which hid the
+  fault in generated maps. Both are corrected: library maps, and maps a program paints in the
+  documented OpenGL convention, now show the right way out, and generated maps look as before.
+  Tangents a program made with three's `computeTangents()` are corrected on export. So a program
+  with a library normal map looks different when it is built again, and any asset with a normal map
+  gets different bytes. Saved GLBs do not change. A scene that deletes or recomputes the tangents
+  of a loaded mesh must now negate `material.normalScale.y`, except for generated maps in GLBs
+  built by 1.10.1 or earlier.
+- **Saved materials with a derived normal map keep working.** They still verify and keep their
+  bytes. Renders and map exports derive the normal map again with green up, and renders do the same
+  for a normal atlas that copied it. Such a map no longer equals the stored file, so
+  `--textures manifest` lists it without its `material` link, and an atlas that states the
+  `expected` hashes of the old map fails with a mismatch. Kiln 1.10.1 and earlier refuse a derived
+  normal map saved by this version, so upgrade every engine that reads the same library.
+- **Depth pictures and the architecture check handle large meshes.** Both passed a whole list as
+  the arguments of one call. In Node, a depth picture of more than about 41,000 triangles failed
+  with a stack overflow, as did the architecture check when parts of one role had more than about
+  124,000 triangles or vertices.
+- **CPU views show vertex colours and cut out masked cards.** Vertex colours were missing from CPU
+  pictures without a word, and a leaf card was a solid rectangle. Each pixel now takes its vertex
+  colour, and a masked surface is cut by the alpha of its PNG texture. `--render auto` also sends
+  scenes that draw vertex colours to the GPU service when one is available. CPU views still show no
+  texture colours.
+- **The render service accepts Kiln's own compressed geometry.** It refused a three.js export with
+  the default `EXT_meshopt_compression`, and did not say which file to send instead. It now decodes
+  that extension within the same size limits. Draco, KTX2 and other compressed input is still
+  refused, and the message says to send the saved `asset.glb` or a three.js export without KTX2.
+  The service's build identity changes, so a service that an earlier version left running is
+  reported as incompatible; `kiln service stop` ends it.
+- **The author, QA and setup skills and the instructions in new workspaces cover these changes.**
+  Existing workspaces report the changed files; run `kiln-init <workspace> --check`, then
+  `--upgrade`.
+
 ## 1.10.1 (2026-11-29)
 
 - **`kiln_discover` accepts `capabilities: true` beside a search, exact `ids` or an overview.**

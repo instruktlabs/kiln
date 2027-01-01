@@ -7,7 +7,8 @@
  * (PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1) and Playwright is unsupported under
  * Bun on Windows (see imposter/bake.ts). headless-gl is WebGL1-only while
  * three >= r163 requires WebGL2. So: a CPU scanline z-buffer
- * rasterizer over the executed scene. Flat lambert, base color only — enough
+ * rasterizer over the executed scene. Flat lambert over base and vertex colors,
+ * cut out by alpha masks (`surface-detail.ts`); no texture colors — enough
  * fidelity for silhouette / proportion / orientation / contact QA, which is
  * what the vision loop checks.
  *
@@ -23,6 +24,13 @@
 import { Vector3 } from 'three';
 import { resolveBackdrop, type BackdropId } from './background';
 import { visibleNormalSign, worldWindingParity, type SurfaceSide } from './face-policy';
+import {
+  surfaceDetail,
+  SurfaceSampler,
+  type DetailedMaterial,
+  type SurfaceDetail,
+  type VertexValues,
+} from './surface-detail';
 import { TriangleCoverage } from './triangle-coverage';
 
 export interface ViewSpec {
@@ -148,14 +156,7 @@ function dot(a: Vec3, b: Vec3): number {
 }
 
 /** Minimal duck-typed views of the Three.js objects we read. */
-interface DuckAttribute {
-  array: ArrayLike<number>;
-  itemSize: number;
-  count: number;
-  getX?(index: number): number;
-  getY?(index: number): number;
-  getZ?(index: number): number;
-}
+type DuckAttribute = VertexValues;
 interface DuckGeometry {
   getAttribute(name: string): DuckAttribute | undefined;
   index: DuckAttribute | null;
@@ -163,7 +164,7 @@ interface DuckGeometry {
    *  with `materialIndex` when the mesh carries a material ARRAY. */
   groups?: Array<{ start: number; count: number; materialIndex?: number }>;
 }
-interface DuckMaterial {
+interface DuckMaterial extends DetailedMaterial {
   color?: { r: number; g: number; b: number };
   /** Effective glTF base-color alpha after OPAQUE/MASK/BLEND handling. */
   opacity?: number;
@@ -221,6 +222,8 @@ interface Tri {
   doubleSided: boolean;
   side: SurfaceSide;
   windingParity: 1 | -1;
+  /** What changes across the triangle, and the vertex index of each corner. */
+  detail?: { surface: SurfaceDetail; corners: [number, number, number] };
 }
 
 /**
@@ -230,14 +233,13 @@ interface Tri {
  * glazed opening read as empty. `distance` grows away from the viewer; ties keep
  * scene order, so the result stays deterministic.
  */
-export function compositingOrder<T extends { v: ArrayLike<number>; alpha: number }>(
-  tris: readonly T[],
-  distance: (x: number, y: number, z: number) => number,
-): T[] {
+export function compositingOrder<
+  T extends { v: ArrayLike<number>; alpha: number; detail?: { surface: { blended: boolean } } },
+>(tris: readonly T[], distance: (x: number, y: number, z: number) => number): T[] {
   const opaque: T[] = [];
   const translucent: Array<{ tri: T; key: number; index: number }> = [];
   for (const [index, tri] of tris.entries()) {
-    if (tri.alpha >= 1) {
+    if (tri.alpha >= 1 && !tri.detail?.surface.blended) {
       opaque.push(tri);
       continue;
     }
@@ -293,6 +295,11 @@ export interface CollectedTriangles {
   materialColors: Float64Array;
   materialAlphas: Float64Array;
   materialSides: Uint8Array;
+  /**
+   * What changes across a triangle, when any mesh has such a surface: per triangle its entry in
+   * `surfaces` plus one, or 0 for one flat colour, and the vertex index of each corner.
+   */
+  detail?: { surfaces: SurfaceDetail[]; surface: Uint32Array; corners: Uint32Array };
   bbox: { min: Vec3; max: Vec3 };
 }
 
@@ -339,6 +346,7 @@ export function collectTriangleBuffers(root: unknown): CollectedTriangles {
     sides.push(mat?.doubleSided === true || mat?.side === 2 ? 2 : mat?.side === 1 ? 1 : 0);
     return id;
   };
+  let detail: CollectedTriangles['detail'];
 
   let t = 0;
   for (const { mesh, geo, pos } of meshes) {
@@ -358,6 +366,20 @@ export function collectTriangleBuffers(root: unknown): CollectedTriangles {
       }
       return mats[0];
     };
+
+    // Most meshes are one flat colour per material and leave this undefined.
+    let surfaceIds: Map<DuckMaterial | undefined, number> | undefined;
+    for (const mat of new Set(mats)) {
+      const surface = mat ? surfaceDetail(geo, mat) : null;
+      if (!surface) continue;
+      detail ??= {
+        surfaces: [],
+        surface: new Uint32Array(count),
+        corners: new Uint32Array(count * 3),
+      };
+      surfaceIds ??= new Map();
+      surfaceIds.set(mat, detail.surfaces.push(surface));
+    }
 
     const m = mesh.matrixWorld!.elements;
     const windingParity = worldWindingParity(m);
@@ -395,6 +417,13 @@ export function collectTriangleBuffers(root: unknown): CollectedTriangles {
       positions[o + 8] = world[c2 * 3 + 2]!;
       material[t] = materialId(mat);
       parity[t] = windingParity;
+      const surface = surfaceIds?.get(mat);
+      if (surface) {
+        detail!.surface[t] = surface;
+        detail!.corners[t * 3] = a;
+        detail!.corners[t * 3 + 1] = b;
+        detail!.corners[t * 3 + 2] = c2;
+      }
       t++;
     };
 
@@ -422,9 +451,16 @@ export function collectTriangleBuffers(root: unknown): CollectedTriangles {
     materialColors: Float64Array.from(colors),
     materialAlphas: Float64Array.from(alphas),
     materialSides: Uint8Array.from(sides),
+    ...(detail ? { detail } : {}),
     bbox: Number.isFinite(min[0]) ? { min, max } : { min: [0, 0, 0], max: [0, 0, 0] },
   };
 }
+
+/** What changes across a triangle; undefined when it is one flat colour. */
+const detailAt = (collected: CollectedTriangles, t: number): SurfaceDetail | undefined => {
+  const entry = collected.detail?.surface[t];
+  return entry ? collected.detail!.surfaces[entry - 1] : undefined;
+};
 
 /** Collect world-space triangles + base colors from a (possibly cross-realm) scene. */
 export function collectTriangles(root: DuckObject3D): {
@@ -437,6 +473,7 @@ export function collectTriangles(root: DuckObject3D): {
   for (let t = 0; t < collected.count; t++) {
     const id = material[t]!;
     const side = materialSides[id] as SurfaceSide;
+    const surface = detailAt(collected, t);
     tris.push({
       v: positions.slice(t * 9, t * 9 + 9),
       color: [materialColors[id * 3]!, materialColors[id * 3 + 1]!, materialColors[id * 3 + 2]!],
@@ -444,6 +481,18 @@ export function collectTriangles(root: DuckObject3D): {
       doubleSided: side === 2,
       side,
       windingParity: parity[t] as 1 | -1,
+      ...(surface
+        ? {
+            detail: {
+              surface,
+              corners: [...collected.detail!.corners.subarray(t * 3, t * 3 + 3)] as [
+                number,
+                number,
+                number,
+              ],
+            },
+          }
+        : {}),
     });
   }
   return { tris, bbox: collected.bbox };
@@ -503,7 +552,7 @@ function prepareTriangles(collected: CollectedTriangles): PreparedTriangles {
     normals[t * 3 + 1] = N1;
     normals[t * 3 + 2] = N2;
     keyLight[t] = N0 * KEY_DIR[0] + N1 * KEY_DIR[1] + N2 * KEY_DIR[2];
-    if (materialAlphas[material[t]!]! >= 1) opaque.push(t);
+    if (materialAlphas[material[t]!]! >= 1 && !detailAt(collected, t)?.blended) opaque.push(t);
     else translucent.push(t);
   }
   const translucentCentroids = new Float64Array(translucent.length * 3);
@@ -613,6 +662,7 @@ export function rasterizeCollected(
   const sz = new Float64Array(3);
   const weights = new Float64Array(3);
   const coverage = new TriangleCoverage();
+  const sampler = new SurfaceSampler();
   const [x0, x1, x2] = x;
   const [y0, y1, y2] = y;
   const [z0, z1, z2] = z;
@@ -664,6 +714,7 @@ export function rasterizeCollected(
     // sign and reused by later views; a NaN channel is never cached.
     const bit = normalSign > 0 ? 1 : 2;
     const so = t * 6 + (normalSign > 0 ? 0 : 3);
+    const lit = Math.min(1, AMBIENT + KEY_INTENSITY * Math.max(0, keyLight[t]! * normalSign));
     let r: number;
     let g: number;
     let b: number;
@@ -672,8 +723,6 @@ export function rasterizeCollected(
       g = shade[so + 1]!;
       b = shade[so + 2]!;
     } else {
-      const lambert = Math.max(0, keyLight[t]! * normalSign);
-      const lit = Math.min(1, AMBIENT + KEY_INTENSITY * lambert);
       r = Math.round(linearToSrgb(materialColors[id * 3]! * lit) * 255);
       g = Math.round(linearToSrgb(materialColors[id * 3 + 1]! * lit) * 255);
       b = Math.round(linearToSrgb(materialColors[id * 3 + 2]! * lit) * 255);
@@ -687,6 +736,12 @@ export function rasterizeCollected(
 
     if (!coverage.prepare(sx[0]!, sy[0]!, sx[1]!, sy[1]!, sx[2]!, sy[2]!, size)) continue;
     const { minX, maxX, minY, maxY } = coverage;
+    const surface = detailAt(collected, t);
+    if (surface) {
+      const { corners } = collected.detail!;
+      sampler.start(surface, corners[t * 3]!, corners[t * 3 + 1]!, corners[t * 3 + 2]!);
+    }
+    let visible = alpha;
 
     for (let py = minY; py <= maxY; py++) {
       for (let px = minX; px <= maxX; px++) {
@@ -694,16 +749,26 @@ export function rasterizeCollected(
         const depth = weights[0]! * sz[0]! + weights[1]! * sz[1]! + weights[2]! * sz[2]!;
         const pi = py * size + px;
         if (depth <= zbuf[pi]!) continue;
+        if (surface) {
+          // A point the mask cuts out leaves the colour and the depth of what lies behind.
+          if (!sampler.at(weights[0]!, weights[1]!, weights[2]!)) continue;
+          visible = alpha * sampler.alpha;
+          if (surface.color) {
+            r = Math.round(linearToSrgb(materialColors[id * 3]! * sampler.red * lit) * 255);
+            g = Math.round(linearToSrgb(materialColors[id * 3 + 1]! * sampler.green * lit) * 255);
+            b = Math.round(linearToSrgb(materialColors[id * 3 + 2]! * sampler.blue * lit) * 255);
+          }
+        }
         zbuf[pi] = depth;
-        if (alpha >= 1) {
+        if (visible >= 1) {
           out[pi * 3] = r;
           out[pi * 3 + 1] = g;
           out[pi * 3 + 2] = b;
         } else {
-          const inverse = 1 - alpha;
-          out[pi * 3] = Math.round(r * alpha + out[pi * 3]! * inverse);
-          out[pi * 3 + 1] = Math.round(g * alpha + out[pi * 3 + 1]! * inverse);
-          out[pi * 3 + 2] = Math.round(b * alpha + out[pi * 3 + 2]! * inverse);
+          const inverse = 1 - visible;
+          out[pi * 3] = Math.round(r * visible + out[pi * 3]! * inverse);
+          out[pi * 3 + 1] = Math.round(g * visible + out[pi * 3 + 1]! * inverse);
+          out[pi * 3 + 2] = Math.round(b * visible + out[pi * 3 + 2]! * inverse);
         }
       }
     }

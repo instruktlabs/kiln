@@ -18,8 +18,10 @@ import {
   engineModules,
   type EntryResult,
   formatComparison,
+  greenDownNormal,
   indexPackMaterials,
   listCorpus,
+  materialDraftFromManifest,
   nodePinNote,
   parseExpectFile,
   type RunHeader,
@@ -283,6 +285,34 @@ test('regenerated map bytes must reproduce the recorded sha256', async () => {
   await expect(encoder.readManifest('fixture-brick', 'sha256:missing')).rejects.toThrow(
     'is in no pack',
   );
+});
+
+test('a normal map that Kiln 1.10.1 or earlier derived regenerates as it was saved', async () => {
+  const saved = [...indexPackMaterials(join(import.meta.dir, '..')).values()].find(
+    ({ materialId }) => materialId === 'farm-paint-red',
+  )!;
+  const normal = saved.maps.find(({ slot }) => slot === 'normal')!;
+  const png = (await greenDownNormal(normal))!;
+  const sha = (bytes: Uint8Array) => `sha256:${createHash('sha256').update(bytes).digest('hex')}`;
+  // Farm recorded these pixels when it was saved.
+  expect(sha(await sharp(png).raw().toBuffer())).toBe(
+    (normal.procedural as { pixelHash: string }).pixelHash,
+  );
+
+  // A PNG hash also covers the encoder version, so the library is given this machine's.
+  const made = await createMaterialRecordV1(materialDraftFromManifest(saved) as never);
+  const maps = saved.maps.map((map) => ({
+    ...map,
+    sha256: sha(map === normal ? png : made.files[String(map.file)]!),
+  }));
+  const library = createRegeneratingMaterialLibrary(new Map(), {
+    createMaterialRecordV1: async () => made,
+    createMaterialRecordV2: async () => made,
+  });
+  library.remember([{ ...saved, maps }]);
+  const { files } = await library.readRecordFiles(saved.materialId, saved.revisionId);
+  expect(files).toEqual({ ...made.files, [String(normal.file)]: png });
+  expect(made.files[String(normal.file)]).not.toEqual(png);
 });
 
 test('a saved revision rebuilds through the worker with its saved options and regenerated materials', async () => {

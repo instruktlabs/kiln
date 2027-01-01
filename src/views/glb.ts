@@ -106,6 +106,12 @@ interface FlatMaterial {
   emissive: [number, number, number];
   /** KHR_materials_emissive_strength, as Three.js `emissiveIntensity`. */
   emissiveIntensity: number;
+  transparent: boolean;
+  /** The cutoff of a masked surface, else 0. */
+  alphaTest: number;
+  /** The base-colour texture of a masked surface, whose alpha cuts it out. */
+  map?: Texture;
+  vertexColors?: boolean;
 }
 
 interface FlatMesh {
@@ -316,6 +322,8 @@ function flatMaterial(material: Material | null): FlatMaterial {
       alphaCutoff: 0.5,
       emissive: [0, 0, 0],
       emissiveIntensity: 1,
+      transparent: false,
+      alphaTest: 0,
     };
   }
   const [r, g, b, factorAlpha] = material.getBaseColorFactor();
@@ -339,6 +347,25 @@ function flatMaterial(material: Material | null): FlatMaterial {
       material
         .getExtension<EmissiveStrength>('KHR_materials_emissive_strength')
         ?.getEmissiveStrength() ?? 1,
+    transparent: alphaMode === 'BLEND',
+    alphaTest: alphaMode === 'MASK' ? material.getAlphaCutoff() : 0,
+  };
+}
+
+/** A vertex attribute under the name three.js gives it; undefined when the primitive has none. */
+function flatAttribute(
+  primitive: import('@gltf-transform/core').Primitive,
+  name: string,
+): FlatAttribute | undefined {
+  const channel = /^uv([1-9]?)$/.exec(name)?.[1];
+  const semantic =
+    name === 'color' ? 'COLOR_0' : channel === undefined ? '' : `TEXCOORD_${channel || 0}`;
+  const accessor = semantic ? primitive.getAttribute(semantic) : null;
+  if (!accessor) return undefined;
+  return {
+    array: decodedAccessor(accessor),
+    itemSize: accessor.getElementSize(),
+    count: accessor.getCount(),
   };
 }
 
@@ -464,6 +491,7 @@ export async function loadGlbGeometryFlatScene(
 
   const reasons = new Set<GlbGeometryFlatReasonCode>();
   const meshes: FlatMesh[] = [];
+  const textureCache = new Map<GltfTexture, Map<string, Texture>>();
   let instanceCount = 0;
   const sceneNodes = new Set<import('@gltf-transform/core').Node>();
   // A subtree `KHR_node_visibility` hides does not draw, so the flat view leaves it out.
@@ -507,20 +535,37 @@ export async function loadGlbGeometryFlatScene(
       }
       const material = primitive.getMaterial();
       noteMaterialTextures(material, reasons);
+      // The rasterizer asks for colours and texture coordinates only where a surface uses them.
+      const attributes = new Map<string, FlatAttribute | undefined>([
+        ['position', { array: positions, itemSize: 3, count: positionAccessor.getCount() }],
+      ]);
       const geometry = {
         getAttribute(name: string): FlatAttribute | undefined {
-          return name === 'position'
-            ? { array: positions, itemSize: 3, count: positionAccessor.getCount() }
-            : undefined;
+          if (!attributes.has(name)) attributes.set(name, flatAttribute(primitive, name));
+          return attributes.get(name);
         },
         index: { array: indices, itemSize: 1, count: indices.length },
       };
+      const map =
+        material?.getAlphaMode() === 'MASK'
+          ? preserveTexture(
+              material.getBaseColorTexture(),
+              'color',
+              textureCache,
+              material.getBaseColorTextureInfo(),
+            )
+          : null;
+      const vertexColors = primitive.getAttribute('COLOR_0') !== null;
       for (const matrix of instances.matrices) {
         meshes.push({
           isMesh: true,
           visible: true,
           geometry,
-          material: flatMaterial(material),
+          material: {
+            ...flatMaterial(material),
+            ...(map ? { map } : {}),
+            ...(vertexColors ? { vertexColors } : {}),
+          },
           matrixWorld: { elements: [...matrix.elements] },
         });
       }

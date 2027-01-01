@@ -60,7 +60,7 @@ const P = defineParams({
 
 ## Geometry and execution boundaries
 
-Custom `THREE.BufferGeometry` is available. `meshGeo` helps validate flat positions, indices, normals, UV0, and tangents. Read export warnings for unsupported attributes; arbitrary Three.js features do not automatically survive GLB export. The host may select `geometryPolicy: 'strict'` to reject unsupported attributes instead of dropping them with warnings. In a local runtime, `KILN_GEOMETRY_POLICY=strict` configures this host policy; generated source and tool arguments cannot weaken it.
+Custom `THREE.BufferGeometry` is available. `meshGeo` helps validate flat positions, indices, normals, UV0, and tangents. Read export warnings; arbitrary Three.js features do not automatically survive GLB export. `EXPORT_ATTRIBUTE_UNSUPPORTED` names vertex data, skins and morph targets that the GLB leaves out, and `EXPORT_FEATURE_UNSUPPORTED` names material settings and scene objects, such as `clearcoat`, `transmission`, `normalScale` or a texture's `repeat` with the default converter. Set the relief of a generated normal map with `normalMapFromHeight`'s `strength`, not with `normalScale`. The host may select `geometryPolicy: 'strict'` to reject unsupported attributes instead of dropping them with warnings. In a local runtime, `KILN_GEOMETRY_POLICY=strict` configures this host policy; generated source and tool arguments cannot weaken it.
 
 Use deterministic equations or explicit seeded recipes when repeatable builds matter. Avoid ambient state in reusable geometry functions. For random variation call `seededRandom(seed)` instead of `Math.random`, which makes every build uncached; give each varied feature its own `fork(label)` so a variant with the same seed and label replays those draws.
 

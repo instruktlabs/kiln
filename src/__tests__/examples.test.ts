@@ -101,6 +101,14 @@ const outcomes = new Map<string, Outcome>(
 // Completed local sweep/loft checks no longer emit unconditional unchecked warnings.
 // Exact remaining advisory groups are still asserted, without a blanket filter.
 const documentedAdvisories: Record<string, string[]> = {
+  // Its createLadder call names no material, so three.js gives those parts its plain unlit white,
+  // which only the legacy writer leaves out.
+  'crawler-crane':
+    process.env['KILN_GLTF_EXPORTER'] === 'three'
+      ? []
+      : [
+          'EXPORT_FEATURE_UNSUPPORTED The legacy GLB writer leaves these out; the three writer keeps them (host setting KILN_GLTF_EXPORTER=three, experimental): <unnamed material> (Mesh_CabLadderLeftRail, Mesh_CabLadderRightRail, Mesh_CabLadderRung1, +5 more): unlit shading.',
+        ],
   // Its deck markings were one box across the whole deck until #304 split welded meshes.
   'demo-dauntless-cv-08': [
     'Floating parts (no mesh overlap with any sibling, 2cm tol): Mesh_Deck_Markings_ivory (4 of its 50 welded components) — Fix: one mesh moves and hides as one, so close the gap in the merged geometry, or author the component as its own part. It spans [-22.075, 12.392, -4.854] to [-19.066, 12.417, -4.417]. — Coverage: drawn meshes only, at 2cm. Welded components inside one mesh are compared the same way, box to box. A smaller gap reads as contact, so a silent pass is not a fit audit; measure contacts in the destination.',

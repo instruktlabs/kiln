@@ -105,11 +105,11 @@ to deterministic engine paths. Keep the two injection deadlines separate: the po
 artifact sheet can wait; `KilnToolContext.viewRenderPort` serves the blocking in-loop
 `kiln_render` grid with a much lower per-call deadline.
 
-Route by `sceneNeedsPbrShading(root)`: bound texture or `metalness > 0`, never material type
-(`gameMaterial` and `pbrMaterial` both make `MeshStandardMaterial`). Host telemetry uses
-`onViewsRendered`; every `kiln_render` returns model-visible `ViewFidelityV1`. CPU geometry
-images are not material evidence. Tool definitions are prompt-cached: keep input schemas
-stable unless a change explicitly versions them.
+Route by `sceneNeedsPbrShading(root)`: bound texture, `metalness > 0` or drawn vertex colours,
+never material type (`gameMaterial` and `pbrMaterial` both make `MeshStandardMaterial`). Host
+telemetry uses `onViewsRendered`; every `kiln_render` returns model-visible `ViewFidelityV1`.
+CPU geometry images are not material evidence. Tool definitions are prompt-cached: keep input
+schemas stable unless a change explicitly versions them.
 
 `review-neutral-v1` is the default review rig: a calibrated white rig with Review Neutral
 tone mapping, so a matte surface reads back near its authored albedo. Explicit lighting IDs

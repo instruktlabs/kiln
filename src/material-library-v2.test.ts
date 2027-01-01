@@ -630,8 +630,9 @@ test('V2 normal derivation keeps its recorded identities', async () => {
       derive: { kind: 'normal-from-height', strength: 3 },
     }),
   );
+  // Kiln 1.10.1 and earlier pinned 82ccc403… here; see material-saved-normals.test.ts.
   expect(record.manifest.maps[0]!.pixelHash).toBe(
-    'sha256:82ccc4035b46c5c224fe3ec50b4db8bdccda4f34cd7bb57ab9dac1c0dd2d2a74',
+    'sha256:bbbed9374c4592edf20c33aafd4185dea82b707243a1eb25b4657ceb700e5205',
   );
   // The revision also covers the PNG encoder version, so only compiler identities are pinned.
   expect(record.manifest.maps[0]!.recipe).toMatchObject({

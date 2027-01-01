@@ -79,11 +79,28 @@ the dependency and recovery steps. Reinstall with optional dependencies enabled 
 check the binding in the same Node runtime and platform as the Kiln host. It does not
 silently switch converters. Flat-material exports do not require that binding.
 
+A build names what the chosen converter leaves out of the GLB; the
+[table of kept and left-out settings](export-profiles.md#material-settings-and-scene-objects-a-glb-leaves-out)
+compares both converters.
+
 This describes serialization capability. It does not automatically extend all authoring helpers,
-QA rules, preview materials or optimization algorithms. In particular, skin/morph deformation,
-complex texture transforms, material extensions in every review path, and runtime codec support
-still need feature-specific qualification. Lines/points are explicitly rejected by the experimental
-converter rather than bypassing the triangle pipeline's metadata and geometry policy.
+QA rules, preview materials or optimization algorithms.
+
+## What still blocks making it the default
+
+- **Native canvas.** Textured exports outside a browser fail without `@napi-rs/canvas`. The package
+  checks run one on Linux x64, Windows x64, macOS x64 and macOS arm64, but not on Linux arm64 or
+  Alpine (musl).
+- **Sheared texture transforms** are refused, as described above.
+- **Lines and points** are refused, because they would bypass the triangle pipeline's metadata and
+  geometry policy. The default converter leaves them out and warns.
+- **Flipped cutout images.** A vertical flip loses the colour stored under fully transparent pixels
+  and rounds colour under nearly transparent ones.
+- **Tangents.** A `clearcoatNormalMap` or `anisotropyMap` on a mesh without a normal map fails the
+  final glTF check, because Kiln writes tangents only for normal maps.
+- **Review pictures.** The GPU service draws the maps of clearcoat, sheen, transmission and specular
+  as black, and the CPU views draw none of these effects. Plain settings without maps are drawn
+  by the GPU service.
 
 ## Qualify a consumer
 

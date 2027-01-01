@@ -198,6 +198,40 @@ describe('QA-018 deterministic generic diagnostic buffers', () => {
   });
 });
 
+describe('depth picture of a large mesh', () => {
+  // The depth range came from Math.min(...depths), three arguments per triangle. A call takes
+  // about 125,000 arguments in Node and 638,000 in Bun before it throws RangeError.
+  test('ranges 360,000 triangles and still separates near from far', () => {
+    const root = new Group();
+    // The front camera looks along X: two upright sheets side by side, one unit apart in depth.
+    for (const [name, x, z] of [
+      ['Far', 0, -0.5],
+      ['Near', 1, 0.5],
+    ] as const) {
+      const sheet = new Mesh(new PlaneGeometry(1, 1, 300, 300), new MeshStandardMaterial());
+      sheet.name = name;
+      sheet.rotation.y = Math.PI / 2;
+      sheet.position.set(x, 1, z);
+      root.add(sheet);
+    }
+    const size = 64;
+    const frame = renderDiagnosticView(
+      root,
+      GENERIC_DIAGNOSTIC_REQUESTS.find((view) => view.id === 'generic.front.depth-contact')!,
+      { size },
+    );
+    const value = (name: string) => {
+      const region = frame.regions.find((entry) => entry.nodeName === name)!;
+      expect(region.triangleCount).toBe(180_000);
+      const [minX, minY, maxX, maxY] = region.pixelBounds;
+      const pixel = Math.round((minY + maxY) / 2) * size + Math.round((minX + maxX) / 2);
+      return frame.rgb[pixel * 3];
+    };
+    expect(value('Far')).toBe(48);
+    expect(value('Near')).toBe(238);
+  });
+});
+
 describe('QA-019 additive category diagnostic profiles', () => {
   test('selects required extras without changing the generic six or their buffers', () => {
     const expected: Record<AssetCategory, string[]> = {

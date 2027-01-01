@@ -129,4 +129,23 @@ describe('sceneNeedsPbrShading', () => {
       expect(sceneNeedsPbrShading(root)).toBe(true);
     });
   }
+
+  test('vertex colours need PBR shading only where a material draws them', () => {
+    const painted = () => {
+      const geometry = new THREE.BoxGeometry(1, 1, 1);
+      const { count } = geometry.getAttribute('position');
+      return geometry.setAttribute(
+        'color',
+        new THREE.Float32BufferAttribute(new Float32Array(count * 3), 3),
+      );
+    };
+    const scene = (geometry: THREE.BufferGeometry, vertexColors: boolean) => {
+      const material = gameMaterial('#ffffff');
+      material.vertexColors = vertexColors;
+      return new THREE.Group().add(new THREE.Mesh(geometry, [gameMaterial('#808080'), material]));
+    };
+    expect(sceneNeedsPbrShading(scene(painted(), true))).toBe(true);
+    expect(sceneNeedsPbrShading(scene(painted(), false))).toBe(false);
+    expect(sceneNeedsPbrShading(scene(new THREE.BoxGeometry(1, 1, 1), true))).toBe(false);
+  });
 });

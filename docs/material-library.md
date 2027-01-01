@@ -87,8 +87,12 @@ An optional
 height pixels through the existing wrapped normal derivation: Rec. 601 luma of the compiled RGB
 is read as height and alpha is ignored. It applies to V2 layer recipes and, in `schemaVersion:2`
 drafts, to V3 RGBA recipes with `usage: 'normal'`; atlases and supplied bytes do not accept it.
-The saved recipe records `derive`, and verification recompiles through it. `import` accepts a
-complete normalized payload. None of these operations acquires source images from a provider.
+The saved recipe records `derive`, and verification recompiles through it. Green points up the
+image, as glTF reads it. Kiln 1.10.1 and earlier pointed it down, which their tangents hid. A
+material they saved still verifies and keeps its bytes; renders and map exports derive its normal
+map again with green up, and renders do the same for a normal atlas that copied it. Those releases
+refuse a derived normal map saved by a newer one. `import` accepts a complete normalized payload.
+None of these operations acquires source images from a provider.
 
 Curated resource packs are complete normalized payloads: maps, recipes and source/license
 provenance, ready for explicit import. They are not npm package contents or public downloads;
@@ -144,7 +148,8 @@ The command writes into the named directory, creating it when missing:
 
 `--repeat` is the real-world edge of one tile in metres. It defaults to the recorded
 `physicalSizeMeters` when that is square, and is required otherwise. Sizes run from 4 to 4096.
-A map already at the requested size is copied byte for byte (`method: "copy"`). A V2 layer
+A map already at the requested size is copied byte for byte (`method: "copy"`), except a normal
+map that Kiln 1.10.1 or earlier derived, which is compiled again (`"recipe"`). A V2 layer
 recipe without a height derivation samples UV space, so it is recompiled at a power-of-two size
 up to 1024 (`"recipe"`, with the new recipe hash). Every other map is resampled (`"resampled"`)
 with a separable Catmull-Rom cubic that follows the map's wrap mode, so a repeating tile stays

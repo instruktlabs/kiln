@@ -80,12 +80,19 @@ export interface DecodedPng {
   height: number;
 }
 
-/**
- * Decode an 8-bit non-interlaced truecolor PNG (color type 2 RGB or 6 RGBA,
- * filters 0-4) into a row-major RGB buffer. Anything else — palettes, 16-bit,
- * grayscale, Adam7 — throws; the port-calling shell treats that as a degrade.
- */
-export function decodePng(png: Uint8Array): DecodedPng {
+interface PngParts {
+  width: number;
+  height: number;
+  bitDepth: number;
+  colorType: number;
+  interlace: number;
+  /** The `tRNS` chunk: in a palette image, the alpha of its first entries. */
+  transparency?: Uint8Array;
+  idat: Uint8Array;
+}
+
+/** Read the chunks a decode needs; throws on bytes that are not a whole PNG. */
+function readPng(png: Uint8Array): PngParts {
   if (png.length < 8 || PNG_SIGNATURE.some((b, i) => png[i] !== b)) {
     throw new Error('decodePng: not a PNG (bad signature)');
   }
@@ -96,6 +103,7 @@ export function decodePng(png: Uint8Array): DecodedPng {
   let colorType = 0;
   let interlace = 0;
   let sawIhdr = false;
+  let transparency: Uint8Array | undefined;
   const idat: Buffer[] = [];
 
   let off = 8;
@@ -111,6 +119,8 @@ export function decodePng(png: Uint8Array): DecodedPng {
       colorType = png[dataStart + 9]!;
       interlace = png[dataStart + 12]!;
       sawIhdr = true;
+    } else if (type === 'tRNS') {
+      transparency = png.slice(dataStart, dataStart + len);
     } else if (type === 'IDAT') {
       idat.push(Buffer.from(png.subarray(dataStart, dataStart + len)));
     } else if (type === 'IEND') {
@@ -120,6 +130,63 @@ export function decodePng(png: Uint8Array): DecodedPng {
   }
 
   if (!sawIhdr || idat.length === 0) throw new Error('decodePng: missing IHDR or IDAT');
+  return {
+    width,
+    height,
+    bitDepth,
+    colorType,
+    interlace,
+    ...(transparency ? { transparency } : {}),
+    idat: idat.length === 1 ? idat[0]! : Buffer.concat(idat),
+  };
+}
+
+/** Undo the scanline filters and hand each row to `visit`. The row array is reused. */
+function eachRow(
+  raw: Uint8Array,
+  stride: number,
+  pixelBytes: number,
+  height: number,
+  visit: (row: Uint8Array, y: number) => void,
+): void {
+  const cur = new Uint8Array(stride);
+  const prior = new Uint8Array(stride); // zero-filled: the row above row 0
+  for (let y = 0; y < height; y++) {
+    const rowStart = y * (1 + stride);
+    const filter = raw[rowStart]!;
+    if (filter > 4) throw new Error(`decodePng: unknown filter type ${filter}`);
+    for (let i = 0; i < stride; i++) {
+      const x = raw[rowStart + 1 + i]!;
+      const a = i >= pixelBytes ? cur[i - pixelBytes]! : 0; // left
+      const b = prior[i]!; // up
+      let value: number;
+      if (filter === 0) value = x;
+      else if (filter === 1) value = x + a;
+      else if (filter === 2) value = x + b;
+      else if (filter === 3) value = x + ((a + b) >> 1);
+      else {
+        // Paeth
+        const c = i >= pixelBytes ? prior[i - pixelBytes]! : 0; // up-left
+        const p = a + b - c;
+        const pa = Math.abs(p - a);
+        const pb = Math.abs(p - b);
+        const pc = Math.abs(p - c);
+        value = x + (pa <= pb && pa <= pc ? a : pb <= pc ? b : c);
+      }
+      cur[i] = value & 0xff;
+    }
+    visit(cur, y);
+    prior.set(cur);
+  }
+}
+
+/**
+ * Decode an 8-bit non-interlaced truecolor PNG (color type 2 RGB or 6 RGBA,
+ * filters 0-4) into a row-major RGB buffer. Anything else — palettes, 16-bit,
+ * grayscale, Adam7 — throws; the port-calling shell treats that as a degrade.
+ */
+export function decodePng(png: Uint8Array): DecodedPng {
+  const { width, height, bitDepth, colorType, interlace, idat } = readPng(png);
   if (bitDepth !== 8 || (colorType !== 2 && colorType !== 6) || interlace !== 0) {
     throw new Error(
       `decodePng: unsupported PNG (bitDepth ${bitDepth}, colorType ${colorType}, interlace ` +
@@ -130,46 +197,66 @@ export function decodePng(png: Uint8Array): DecodedPng {
 
   const channels = colorType === 6 ? 4 : 3;
   const stride = width * channels;
-  const raw = inflateSync(idat.length === 1 ? idat[0]! : Buffer.concat(idat));
+  const raw = inflateSync(idat);
   if (raw.length !== height * (1 + stride)) {
     throw new Error(`decodePng: expected ${height * (1 + stride)} raw bytes, got ${raw.length}`);
   }
 
   const rgb = new Uint8Array(width * height * 3);
-  const cur = new Uint8Array(stride);
-  const prior = new Uint8Array(stride); // zero-filled: the row above row 0
-  for (let y = 0; y < height; y++) {
-    const rowStart = y * (1 + stride);
-    const filter = raw[rowStart]!;
-    if (filter > 4) throw new Error(`decodePng: unknown filter type ${filter}`);
-    for (let i = 0; i < stride; i++) {
-      const x = raw[rowStart + 1 + i]!;
-      const a = i >= channels ? cur[i - channels]! : 0; // left
-      const b = prior[i]!; // up
-      let value: number;
-      if (filter === 0) value = x;
-      else if (filter === 1) value = x + a;
-      else if (filter === 2) value = x + b;
-      else if (filter === 3) value = x + ((a + b) >> 1);
-      else {
-        // Paeth
-        const c = i >= channels ? prior[i - channels]! : 0; // up-left
-        const p = a + b - c;
-        const pa = Math.abs(p - a);
-        const pb = Math.abs(p - b);
-        const pc = Math.abs(p - c);
-        value = x + (pa <= pb && pa <= pc ? a : pb <= pc ? b : c);
-      }
-      cur[i] = value & 0xff;
-    }
+  eachRow(raw, stride, channels, height, (row, y) => {
     for (let px = 0; px < width; px++) {
       const src = px * channels;
       const dst = (y * width + px) * 3;
-      rgb[dst] = cur[src]!;
-      rgb[dst + 1] = cur[src + 1]!;
-      rgb[dst + 2] = cur[src + 2]!;
+      rgb[dst] = row[src]!;
+      rgb[dst + 1] = row[src + 1]!;
+      rgb[dst + 2] = row[src + 2]!;
     }
-    prior.set(cur);
-  }
+  });
   return { rgb, width, height };
+}
+
+/** The largest mask the CPU views read: 4096 x 4096. */
+const MAX_ALPHA_PIXELS = 16_777_216;
+
+export interface DecodedPngAlpha {
+  /** One byte per pixel, rows from the top; null when the image has no alpha. */
+  alpha: Uint8Array | null;
+  width: number;
+  height: number;
+}
+
+/**
+ * The alpha of a non-interlaced PNG: RGBA and grey-alpha at 8 or 16 bits, and a palette with
+ * transparent entries. Throws on anything else, including a colour key and a damaged file.
+ */
+export function decodePngAlpha(png: Uint8Array): DecodedPngAlpha {
+  const { width, height, bitDepth, colorType, interlace, transparency, idat } = readPng(png);
+  if (!(width > 0 && height > 0 && width * height <= MAX_ALPHA_PIXELS) || interlace !== 0)
+    throw new Error('decodePngAlpha: unsupported size or interlacing');
+  const palette = colorType === 3;
+  const channels = colorType === 6 ? 4 : colorType === 4 ? 2 : palette ? 1 : 0;
+  if (channels === 0 && transparency) throw new Error('decodePngAlpha: unsupported colour key');
+  if (channels === 0 || (palette && !transparency)) return { alpha: null, width, height };
+  if (!(palette ? [1, 2, 4, 8] : [8, 16]).includes(bitDepth))
+    throw new Error(`decodePngAlpha: unsupported bit depth ${bitDepth}`);
+
+  const stride = Math.ceil((width * channels * bitDepth) / 8);
+  const size = height * (1 + stride);
+  const raw = inflateSync(idat, { maxOutputLength: size });
+  if (raw.length !== size) throw new Error('decodePngAlpha: wrong amount of pixel data');
+  const alpha = new Uint8Array(width * height);
+  const sampleBytes = bitDepth / 8;
+  eachRow(raw, stride, Math.max(1, channels * sampleBytes), height, (row, y) => {
+    for (let x = 0; x < width; x++) {
+      if (palette) {
+        const bit = x * bitDepth;
+        const entry = (row[bit >> 3]! >> (8 - bitDepth - (bit & 7))) & ((1 << bitDepth) - 1);
+        alpha[y * width + x] = transparency![entry] ?? 255;
+      } else {
+        // The last channel; a 16-bit sample stores its high byte first.
+        alpha[y * width + x] = row[(x * channels + channels - 1) * sampleBytes]!;
+      }
+    }
+  });
+  return { alpha, width, height };
 }

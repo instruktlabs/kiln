@@ -35,7 +35,7 @@ export function customAttributeSemantic(key: string): string | null {
 }
 
 /** Material texture slots whose UV channel export must preserve. */
-const TEXTURE_SLOTS = [
+export const TEXTURE_SLOTS = [
   'map',
   'normalMap',
   'roughnessMap',
@@ -153,10 +153,10 @@ type GeometryNoteGroup = {
 const NOTE_NAMES_SHOWN = 3;
 
 /** Name the first few distinct meshes; repeated names carry a count instead of repeating. */
-function noteMeshList(names: readonly string[]): string {
+export function nameList(names: readonly string[], limit = NOTE_NAMES_SHOWN): string {
   const counts = new Map<string, number>();
   for (const name of names) counts.set(name, (counts.get(name) ?? 0) + 1);
-  const shown = [...counts].slice(0, NOTE_NAMES_SHOWN);
+  const shown = [...counts].slice(0, limit);
   const covered = shown.reduce((sum, [, count]) => sum + count, 0);
   const parts = shown.map(([name, count]) => (count > 1 ? `${name} x${count}` : name));
   if (names.length > covered) parts.push(`+${names.length - covered} more`);
@@ -165,11 +165,44 @@ function noteMeshList(names: readonly string[]): string {
 
 function formatNoteGroup({ code, text, names }: GeometryNoteGroup): string {
   if (code === undefined) {
-    const who = names.length === 1 ? names[0] : `${names.length} meshes (${noteMeshList(names)})`;
+    const who = names.length === 1 ? names[0] : `${names.length} meshes (${nameList(names)})`;
     return `${who}: ${text}`;
   }
   if (names.length === 1) return `${names[0]}: ${code}${text === undefined ? '' : ` ${text}`}`;
-  return `${code} (${names.length} meshes: ${noteMeshList(names)})${text === undefined ? '' : `: ${text}`}`;
+  return `${code} (${names.length} meshes: ${nameList(names)})${text === undefined ? '' : `: ${text}`}`;
+}
+
+/** What a writer leaves out of each mesh, and how to keep it where there is a way. */
+type DroppedAttributes = {
+  meshes: Map<THREE.Object3D, { name: string; features: string[] }>;
+  hints: Set<string>;
+};
+
+/** One line for all of them, so that a rig of many skins does not crowd out other warnings. */
+function formatDropped({ meshes, hints }: DroppedAttributes): string {
+  const namesByFeatures = new Map<string, string[]>();
+  for (const { name, features } of meshes.values()) {
+    const key = features.join(', ');
+    namesByFeatures.set(key, [...(namesByFeatures.get(key) ?? []), name]);
+  }
+  const entries = [...namesByFeatures].map(
+    ([features, names]) => `${nameList(names, Number.POSITIVE_INFINITY)}: ${features}`,
+  );
+  const single = meshes.size === 1 && !entries[0]!.includes(', ');
+  return `EXPORT_ATTRIBUTE_UNSUPPORTED ${entries.join('; ')} ${single ? 'is' : 'are'} not preserved by the GLB bridge.${[...hints].join('')}`;
+}
+
+const DEFORMATION_HINT =
+  ' The three writer keeps skins and morph targets (host setting KILN_GLTF_EXPORTER=three, experimental).';
+
+/** The morph targets and the skin that a writer leaves out of a mesh. */
+function lostDeformation(mesh: THREE.Mesh, exporter: 'legacy' | 'three'): string[] {
+  const kept = exporter === 'three' ? ['position', 'normal'] : [];
+  const lost = Object.keys(mesh.geometry.morphAttributes)
+    .filter((key) => !kept.includes(key))
+    .map((key) => `morph ${key}`);
+  if (exporter === 'legacy' && (mesh as THREE.SkinnedMesh).isSkinnedMesh) lost.push('skinning');
+  return lost;
 }
 
 /** Check export data before bounds, texture baking or GLB conversion can obscure its origin. */
@@ -180,8 +213,9 @@ export function inspectGeometryExport(
 ): string[] {
   // Helper notes repeat on every mesh a helper built. One line per distinct note, in order of
   // first occurrence, keeps a 17-part loft from producing 17 identical warnings.
-  const warnings: (string | GeometryNoteGroup)[] = [];
+  const warnings: (GeometryNoteGroup | DroppedAttributes)[] = [];
   const noteGroups = new Map<string, GeometryNoteGroup>();
+  const dropped: DroppedAttributes = { meshes: new Map(), hints: new Set() };
   const addNote = (mesh: THREE.Object3D, name: string, code?: string, text?: string) => {
     const key = JSON.stringify([code ?? null, text ?? null]);
     let group = noteGroups.get(key);
@@ -201,9 +235,12 @@ export function inspectGeometryExport(
     const geometry = mesh.geometry;
     const name = mesh.name || '<unnamed mesh>';
     const unsupported = (feature: string, hint = '') => {
-      const message = `EXPORT_ATTRIBUTE_UNSUPPORTED ${name}: ${feature} is not preserved by the GLB bridge.${hint}`;
-      if (policy === 'strict') throw new TypeError(message);
-      warnings.push(message);
+      if (dropped.meshes.size === 0) warnings.push(dropped);
+      const entry = dropped.meshes.get(mesh) ?? { name, features: [] };
+      dropped.meshes.set(mesh, entry);
+      if (!entry.features.includes(feature)) entry.features.push(feature);
+      if (hint) dropped.hints.add(hint);
+      if (policy === 'strict') throw new TypeError(formatDropped(dropped));
     };
     const position = geometry.getAttribute('position');
     if (position?.itemSize !== 3) throw new TypeError(`${name}: position requires xyz vertices.`);
@@ -268,10 +305,8 @@ export function inspectGeometryExport(
     }
     if (exporter === 'three' && Array.isArray(mesh.material))
       validateMaterialGroups(geometry, mesh.material.length, name);
-    if (exporter === 'legacy') {
-      for (const key of Object.keys(geometry.morphAttributes)) unsupported(`morph ${key}`);
-      if ((mesh as THREE.SkinnedMesh).isSkinnedMesh) unsupported('skinning');
-    }
+    for (const feature of lostDeformation(mesh, exporter))
+      unsupported(feature, exporter === 'legacy' ? DEFORMATION_HINT : '');
     for (const key of ['kilnAttributeWarnings', 'kilnGeometryWarnings']) {
       const notes: unknown = geometry.userData[key];
       if (!Array.isArray(notes)) continue;
@@ -288,6 +323,6 @@ export function inspectGeometryExport(
     }
   });
   return warnings.map((warning) =>
-    typeof warning === 'string' ? warning : formatNoteGroup(warning),
+    'hints' in warning ? formatDropped(warning) : formatNoteGroup(warning),
   );
 }

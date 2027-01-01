@@ -22,6 +22,7 @@ import {
   CPU_RASTER_RENDERER_ID,
   SIX_VIEWS,
   compositeViewPngGrid,
+  decodePng,
   encodePng,
   renderViewGrid,
 } from '../../views';
@@ -57,6 +58,18 @@ const meta = { name: 'metal-box', category: 'prop' };
 function build() {
   const root = createRoot('Root');
   createPart('Body', boxGeo(1, 1, 1), gameMaterial('#c0c0c0', { metalness: 0.6 }), { parent: root });
+  return root;
+}
+`;
+
+const VERTEX_COLOUR_CODE = `
+const meta = { name: 'painted-box', category: 'prop' };
+function build() {
+  const root = createRoot('Root');
+  const geometry = boxGeo(1, 1, 1);
+  const count = geometry.getAttribute('position').count;
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(new Array(count).fill([1, 0, 0]).flat(), 3));
+  createPart('Body', geometry, new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0 }), { parent: root });
   return root;
 }
 `;
@@ -116,6 +129,36 @@ describe('kiln_render in-loop GPU port routing', () => {
     expect(events[0]!.renderer).toBe(CPU_RASTER_RENDERER_ID);
     expect(events[0]!.degraded).toBe(false);
     expect(events[0]!.neededPbr).toBe(false);
+  });
+
+  test('vertex colours go to the port, and the CPU draws them when there is none', async () => {
+    const requests: PbrRenderRequest[] = [];
+    const port: PbrRenderPort = async (req) => {
+      requests.push(req);
+      return { ok: true, rendererId: 'gpu:test', viewsPng: stubViewPngs() };
+    };
+    const ported = (await createKilnRenderViewsDef({ viewRenderPort: port }).run({
+      code: VERTEX_COLOUR_CODE,
+    })) as KilnRenderViewsResult;
+    expect(requests).toHaveLength(1);
+    expect(ported.viewFidelity).toMatchObject({
+      delivered: 'full-material',
+      materialFaithful: true,
+      rendererId: 'gpu:test',
+    });
+
+    const flat = (await createKilnRenderViewsDef({}).run({
+      code: VERTEX_COLOUR_CODE,
+    })) as KilnRenderViewsResult;
+    const { rgb, width } = decodePng(Buffer.from(flat.pngBase64!, 'base64'));
+    const centre = (196 * width + 196) * 3;
+    expect(rgb[centre]!).toBeGreaterThan(120);
+    expect([rgb[centre + 1], rgb[centre + 2]]).toEqual([0, 0]);
+    expect(flat.viewFidelity).toMatchObject({
+      delivered: 'geometry-flat',
+      materialFaithful: false,
+      degraded: true,
+    });
   });
 
   test('port injected + scene with a bound texture: port IS called, its PNG is what comes back', async () => {

@@ -22,6 +22,7 @@ import {
   type MaterialSourceV1,
 } from './material-library';
 import { compileProceduralTextureSpecV2 } from './procedural-texture';
+import type { PROCEDURAL_TEXTURE_V3_COMPILER_ID } from './procedural-texture-v3-contract';
 import type { PortableSamplerV1 } from './portable-sampler';
 import { loadTexture, pbrMaterial, type PbrMaterialOptions } from './textures';
 
@@ -70,10 +71,13 @@ export interface MaterialMapExportMapV1 {
   height: number;
   bytes: number;
   sha256: `sha256:${string}`;
-  /** `copy`: stored bytes; `recipe`: V2 layer recipe recompiled at `size`; `resampled`. */
+  /** `copy`: stored bytes; `recipe`: the saved recipe compiled again at `size`; `resampled`. */
   method: 'copy' | 'recipe' | 'resampled';
   wrap: { s: Wrap; t: Wrap };
-  recipe?: { compilerId: 'kiln.procedural-texture.v2'; recipeHash: `sha256:${string}` };
+  recipe?: {
+    compilerId: 'kiln.procedural-texture.v2' | typeof PROCEDURAL_TEXTURE_V3_COMPILER_ID;
+    recipeHash: `sha256:${string}`;
+  };
   source: { file: string; sha256: `sha256:${string}`; width: number; height: number };
 }
 export interface MaterialMapExportSidecarV1 {
@@ -297,13 +301,13 @@ function regenerableRecipe(map: StoredMap) {
   return undefined;
 }
 
+/** `current` is the stored map, or its normal map derived again with green pointing up. */
 async function exportMap(
-  record: MaterialRecord,
+  manifest: MaterialManifest,
   map: StoredMap,
+  current: { bytes: Uint8Array; derivedAgain: boolean },
   size: number,
 ): Promise<{ entry: Omit<MaterialMapExportMapV1, 'file'>; bytes: Uint8Array; pixels: Uint8Array }> {
-  const manifest = record.manifest;
-  const stored = record.files[map.file]!;
   const fallbackWrap: Wrap = manifest.tileable ? 'repeat' : 'clamp-to-edge';
   const wrap =
     'sampler' in map && map.sampler
@@ -315,9 +319,15 @@ async function exportMap(
   let recipe: MaterialMapExportMapV1['recipe'];
   const spec = regenerableRecipe(map);
   if (map.width === size && map.height === size) {
-    bytes = stored.slice();
+    bytes = current.bytes.slice();
     pixels = (await decodePng(bytes)).pixels;
-    method = 'copy';
+    method = current.derivedAgain ? 'recipe' : 'copy';
+    const saved = 'recipe' in map ? map.recipe : 'procedural' in map ? map.procedural : undefined;
+    if (current.derivedAgain && saved && 'recipeHash' in saved)
+      recipe = {
+        compilerId: 'compilerId' in saved ? saved.compilerId : saved.compiler,
+        recipeHash: saved.recipeHash as `sha256:${string}`,
+      };
   } else if (spec && size <= 1024 && (size & (size - 1)) === 0) {
     // The V2 compiler's own size contract: a power of two from 4 to 1024.
     const compiled = compileProceduralTextureSpecV2({ ...spec, size });
@@ -326,7 +336,7 @@ async function exportMap(
     method = 'recipe';
     recipe = { compilerId: 'kiln.procedural-texture.v2', recipeHash: compiled.recipeHash };
   } else {
-    const decoded = await decodePng(stored);
+    const decoded = await decodePng(current.bytes);
     pixels = resampleMaterialMapPixels(decoded.pixels, decoded.width, decoded.height, size, {
       colorSpace: map.colorSpace,
       normal: map.slot === 'normal',
@@ -501,8 +511,17 @@ export async function createMaterialMapExport(
   const previewMaps: { slot: MaterialLibrarySlot; usage: StoredMap['usage']; png: Uint8Array }[] =
     [];
   const previewSize = Math.min(size, MATERIAL_MAP_EXPORT_LIMITS.maxPreviewMapSize);
+  // Lazy: the library module re-exports this one.
+  const { withGreenUpNormals } = await import('./material-library-node');
+  const current = (await withGreenUpNormals([record]))[0]!;
   for (const map of ordered) {
-    const exported = await exportMap(record, map, size);
+    const bytes = current.files[map.file]!;
+    const exported = await exportMap(
+      manifest,
+      map,
+      { bytes, derivedAgain: bytes !== record.files[map.file] },
+      size,
+    );
     const file = `${id}.${map.slot}.png`;
     const { slot, ...entry } = exported.entry;
     maps.push({ slot, file, ...entry });
