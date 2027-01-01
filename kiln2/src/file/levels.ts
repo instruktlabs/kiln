@@ -23,8 +23,9 @@ export async function thin(shape: Shape, distance: number): Promise<Shape> {
     'PreserveFolds',
   ];
   let [indices] = reduce.simplify(src, p, 3, 12, tolerance, flags);
+  let keep: Uint8Array | undefined;
   if (indices.length && indices.length < src.length) {
-    const keep = lostDetail(src, p, indices, distance * 0.00025 * 0.65);
+    keep = lostDetail(src, p, indices, distance * 0.00025 * 0.65);
     if (keep)
       [indices] = reduce.simplifyWithAttributes(
         src,
@@ -39,7 +40,56 @@ export async function thin(shape: Shape, distance: number): Promise<Shape> {
         flags,
       );
   }
+  // A collapse can leave a thin triangle facing against the surviving
+  // normals. Protect its neighbourhood on the original surface and rerun.
   if (!indices.length || indices.length === src.length) return shape;
+  const a = new Vector3(),
+    b = new Vector3(),
+    c = new Vector3(),
+    normal = new Vector3();
+  const lock = keep ?? new Uint8Array(p.length / 3);
+  for (let pass = 0; ; pass++) {
+    let changed = false;
+    for (let i = 0; i < indices.length; i += 3) {
+      const x = indices[i],
+        y = indices[i + 1],
+        z = indices[i + 2];
+      a.fromArray(p, x * 3);
+      b.fromArray(p, y * 3)
+        .sub(a)
+        .cross(c.fromArray(p, z * 3).sub(a));
+      normal
+        .fromArray(shape.normals, x * 3)
+        .add(a.fromArray(shape.normals, y * 3))
+        .add(c.fromArray(shape.normals, z * 3));
+      if (b.dot(normal) > 0) continue;
+      lock[x] = lock[y] = lock[z] = 1;
+      changed = true;
+    }
+    if (!changed) break;
+    if (pass === 3) return shape;
+    const prior = lock.slice();
+    for (let i = 0; i < src.length; i += 3) {
+      const x = src[i],
+        y = src[i + 1],
+        z = src[i + 2];
+      if (prior[x] || prior[y] || prior[z]) lock[x] = lock[y] = lock[z] = 1;
+    }
+    [indices] = reduce.simplifyWithAttributes(
+      src,
+      p,
+      3,
+      new Float32Array(0),
+      0,
+      [],
+      lock,
+      12,
+      // The error budget at long distances can swallow a whole small detail.
+      Math.min(tolerance, reduce.getScale(p, 3) * 0.02),
+      flags,
+    );
+    if (!indices.length || indices.length === src.length) return shape;
+  }
   const [remap, count] = reduce.compactMesh(indices);
   const compact = (input: number[], stride: number) => {
     const out = new Array<number>(count * stride);

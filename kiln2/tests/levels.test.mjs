@@ -118,3 +118,19 @@ test('silhouette checks use the same scale and centre for both reloaded files', 
   assert.equal(back.maxPixels, shifted.maxPixels);
   await assert.rejects(outlines(other, before, 0), /distance/);
 });
+
+test('a small round detail does not fold back on itself at the last switch', async () => {
+  const { normals } = await import('../lib/check/bare.js');
+  const { levels } = await import('../lib/file/levels.js');
+  const { value } = await execute({
+    entry: 'bead.js',
+    draft: false,
+    files: {
+      'bead.js': "import {ball} from 'kiln';export function bead(){return ball([0,0,0],.01,'#553')}",
+    },
+  });
+  const far = (await levels(value, 'bead')).at(-1).record;
+  const checked = await normals(await glb(far));
+  assert.equal(checked.reversed, 0);
+  assert(checked.triangles < value.shapes[0].indices.length / 3);
+});
