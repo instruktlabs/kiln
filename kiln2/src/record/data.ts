@@ -10,6 +10,7 @@ export interface Shape {
   indices: number[];
 }
 export interface Finish {
+  flat?: boolean;
   color: string;
   sheet?: { size: number; rgb: number[] };
   rough?: number;

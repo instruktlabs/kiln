@@ -153,7 +153,7 @@ function moduleText(text: string, file: string, m: Module, issues: Issue[]) {
       if (
         target === 'kiln' &&
         s.type === 'ImportSpecifier' &&
-        ['box', 'bar', 'rod', 'ring', 'turned', 'ball', 'soft', 'wrap', 'part'].includes(
+        ['box', 'bar', 'rod', 'ring', 'turned', 'mesh', 'ball', 'soft', 'wrap', 'part'].includes(
           nameOf(s.imported),
         )
       )

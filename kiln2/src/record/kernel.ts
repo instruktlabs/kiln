@@ -1,8 +1,10 @@
 import { acceleratedRaycast, MeshBVH } from 'three-mesh-bvh';
 import { cover, dir, Place, vec, type Wrap } from '../forms/cover.js';
 import { blend, egg, type Field, grow, limb, strand, without } from '../forms/field.js';
+import { ownMesh, random } from '../shapes/mesh.js';
 import { cut, round, skin } from '../shapes/solid.js';
 import { finishSurface, paint } from '../surface/paint.js';
+import * as available from './three.js';
 
 export { install } from '../shapes/solid.js';
 
@@ -384,7 +386,7 @@ function finish(root: unknown, draft: boolean) {
       record.things.push({
         ...t,
         shape: geometry(data),
-        surface: surface(coat),
+        surface: surface(p.geometry.userData.flat ? { ...coat, flat: true } : coat),
       });
     } else record.things.push(t);
     for (const c of p.children) visit(c, id);
@@ -492,7 +494,15 @@ function soft(f: Field, ink: Ink, { detail = 0.015 } = {}) {
   piece.touches = support(f);
   return piece;
 }
+function mesh(input: Parameters<typeof ownMesh>[0], ink?: Ink, { flat = false } = {}) {
+  const g = ownMesh(input);
+  g.userData.flat = flat;
+  return new Piece(g, ink);
+}
 const kiln = Object.freeze({
+  mesh,
+  random,
+  place: (p: P) => new Place(vec(p)),
   ball,
   egg: traced(egg),
   limb: traced(limb),
@@ -531,7 +541,7 @@ export const engine = {
   },
   packages: Object.assign(Object.create(null), {
     kiln,
-    three: Object.freeze({ Vector3, Vector2, Box3, BoxGeometry, Matrix4 }),
+    three: Object.freeze({ ...available }),
   }),
   finish,
 };

@@ -22,6 +22,7 @@ function material(s: Finish, texture?: number) {
   });
   return {
     name: s.color,
+    ...(s.flat ? { doubleSided: true } : {}),
     pbrMetallicRoughness: {
       baseColorFactor: [...rgb, 1],
       ...(texture === undefined ? {} : { baseColorTexture: { index: texture } }),
