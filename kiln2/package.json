@@ -26,10 +26,11 @@
     "THIRD_PARTY_NOTICES.md"
   ],
   "scripts": {
-    "test": "node --test tests/*.test.mjs",
+    "test": "bun run compile && node --test tests/*.test.mjs",
     "proof": "node proof/run.mjs",
     "typecheck": "tsc --noEmit",
-    "lint": "biome check ."
+    "lint": "biome check .",
+    "compile": "tsc --noEmit false --rootDir src --outDir lib"
   },
   "peerDependencies": {
     "webgpu": "0.6.2",

@@ -1,4 +1,4 @@
-export class Vector2 {
+declare class Vector2 {
   constructor(x?: number, y?: number);
   x: number;
   y: number;
@@ -515,3 +515,6 @@ export class ExtrudeGeometry extends BufferGeometry {
     },
   );
 }
+
+// Keep the shared declarations for matrix and bounds methods private.
+export { Vector2 };
