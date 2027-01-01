@@ -1,3 +1,22 @@
+html {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+body {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  contain: layout;
+  overflow: hidden;
+}
+body > canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
 #population {
   pointer-events: auto;
   background: #141914dc;
@@ -149,5 +168,75 @@
   }
   #actions {
     right: 9px;
+  }
+}
+
+#fullscreen {
+  border: 1px solid #fff2c658;
+  background: #141914dc;
+  border-radius: 5px;
+  color: #fff5de;
+  cursor: pointer;
+  pointer-events: auto;
+  flex: 0 0 40px;
+  width: 40px;
+  height: 40px;
+  padding: 9px;
+}
+#fullscreen:hover,
+#fullscreen:focus-visible {
+  border-color: #ebca91;
+  background: #3b372b;
+}
+#fullscreen svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+#fullscreen[aria-pressed="false"] .exit,
+#fullscreen[aria-pressed="true"] .enter {
+  display: none;
+}
+.touch #fullscreen {
+  flex-basis: 44px;
+  width: 44px;
+  height: 44px;
+  padding: 10px;
+}
+.touch header {
+  flex-wrap: nowrap;
+}
+.touch #population {
+  flex: 0 1 122px;
+  min-width: 84px;
+}
+.touch #population input {
+  width: 100%;
+  min-width: 0;
+}
+.touch #mode {
+  min-height: 44px;
+}
+.touch #stick,
+.touch #actions {
+  bottom: calc(max(20px, env(safe-area-inset-bottom)) + 6px);
+}
+@media (max-width: 360px) {
+  .touch header {
+    padding-left: max(8px, env(safe-area-inset-left));
+    padding-right: max(8px, env(safe-area-inset-right));
+  }
+  .touch #mode {
+    padding-inline: 8px;
+    font-size: 13px;
+  }
+  .touch #population {
+    padding-inline: 6px;
+  }
+}
+@media (max-height: 480px) {
+  .touch #stick,
+  .touch #actions {
+    bottom: max(14px, env(safe-area-inset-bottom));
   }
 }

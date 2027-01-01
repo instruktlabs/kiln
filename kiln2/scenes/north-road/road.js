@@ -1,4 +1,5 @@
 import { touchControls, touchDevice } from './touch.mjs';
+import { sizeScene } from './viewport.mjs';
 
 const touch = touchDevice(
   navigator,
@@ -53,14 +54,7 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = T.PCFShadowMap;
 const scene = new T.Scene(),
   camera = new T.PerspectiveCamera(39, 1, 0.04, 340);
-function fit() {
-  renderer.setPixelRatio(quality.scale(innerWidth, innerHeight, devicePixelRatio));
-  renderer.setSize(innerWidth, innerHeight);
-  camera.aspect = innerWidth / innerHeight;
-  camera.updateProjectionMatrix();
-}
-fit();
-addEventListener('resize', fit);
+sizeScene(renderer, camera, quality);
 const asset = models.get('knight-full.glb');
 window.loading('Fitting armour and cloth', 83);
 const direction = new T.Vector3(0.46, 0.74, -0.55).normalize(),
@@ -264,7 +258,11 @@ addEventListener('keydown', (e) => {
     if (!e.repeat) changeMode();
     return;
   }
-  if ((e.target === mode || e.target === captureButton) && ['Enter', 'Space'].includes(e.code)) return;
+  if (
+    (e.target === mode || e.target === captureButton || e.target.id === 'fullscreen') &&
+    ['Enter', 'Space'].includes(e.code)
+  )
+    return;
   if (fly.active) {
     fly.key(e.code, true);
     return;
