@@ -6,7 +6,9 @@ function run(
   draft: boolean,
   entry: string,
   budget: number,
-  build: (
+  bind: (
+    limits: Record<string, unknown>,
+  ) => (
     modules: Record<string, unknown>,
     step: (file: string, line: number) => void,
     label: (name: string, v: unknown) => unknown,
@@ -49,6 +51,51 @@ function run(
       throw Error('Use a seeded random function.');
     },
   });
+
+  // A single native call can consume the heap without advancing the step
+  // counter. Bound requests made by the author before invoking the native
+  // constructor. Engine geometry and sheet storage have separate budgets.
+  const limit = 4096 * 4096;
+  const check = (n: number) => {
+    if (n > limit)
+      throw new RangeError('The requested length exceeds 16,777,216. Use a smaller array or string.');
+  };
+  const repeat = String.prototype.repeat;
+  String.prototype.repeat = function (this: string, count: number) {
+    const text = String(this),
+      times = Number(count);
+    check(text.length * Math.trunc(times));
+    return repeat.call(text, times);
+  };
+  const limits: Record<string, unknown> = {};
+  for (const ctor of [
+    Array,
+    Float32Array,
+    Float64Array,
+    Int8Array,
+    Int16Array,
+    Int32Array,
+    Uint8Array,
+    Uint16Array,
+    Uint32Array,
+  ]) {
+    function size(args: unknown[]) {
+      const n = args[0];
+      if (args.length === 1 && typeof n === 'number') check(n);
+    }
+    const guarded = new Proxy(ctor, {
+      construct(target, args, newTarget) {
+        size(args);
+        return Reflect.construct(target, args, newTarget);
+      },
+      apply(target, receiver, args) {
+        size(args);
+        return Reflect.apply(target, receiver, args);
+      },
+    });
+    limits[ctor.name] = guarded;
+  }
+  const build = bind(limits);
   for (const target of [
     Array,
     Object,
@@ -90,5 +137,5 @@ export function source(job: Job, script: string, engine = kernel) {
   const setup = /\b(?:cut|round|soft)\b/.test(script)
     ? `(${initSolid})(${engine})`
     : `(${engine}).engine`;
-  return `"use strict";Promise.resolve(${setup}).then(__engine=>(${run.toString()})(${job.draft !== false},${JSON.stringify(job.entry)},${steps},(${script}),__engine))`;
+  return `"use strict";Promise.resolve(${setup}).then(__engine=>(${run.toString()})(${job.draft !== false},${JSON.stringify(job.entry)},${steps},({Array,Float32Array,Float64Array,Int8Array,Int16Array,Int32Array,Uint8Array,Uint16Array,Uint32Array})=>(${script}),__engine))`;
 }

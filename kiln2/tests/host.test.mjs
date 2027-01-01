@@ -68,3 +68,20 @@ test('the file stem can identify a private entry without making it importable el
   files['other.js'] = "import {part} from './part.js'; export function other(){return part()}";
   assert.equal((await execute({ entry: 'other.js', files })).issues[0].code, 'import');
 });
+
+test('oversized array lengths and repeated strings stop on the calling line', async () => {
+  for (const expression of [
+    'Array(n)',
+    'new Array(n)',
+    'new Uint8Array(n)',
+    '"aa".repeat(n)',
+    'Array.from({length:n})',
+  ]) {
+    const result = await execute({
+      entry: 'mat.js',
+      files: { 'mat.js': `export function mat(){\nconst n=4096*4096+1;\nreturn ${expression}.length;}` },
+    });
+    assert.equal(result.issues[0]?.line, 3, JSON.stringify(result));
+    assert.match(result.issues[0].message, /length|large|entries|limit/);
+  }
+});
