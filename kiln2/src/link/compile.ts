@@ -72,6 +72,14 @@ function instrument(program: Program, file: string, changes: Change[], issues: I
   const mark = (n: Node) => `__kiln$step(${quote(file)},${line(n)});`;
   fullAncestor(program, (n, _, path) => {
     const parent = path.at(-2);
+    if (
+      n.type === 'VariableDeclarator' &&
+      n.id.type === 'Identifier' &&
+      n.init?.type === 'CallExpression'
+    ) {
+      insert(n.init.start, `__kiln$name(${quote(n.id.name)},`);
+      insert(n.init.end, ')');
+    }
     if (n.type === 'Identifier' && n.name.startsWith('__kiln$'))
       issues.push({
         file,
@@ -177,6 +185,6 @@ export function prepare(job: Job) {
   const call = `__kiln$modules[${quote(entry)}][${quote(key)}](JSON.parse(${quote(quote(sizes))}))`;
   return {
     issues,
-    script: `(__kiln$modules,__kiln$step)=>{ "use strict";\n${script}return ${call};\n}`,
+    script: `(__kiln$modules,__kiln$step,__kiln$name)=>{ "use strict";\n${script}return ${call};\n}`,
   };
 }

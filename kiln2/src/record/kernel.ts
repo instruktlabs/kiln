@@ -38,18 +38,26 @@ function positive(n: number) {
   if (!Number.isFinite(n) || n <= 0) throw Error('A dimension must be positive and finite.');
   return n;
 }
+let source = { file: '', line: 1 };
+const created = new Set<Piece>();
+const anchors = new WeakMap<Vector3, Piece>();
 class Piece {
+  source = source;
+  anchors: Piece[] = [];
   name = '';
+  explicit = false;
   matrix = new Matrix4();
   children: Piece[] = [];
   parent?: Piece;
   targets: Piece[] = [];
-  moves: { piece: Piece; pivot: Vector3; degrees: number; axis: Vector3 }[] = [];
+  moves: { pins: Line[]; piece: Piece; pivot: Vector3; degrees: number; axis: Vector3 }[] = [];
   clears: { a: Piece[]; b: Piece[]; gap: number }[] = [];
   constructor(
     readonly geometry?: BufferGeometry,
     readonly ink: Ink = '#959595',
-  ) {}
+  ) {
+    created.add(this);
+  }
   get world(): Matrix4 {
     return this.parent ? this.parent.world.multiply(this.matrix) : this.matrix.clone();
   }
@@ -104,7 +112,10 @@ class Piece {
     if (w.front !== undefined) v.z = w.front - piece.front;
     if (w.back !== undefined) v.z = w.back - piece.back;
     piece.matrix.premultiply(new Matrix4().makeTranslation(v.x, v.y, v.z));
-    if (w.as) piece.name = w.as;
+    if (w.as) {
+      piece.name = w.as;
+      piece.explicit = true;
+    }
     if (w.into) piece.targets = [w.into].flat();
     this.children.push(piece);
     piece.parent = this;
@@ -133,7 +144,7 @@ class Piece {
     const dir = piece.mid.sub(pivot);
     const side = new Vector3().crossVectors(axis, dir);
     const sign = toward ? Math.sign(side.dot(direction(toward))) || 1 : 1;
-    this.moves.push({ piece, pivot, axis, degrees: sign * opens });
+    this.moves.push({ pins, piece, pivot, axis, degrees: sign * opens });
   }
   clear(a: Piece | Piece[], b: Piece | Piece[], gap: number) {
     this.clears.push({ a: [a].flat(), b: [b].flat(), gap });
@@ -158,6 +169,11 @@ class Line extends Piece {
       to = at(b),
       length = positive(from.distanceTo(to));
     super(make(length), ink);
+    for (const p of [a, b]) {
+      if (Array.isArray(p)) continue;
+      const owner = anchors.get(p);
+      if (owner) this.anchors.push(owner);
+    }
     const y = to.clone().sub(from).normalize();
     const guide = up
       ? typeof up === 'string'
@@ -179,6 +195,7 @@ class Line extends Piece {
   along(at: number | Partial<Record<'x' | 'y' | 'z' | 'metres', number>>) {
     const a = this.start,
       b = this.end;
+    anchors.set(a, this);
     if (typeof at === 'number') return a.lerp(b, at);
     if (at.metres !== undefined) return a.lerp(b, at.metres / this.long);
     for (const k of ['x', 'y', 'z'] as const)
@@ -218,6 +235,7 @@ function ring(
       );
       const flat = g.toNonIndexed();
       flat.computeVertexNormals();
+      flat.userData.ring = [inner, outer];
       return flat;
     },
     ink,
@@ -232,7 +250,10 @@ function shape(g: BufferGeometry): Shape {
   const normals = Array.from(g.getAttribute('normal').array);
   if (!positions.every(Number.isFinite) || !normals.every(Number.isFinite))
     throw Error('The mesh contains an invalid point or normal.');
-  return { positions, indices, normals, box: g instanceof BoxGeometry };
+  const data: Shape = { positions, indices, normals, box: g instanceof BoxGeometry };
+  if (g.userData.ring) data.ring = g.userData.ring;
+  if (g instanceof CylinderGeometry) data.rod = g.parameters.radiusTop;
+  return data;
 }
 function finish(root: unknown, draft: boolean) {
   if (!(root instanceof Piece)) return root;
@@ -245,6 +266,7 @@ function finish(root: unknown, draft: boolean) {
     intos: [],
     clears: [],
     joins: [],
+    unused: [],
     stated: [],
   };
   const ids = new Map<Piece, number>();
@@ -266,7 +288,7 @@ function finish(root: unknown, draft: boolean) {
     const id = record.things.length;
     ids.set(p, id);
     const name = p.name || (p.geometry ? 'piece' : 'part') + id;
-    const t = { name, parent, matrix: p.matrix.toArray() };
+    const t = { name, parent, source: p.source, matrix: p.matrix.toArray() };
     if (p.geometry)
       record.things.push({
         ...t,
@@ -282,11 +304,17 @@ function finish(root: unknown, draft: boolean) {
     if (n === undefined) throw Error('Reference to a piece outside this part.');
     return n;
   };
+  for (const p of created)
+    if (!p.parent && !ids.has(p)) {
+      record.unused.push({ name: p.name || 'piece', source: p.source });
+    }
   for (const [p, id] of ids) {
+    for (const anchor of p.anchors) record.joins.push({ a: id, b: index(anchor) });
     if (p.targets.length) record.intos.push({ id, targets: p.targets.map(index) });
     for (const m of p.moves)
       record.moves.push({
         id: index(m.piece),
+        pins: m.pins.map(index),
         pivot: xyz(m.pivot),
         axis: xyz(m.axis),
         degrees: m.degrees,
@@ -301,6 +329,13 @@ for (const cls of [Piece, Line]) {
 }
 const kiln = Object.freeze({ paint, part: () => new Piece(), box, bar, rod, ring, centred, spread });
 export const engine = {
+  mark: (file: string, line: number) => {
+    source = { file, line };
+  },
+  label: (name: string, value: unknown) => {
+    if (value instanceof Piece && !value.explicit) value.name = name;
+    return value;
+  },
   packages: Object.assign(Object.create(null), {
     kiln,
     three: Object.freeze({ Vector3, Vector2, Box3, BoxGeometry, Matrix4 }),

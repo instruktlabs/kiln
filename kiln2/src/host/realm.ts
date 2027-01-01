@@ -6,12 +6,22 @@ function run(
   draft: boolean,
   entry: string,
   budget: number,
-  build: (modules: Record<string, unknown>, step: (file: string, line: number) => void) => unknown,
-  engine: { packages: Record<string, unknown>; finish: (value: unknown, draft: boolean) => unknown },
+  build: (
+    modules: Record<string, unknown>,
+    step: (file: string, line: number) => void,
+    label: (name: string, v: unknown) => unknown,
+  ) => unknown,
+  engine: {
+    mark: (file: string, line: number) => void;
+    label: (name: string, v: unknown) => unknown;
+    packages: Record<string, unknown>;
+    finish: (value: unknown, draft: boolean) => unknown;
+  },
 ) {
   let file = entry,
     line = 1;
   const step = (next: string, at: number) => {
+    engine.mark(next, at);
     file = next;
     line = at;
     if (--budget < 0)
@@ -67,7 +77,7 @@ function run(
   Object.freeze(JSON);
   Object.freeze(Math);
   try {
-    const value = build(engine.packages, step);
+    const value = build(engine.packages, step, engine.label);
     if (budget < 0) return reject('The program exceeded its step limit.');
     if (value === undefined) return reject('Return a part from this function.');
     return stringify({ issues: [], value: engine.finish(value, draft) });

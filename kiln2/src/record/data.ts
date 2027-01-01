@@ -2,6 +2,8 @@ export type V = [number, number, number];
 export type Pair = [number, number];
 export interface Shape {
   box?: boolean;
+  ring?: Pair;
+  rod?: number;
   positions: number[];
   normals: number[];
   indices: number[];
@@ -11,7 +13,12 @@ export interface Finish {
   rough?: number;
   metal?: number;
 }
+export interface Source {
+  file: string;
+  line: number;
+}
 export interface Thing {
+  source: Source;
   name: string;
   parent: number;
   matrix: number[];
@@ -23,9 +30,10 @@ export interface RecordData {
   shapes: Shape[];
   surfaces: Finish[];
   things: Thing[];
-  moves: { id: number; pivot: V; axis: V; degrees: number }[];
+  moves: { pins: number[]; id: number; pivot: V; axis: V; degrees: number }[];
   intos: { id: number; targets: number[] }[];
   clears: { a: number[]; b: number[]; gap: number }[];
-  joins: unknown[];
+  joins: { a: number; b: number }[];
+  unused: { name: string; source: Source }[];
   stated: unknown[];
 }

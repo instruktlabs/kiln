@@ -84,3 +84,40 @@ test('misaligned hinge pins name the source line', async () => {
   assert.match(issues[0]?.message ?? '', /axis|line/);
   assert.equal(issues[0].line, changed.split('\n').findIndex((s) => s.includes('gate.hinge(')) + 1);
 });
+test('source names and lines accompany the join and clearance evidence', async () => {
+  const { value } = await execute({ entry: 'gate.js', files });
+  const heel = value.things.find((t) => t.name === 'heel');
+  assert.equal(heel.source.file, 'gate.js');
+  assert.equal(
+    heel.source.line,
+    files['gate.js'].split('\n').findIndex((s) => s.includes('const heel =')) + 1,
+  );
+  const fit = inspectFit(value);
+  assert.equal(fit.connections.length, 8);
+  assert.ok(fit.connections.some((c) => c.message.includes('cap') && c.message.includes('shaft')));
+  // The outer corner swings slightly closer before moving away.
+  const closest = (3.245 - Math.hypot(3.2, 0.03)) * 1000;
+  assert.ok(Math.abs(fit.distances[0].mm - closest) < 0.02);
+});
+test('a detached post cap and a piece that is never added are different faults', async () => {
+  const js = files['post.js'].replace('[shaft.top,', '[shaft.top + .03,');
+  const { value } = await execute({ entry: 'post.js', files: { ...files, 'post.js': js } });
+  const fit = inspectFit(value);
+  assert.ok(
+    fit.faults.some((f) => f.kind === 'floats' && Math.abs(f.mm - 30) < 0.05),
+    JSON.stringify(fit),
+  );
+  const unused = await run((s) =>
+    s.replace('const foot =', 'const scrap=box([1,1,1],wood); const foot ='),
+  );
+  assert.ok(unused.faults.some((f) => f.kind === 'unused' && f.message.includes('scrap')));
+});
+test('a ring shifted off the hinge cannot hold the leaf in place', async () => {
+  const bad = await run((s) =>
+    s.replaceAll('[0, y - 0.025', '[0.016, y - 0.025').replaceAll('[0, y + 0.025', '[0.016, y + 0.025'),
+  );
+  assert.ok(
+    bad.faults.some((f) => f.kind === 'inside' && f.message.includes('pin')),
+    JSON.stringify(bad),
+  );
+});

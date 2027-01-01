@@ -128,6 +128,7 @@ export async function glb(record: RecordData) {
       parent.children.push(outer);
     }
   }
+  for (const n of nodes) if (n.matrix?.every((v, i) => v === (i % 5 === 0 ? 1 : 0))) delete n.matrix;
   const doc = {
     asset: { version: '2.0', generator: 'Kiln 2', extras: { recordSHA256 } },
     scene: 0,

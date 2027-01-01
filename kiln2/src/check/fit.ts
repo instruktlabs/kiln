@@ -3,7 +3,7 @@ import { MeshBVH } from 'three-mesh-bvh';
 import type { RecordData, Shape } from '../record/data.js';
 
 interface Fault {
-  kind: 'short' | 'distance' | 'inside';
+  kind: 'short' | 'distance' | 'inside' | 'unused' | 'floats';
   a: number;
   b: number;
   mm: number;
@@ -20,7 +20,7 @@ function geometry(s: Shape) {
   const half = bounds.getSize(new Vector3()).multiplyScalar(0.5);
   const tree = new MeshBVH(g);
   Object.assign(g, { boundsTree: tree });
-  return { g, bounds, tree, half, box: s.box };
+  return { g, bounds, tree, half, box: s.box, ring: s.ring, rod: s.rod };
 }
 type Geometry = ReturnType<typeof geometry>;
 function pose(geometry: Geometry, matrix: Matrix4) {
@@ -101,6 +101,26 @@ export function inspectFit(record: RecordData) {
   const rest = frame(0),
     faults: Fault[] = [];
   const key = (a: number, b: number) => (a < b ? `${a}:${b}` : `${b}:${a}`);
+  const connections: { a: number; b: number; message: string }[] = [];
+  const distances: { a: number; b: number; mm: number; when: number }[] = [];
+  const linked = things.map(() => new Set<number>());
+  function connect(a: number, b: number) {
+    if (linked[a].has(b)) return;
+    linked[a].add(b);
+    linked[b].add(a);
+    connections.push({ a, b, message: `${names(a)} meets ${names(b)}` });
+  }
+  for (const u of record.unused) {
+    faults.push({
+      kind: 'unused',
+      a: -1,
+      b: -1,
+      mm: 0,
+      when: 0,
+      message: `${u.name} at ${u.source.file}:${u.source.line} was made but never added.`,
+    });
+  }
+  for (const link of record.joins) connect(link.a, link.b);
   const permitted = new Set<string>();
   let intos = 0;
   for (const item of record.intos)
@@ -177,6 +197,7 @@ export function inspectFit(record: RecordData) {
         };
         sweep(i, j, clear.gap, test);
       }
+    distances.push({ a, b, mm: min * 1000, when });
     if (min < clear.gap - tolerance)
       faults.push({
         kind: 'distance',
@@ -193,6 +214,11 @@ export function inspectFit(record: RecordData) {
       const p = rest(a),
         q = rest(b);
       if (!p.geometry.box || !q.geometry.box) continue;
+      if (
+        Math.abs(separation(p, q)) <= tolerance &&
+        p.axes.every((u) => q.axes.some((v) => Math.abs(u.dot(v)) > 1 - 1e-9))
+      )
+        connect(a, b);
       const movesApart = moving.some((group) => group.has(a) !== group.has(b));
       if (!movesApart && !p.bounds.intersectsBox(q.bounds)) continue;
       let gap = Infinity,
@@ -216,5 +242,74 @@ export function inspectFit(record: RecordData) {
           message: `${names(a)} overlaps ${names(b)} by ${(-gap * 1000).toFixed(2)} mm.`,
         });
     }
-  return { samples, intos, faults };
+  for (const m of moves)
+    for (const pin of m.pins)
+      for (const eye of solids(m.id)) {
+        const p = rest(pin),
+          q = rest(eye);
+        const radius = p.geometry.rod,
+          ring = q.geometry.ring;
+        if (!radius || !ring || Math.abs(p.axes[1].dot(q.axes[1])) < 1 - tolerance) continue;
+        const delta = p.center.clone().sub(q.center);
+        if (Math.abs(delta.dot(q.axes[1])) >= p.geometry.half.y + q.geometry.half.y) continue;
+        const off = delta.cross(q.axes[1]).length();
+        if (off >= ring[1] + radius) continue;
+        const clash = off + radius - ring[0];
+        if (clash > tolerance)
+          faults.push({
+            kind: 'inside',
+            a: pin,
+            b: eye,
+            mm: clash * 1000,
+            when: 0,
+            message: `${names(pin)} does not fit the bore of ${names(eye)}. Align the pin and eye on the same axis.`,
+          });
+        else {
+          linked[pin].add(eye);
+          linked[eye].add(pin);
+        }
+      }
+  // Components must touch the ground, or the lowest support of a free-standing asset.
+  const floor = ids.reduce((min, i) => Math.min(min, rest(i).bounds.min.y), Infinity);
+  const held = new Set<number>();
+  for (const id of ids) if (rest(id).bounds.min.y <= floor + tolerance) held.add(id);
+  for (const [i, a] of ids.entries())
+    for (const b of ids.slice(i + 1)) {
+      if (!rest(a).bounds.clone().expandByScalar(tolerance).intersectsBox(rest(b).bounds)) continue;
+      if (distance(rest(a), rest(b)) <= tolerance) {
+        linked[a].add(b);
+        linked[b].add(a);
+      }
+    }
+  for (const i of held) for (const j of linked[i]) held.add(j);
+  const seen = new Set(held);
+  for (const i of ids) {
+    if (seen.has(i)) continue;
+    const group = new Set([i]);
+    for (const n of group) {
+      seen.add(n);
+      for (const j of linked[n]) group.add(j);
+    }
+    let min = Infinity,
+      a = i,
+      b = i;
+    for (const n of group)
+      for (const other of held) {
+        const d = distance(rest(n), rest(other));
+        if (d < min) {
+          min = d;
+          a = n;
+          b = other;
+        }
+      }
+    faults.push({
+      kind: 'floats',
+      a,
+      b,
+      mm: min * 1000,
+      when: 0,
+      message: `${names(a)} has no support. ${names(b)} is ${(min * 1000).toFixed(2)} mm away.`,
+    });
+  }
+  return { samples, intos, faults, connections, distances };
 }
