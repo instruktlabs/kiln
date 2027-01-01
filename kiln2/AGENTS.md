@@ -1,4 +1,4 @@
-# Kiln 2 preview
+# Kiln 2
 
 Keep this package independent. Three 0.188.0 belongs here. The parent package keeps 0.187.0.
 Keep authored assets in separate workspaces. Never import the parent engine or its examples.

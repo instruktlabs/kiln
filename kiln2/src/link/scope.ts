@@ -112,6 +112,14 @@ export function inspect(program: Program, namespaces: Map<string, readonly strin
       }
     }
     if (!owner && !globals.has(n.name)) {
+      if (n.name === 'createRoot' && parent?.type === 'CallExpression' && parent.callee === n) {
+        report(
+          n,
+          'kiln-1',
+          'This looks like a Kiln 1.x program. Ask your agent to rebuild it in a separate Kiln 2 folder. To run the original, install @instruktlabs/kiln@1.',
+        );
+        return;
+      }
       const visible = path.flatMap((p) => [...(scopes.get(p) ?? [])]);
       report(n, 'name', `${n.name} is not defined.${suggest(n.name, visible)}`);
       return;

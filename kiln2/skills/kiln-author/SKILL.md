@@ -6,7 +6,9 @@ description: Create an editable 3D model and inspect its GLB in a Kiln 2 JavaScr
 
 # Build a model with Kiln 2
 
-Work in the author's asset folder. Check the project's Kiln version and how it invokes the CLI. In a source build the CLI entry is `lib/host/cli.js` in the compiled preview package. Run it with Node from the workspace. Use the workspace launcher when provided.
+Work in the author's asset folder. Check the project's Kiln version and how it invokes the CLI. In a source build the CLI entry is `lib/host/cli.js` in the compiled package. Run it with Node from the workspace. Use the workspace launcher when provided.
+
+When migrating 1.x programs, keep the originals in place. Rebuild one representative asset in a separate Kiln 2 folder using the original dimensions, parameters and source textures. Compare matched views, attachments and motion in the destination before replacing any files. The original program runs under `@instruktlabs/kiln@1`.
 
 Start with the intended size, viewing distance and use. Decide which feature gives the object its silhouette and which parts must line up or move. Carry the user's reference and constraints through the review.
 
