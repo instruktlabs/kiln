@@ -310,6 +310,109 @@ test('GLB validator rejects invalid chunk lengths and buffer/accessor ranges', a
   );
 });
 
+const MESHOPT = 'EXT_meshopt_compression';
+/** One accessor of `count` floats in a Meshopt view; the bytes need not decode for admission. */
+function meshoptGlb({ count = 64, extension = {}, view = {}, ...document } = {}) {
+  const byteLength = count * 4;
+  return glb(
+    minimal({
+      extensionsUsed: [MESHOPT],
+      extensionsRequired: [MESHOPT],
+      buffers: [{ byteLength: 16 }, { byteLength, extensions: { [MESHOPT]: { fallback: true } } }],
+      bufferViews: [
+        {
+          buffer: 1,
+          byteLength,
+          extensions: {
+            [MESHOPT]: {
+              buffer: 0,
+              byteLength: 16,
+              byteStride: 4,
+              count,
+              mode: 'ATTRIBUTES',
+              ...extension,
+            },
+          },
+          ...view,
+        },
+      ],
+      accessors: [{ bufferView: 0, componentType: 5126, count, type: 'SCALAR' }],
+      ...document,
+    }),
+    Buffer.alloc(16),
+  );
+}
+
+test('GLB admission counts the decoded size of Meshopt geometry against the buffer budget', async () => {
+  const { validateSelfContainedGlb } = await import('../src/glb-input.mjs');
+  const admitted = validateSelfContainedGlb(meshoptGlb());
+  assert.equal(admitted.accessorElements, 64);
+  assert.equal(admitted.bufferBytes, 16 + 256);
+  assert.throws(() => validateSelfContainedGlb(meshoptGlb(), { maxBufferBytes: 271 }), {
+    status: 413,
+  });
+  // Views may overlap in the placeholder buffer, and each one is decoded on its own.
+  const one = meshoptGlb();
+  const { bufferViews } = JSON.parse(one.subarray(20, 20 + one.readUInt32LE(12)).toString('utf8'));
+  const repeated = meshoptGlb({ bufferViews: Array(40).fill(bufferViews[0]) });
+  assert.throws(() => validateSelfContainedGlb(repeated, { maxBufferBytes: 4096 }), {
+    status: 413,
+  });
+});
+
+test('GLB admission rejects Meshopt views whose description does not fit', async () => {
+  const { validateSelfContainedGlb } = await import('../src/glb-input.mjs');
+  const refused = (input, message) =>
+    assert.throws(() => validateSelfContainedGlb(meshoptGlb(input)), message);
+  refused({ extension: { count: 65 } }, /decoded size/);
+  refused({ extension: { byteLength: 17 } }, /range exceeds/);
+  refused({ extension: { byteOffset: 4 } }, /range exceeds/);
+  refused({ extension: { buffer: 1 } }, /no embedded data/);
+  refused({ extension: { mode: 'constructor' } }, /mode/);
+  refused({ extension: { byteStride: 2, count: 128 } }, /mode ATTRIBUTES/);
+  refused({ extension: { mode: 'TRIANGLES' } }, /mode TRIANGLES/);
+  refused({ extension: { filter: 'QUATERNION' } }, /filter QUATERNION/);
+  refused({ extension: { filter: 'toString' } }, /filter/);
+  refused({ view: { extensions: {} } }, /no embedded data/);
+  refused({ view: { extensions: { KHR_meshopt_compression: {} } } }, /KHR_meshopt_compression/);
+  refused({ view: { byteOffset: 4 } }, /range exceeds/);
+  refused({ images: [{ bufferView: 0, mimeType: 'image/png' }] }, /image 0.*compressed/);
+  refused(
+    { accessors: [{ bufferView: 0, componentType: 5126, count: 65, type: 'SCALAR' }] },
+    /range/,
+  );
+  refused({ buffers: [{ byteLength: 16 }, { byteLength: 256 }] }, /no embedded BIN data/);
+});
+
+test("malformed Meshopt data is the sender's fault, not a service failure", async () => {
+  const { createGlbLoader, parseGlb } = await import('../src/load-glb.mjs');
+  const bytes = meshoptGlb({
+    meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }],
+    nodes: [{ mesh: 0 }],
+    scenes: [{ nodes: [0] }],
+    scene: 0,
+  });
+  await assert.rejects(parseGlb(createGlbLoader(), bytes), { status: 400, message: /malformed/ });
+});
+
+test('a refused compression extension names the file to send instead', async () => {
+  const { validateSelfContainedGlb } = await import('../src/glb-input.mjs');
+  for (const extension of [
+    'KHR_draco_mesh_compression',
+    'KHR_meshopt_compression',
+    'KHR_texture_basisu',
+    'EXT_texture_webp',
+  ]) {
+    assert.throws(
+      () => validateSelfContainedGlb(glb(minimal({ extensionsUsed: [extension] }))),
+      (error) =>
+        error.status === 400 &&
+        error.message.includes(extension) &&
+        /send the saved asset\.glb/.test(error.message),
+    );
+  }
+});
+
 test('managed idle waits for admitted work and ignores creator liveness; manual never expires', async () => {
   const { createServiceLifecycle } = await import('../src/instance.mjs');
   const timers = [];

@@ -265,8 +265,9 @@ function aggregate(parts: readonly ArchitecturePart[]): ArchitectureAggregate | 
       expandBounds(bounds, part.bounds.min);
       expandBounds(bounds, part.bounds.max);
     }
-    vertices.push(...part.vertices);
-    triangles.push(...part.triangles);
+    // Loops, not spreads: an argument per triangle overflows the call stack on a large mesh.
+    for (const vertex of part.vertices) vertices.push(vertex);
+    for (const triangle of part.triangles) triangles.push(triangle);
     if (part.planeNormal) normals.push(part.planeNormal);
   }
   if (!boundsFinite(bounds)) return undefined;

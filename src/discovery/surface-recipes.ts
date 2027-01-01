@@ -55,7 +55,7 @@ async function build() {
         'Replace the resource ID only with a host-approved resource that actually has alpha. Change cutoff deliberately and compare the final silhouette, not just the rectangular card bounds.',
       ],
       checks: [
-        'A geometry-flat CPU view can confirm placement, but cannot establish the alpha-cut silhouette or material fidelity. Inspect viewFidelity and a GPU image.',
+        'A geometry-flat CPU view shows placement and the silhouette at the cutoff, but no texture colour, mipmapping or material fidelity. Inspect viewFidelity and a GPU image.',
         'Reimport the GLB and verify both transparent and opaque texture samples survive. A nonempty texture binding alone is insufficient.',
         'Review the actual destination at near and far distances for edge loss, halos, backfaces and shadow behavior. Do not present the placeholder as final foliage.',
       ],

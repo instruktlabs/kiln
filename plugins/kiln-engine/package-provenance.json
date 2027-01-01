@@ -17,8 +17,8 @@
     "runtime.json": "sha256:d8aade96a305da8c6aeefae2160e8a273ccaf2e884d0abb70d6450263995865c",
     "SECURITY.md": "sha256:8e238d3985deff828efd71bc3354a5b0275613a4921f369fc971f760ca249606",
     "skills/kiln-setup-workspace/references/plugin-install.md": "sha256:e9154715dbe5cab833c9bbd9e6d2828c986f05e3f795739e4e3569bf117a4000",
-    "skills/kiln-setup-workspace/references/renderer-setup.md": "sha256:a716a1e35c3ed69256c9f90ca7e08a3f0e66ccfc391c57a9454cad5d3c6f78dd",
+    "skills/kiln-setup-workspace/references/renderer-setup.md": "sha256:a9f5cf67425e2ada7800054117d933e737adcfd6af3589ad8421c3ccfe2a35b8",
     "skills/kiln-setup-workspace/references/skill-delivery.md": "sha256:c281bc157d3d990645cfc892e5d52dc3a03bdef99a3a4f9f9e2f3dc310599de1",
-    "skills/kiln-setup-workspace/SKILL.md": "sha256:c12d71c8431e4a0ba5d844f8c85cd44a5862c912c11db9de5c5059223dd32738"
+    "skills/kiln-setup-workspace/SKILL.md": "sha256:a4dc5a9cd9242dfbd8878a30f9e4a73657a2280c0b3d8ecbc5ef7b6fdedfc127"
   }
 }

@@ -199,7 +199,11 @@ The build warning `FLUSH_FACES` is the measurement to act on: it checks every
 triangle and names the worst pair with its area, a point and the plane's normal.
 Skinned, morphed and GPU-instanced uses are unexamined by these observations.
 Review candidate surfaces and normal-map lighting in the destination before
-changing geometry or material behavior.
+changing geometry or material behavior. If scene code deletes or recomputes the
+tangents of a loaded three.js mesh, for example to instance it, it must also
+negate `material.normalScale.y`; otherwise the normal map shows bumps as dents.
+The exception is a map from `normalMapFromHeight` in a GLB that Kiln 1.10.1 or
+earlier built: it looks right only without that change.
 
 Separate cold loading/compilation and first interactions from warmed playback.
 Record actual renderer/backend, versions, resolution, quality and representative

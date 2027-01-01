@@ -239,9 +239,10 @@ export function normalMapFromHeight(
       // Central differences; the wrap in `lum` is what keeps the edges seamless.
       const dx = (lum(x + 1, y) - lum(x - 1, y)) * strength;
       const dy = (lum(x, y + 1) - lum(x, y - 1)) * strength;
-      // Gradient of a height field gives the surface normal as (-dx, -dy, 1).
+      // Gradient of a height field gives the surface normal as (-dx, -dy, 1). Rows run down the
+      // image and green points up it (glTF, OpenGL), so the green component is +dy.
       let nx = -dx;
-      let ny = -dy;
+      let ny = dy;
       const nz = 1;
       const len = Math.hypot(nx, ny, nz) || 1;
       nx /= len;

@@ -68,6 +68,36 @@ normal/tangent basis, groups, shared geometry and deformation data must remain
 consistent. A destination shader override is an explicit runtime choice, separate
 from the portable asset.
 
+## Material settings and scene objects a GLB leaves out
+
+Neither converter writes everything three.js can describe. A build names what the GLB leaves out at
+the top of `warnings`, in every result detail. `EXPORT_FEATURE_UNSUPPORTED` names each material, its
+parts and the settings; `EXPORT_ATTRIBUTE_UNSUPPORTED` does the same for
+[vertex data](geometry.md#carry-vertex-colours-and-author-masks), skins and morph targets. The
+warning says whether the other converter would keep them. QA acceptance does not change.
+
+| Setting or object | `legacy` (default) | `three` |
+| --- | --- | --- |
+| Colour, roughness, metalness, opacity, alpha cutoff, emission and its strength, both sides | kept | kept |
+| Albedo, normal, packed roughness and metalness, occlusion and emission maps of a standard material | kept | kept |
+| `clearcoat`, `sheen`, `transmission`, `thickness`, `dispersion`, `ior`, `anisotropy`, `iridescence`, `specularIntensity`, `specularColor` | left out | kept |
+| `normalScale`; texture `repeat`, `offset`, `rotation` and `flipY`; `wireframe` | left out | kept |
+| Normal, occlusion and emission maps of a Lambert material | left out | kept |
+| `emissiveIntensity` of a Lambert material | kept | left out |
+| Unlit shading (`basicMaterial`, sprites) | left out: lit instead | kept |
+| Colour of a Phong, toon or other material type | left out: plain white metal | kept |
+| `alphaMap`, `bumpMap`, `displacementMap`, `lightMap`, `envMap`, matcaps, Phong highlights, toon steps, blending modes, `material.visible = false` | left out | left out |
+| Skins and morph targets | left out | kept |
+| Directional, point and spot lights; cameras | left out | kept |
+| Other lights | left out | left out |
+| `InstancedMesh` copies | left out: one copy stays | kept |
+| Lines and points | left out | export fails |
+
+`flatShading` and `vertexColors: false` are not repeated on each build: glTF has no flag for either.
+Shading follows the normals the geometry carries, and a `color` attribute always tints.
+To set the relief of a generated normal map, pass `strength` to `normalMapFromHeight` instead of
+setting `normalScale`.
+
 ## CLI
 
 From an asset workspace, using the IDs returned by `save` or `assets`:

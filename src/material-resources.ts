@@ -583,8 +583,8 @@ const materialTextures = (material: THREE.Material): THREE.Texture[] => {
  * The question a caller actually wants answered is "is `gameMaterial` enough here,
  * or did the author reach for PBR", and that is NOT recoverable from the material
  * type: `gameMaterial` and `pbrMaterial` both construct a `MeshStandardMaterial`,
- * so after construction they are the same object shape. Two signals survive, and
- * this checks both:
+ * so after construction they are the same object shape. Three signals survive, and
+ * this checks each of them:
  *
  *   1. A bound texture in any of the six slots. Same six {@link materialTextures}
  *      reads, and the same duck-typed `.isTexture` — the sandbox is a different
@@ -593,6 +593,9 @@ const materialTextures = (material: THREE.Material): THREE.Texture[] => {
  *      is at its most wrong exactly on metal, so an untextured chrome or brass
  *      surface has to count even though no texture is bound. Roughness is NOT a
  *      signal: `gameMaterial` sets it by default, so it says nothing about intent.
+ *   3. Vertex colours that the material draws. They are painted surface detail, as a
+ *      texture is. The CPU raster interpolates them, but under its one flat light per
+ *      triangle.
  *
  * Deterministic and read-only: a pure traversal of already-executed scene state,
  * no clock, no randomness, safe to call from a render path.
@@ -601,10 +604,14 @@ export function sceneNeedsPbrShading(root: THREE.Object3D): boolean {
   let needs = false;
   root.traverse((node) => {
     if (needs) return;
-    const material = (node as THREE.Mesh).material;
+    const { material, geometry } = node as THREE.Mesh;
     const materials = Array.isArray(material) ? material : material ? [material] : [];
     for (const item of materials) {
       if (materialTextures(item).length > 0) {
+        needs = true;
+        return;
+      }
+      if (item.vertexColors === true && geometry?.getAttribute('color')) {
         needs = true;
         return;
       }

@@ -1,4 +1,4 @@
-import { Vector3, Matrix4, Euler, Group, type Object3D } from 'three';
+import { Vector3, Matrix4, Euler, Group, Triangle, type Object3D } from 'three';
 import {
   collectTriangles,
   compositingOrder,
@@ -10,6 +10,7 @@ import { measuredDrawnGeometry } from './drawn-geometry-memo';
 import { eventLoopPace, TRIANGLE_BUDGET } from './event-loop';
 import { cloneReviewScene } from './scene-copy';
 import { visibleNormalSign } from './face-policy';
+import { SurfaceSampler } from './surface-detail';
 import { prepareTriangleCoverage } from './triangle-coverage';
 
 export type CameraVec3 = [number, number, number];
@@ -568,6 +569,7 @@ function* rasterizeCameraSteps(
   for (let i = 0; i < size * size; i++) out.set(bg, i * 3);
   const depth = new Float64Array(size * size).fill(Infinity);
   const weights = new Float64Array(3);
+  const sampler = new SurfaceSampler();
   const clip = (points: Vector3[], plane: number, near: boolean) => {
     const result: Vector3[] = [];
     for (let i = 0; i < points.length; i++) {
@@ -587,6 +589,7 @@ function* rasterizeCameraSteps(
     }
     return result;
   };
+  const at = new Vector3();
   const key = new Vector3(1.5, 2, 1).normalize();
   const srgb = (n: number) => (n <= 0.0031308 ? n * 12.92 : 1.055 * n ** (1 / 2.4) - 0.055);
   const ordered = compositingOrder(collectTriangles(root as Object3D).tris, (px, py, pz) =>
@@ -618,11 +621,19 @@ function* rasterizeCameraSteps(
     if (tri.alpha <= 0) continue;
     const light = Math.min(1, 0.25 + 1.1 * Math.max(0, normal.dot(key) * normalSign));
     const color = tri.color.map((c) => Math.round(srgb(c * light) * 255));
-    let polygon = world.map((p) => {
+    const corners = world.map((p) => {
       const d = p.clone().sub(position);
       return new Vector3(d.dot(x), d.dot(y), -d.dot(z));
-    });
-    polygon = clip(clip(polygon, camera.near, true), camera.far, false);
+    }) as [Vector3, Vector3, Vector3];
+    const polygon = clip(clip(corners, camera.near, true), camera.far, false);
+    // Vertex colours and masks belong to the triangle before clipping: keep the weights each
+    // corner of the clipped polygon has in it.
+    const places = tri.detail
+      ? polygon.map((p) => Triangle.getBarycoord(p, ...corners, new Vector3()))
+      : undefined;
+    if (places?.includes(null)) continue;
+    if (tri.detail) sampler.start(tri.detail.surface, ...tri.detail.corners);
+    let visible = tri.alpha;
     for (let t = 1; t < polygon.length - 1; t++) {
       const p = [polygon[0]!, polygon[t]!, polygon[t + 1]!];
       const screen = p.map((v) => {
@@ -638,6 +649,7 @@ function* rasterizeCameraSteps(
       const [a, b, c] = screen as [number[], number[], number[]];
       const triangle = prepareTriangleCoverage(a[0]!, a[1]!, b[0]!, b[1]!, c[0]!, c[1]!, size);
       if (!triangle) continue;
+      const place = places && ([places[0]!, places[t]!, places[t + 1]!] as const);
       for (let py = triangle.minY; py <= triangle.maxY; py++)
         for (let px = triangle.minX; px <= triangle.maxX; px++) {
           if (!triangle.sample(px + 0.5, py + 0.5, weights)) continue;
@@ -647,10 +659,27 @@ function* rasterizeCameraSteps(
               : weights[0]! * p[0]!.z + weights[1]! * p[1]!.z + weights[2]! * p[2]!.z;
           const index = py * size + px;
           if (d >= depth[index]!) continue;
+          if (place) {
+            at.set(0, 0, 0);
+            for (let i = 0; i < 3; i++)
+              at.addScaledVector(
+                place[i]!,
+                // Screen weights are foreshortened in perspective.
+                camera.projection === 'perspective' ? (weights[i]! * d) / p[i]!.z : weights[i]!,
+              );
+            // A point the mask cuts out leaves the colour and the depth of what lies behind.
+            if (!sampler.at(at.x, at.y, at.z)) continue;
+            visible = tri.alpha * sampler.alpha;
+            if (tri.detail!.surface.color) {
+              color[0] = Math.round(srgb(Math.min(1, tri.color[0] * sampler.red * light)) * 255);
+              color[1] = Math.round(srgb(Math.min(1, tri.color[1] * sampler.green * light)) * 255);
+              color[2] = Math.round(srgb(Math.min(1, tri.color[2] * sampler.blue * light)) * 255);
+            }
+          }
           depth[index] = d;
           for (let channel = 0; channel < 3; channel++)
             out[index * 3 + channel] = Math.round(
-              color[channel]! * tri.alpha + out[index * 3 + channel]! * (1 - tri.alpha),
+              color[channel]! * visible + out[index * 3 + channel]! * (1 - visible),
             );
         }
     }

@@ -43,7 +43,7 @@ import {
   validateAtlasDocumentProvenance,
   type AtlasProvenanceCollection,
 } from './atlas-provenance';
-import { assertPortableMaterialSides } from './material-export';
+import { assertPortableMaterialSides, unsupportedFeatures } from './material-export';
 import { isCubicSplineTrack } from './animation-spline';
 import {
   applyIndexPolicy,
@@ -157,6 +157,7 @@ import { applyKitContract, type KitPackOptions, type KitPackSummary } from './ki
 import {
   type BakedTextureProvenanceV1,
   bakeSceneTextures,
+  alignTangentHandedness,
   ensureNormalMapTangents,
 } from './texture-bake';
 import type { CharacterCapturedDiagnosticV1 } from './views/character-capture';
@@ -1963,7 +1964,10 @@ export async function renderSceneToGLB(
   const lodSets = opts.derivative === true ? [] : collectLodSets(root);
   // An opt-in solid assertion is the author's, so a derivative re-serialization is not judged.
   if (opts.derivative !== true) assertRequiredSolids(root);
-  const warnings = inspectGeometryExport(root, opts.geometryPolicy, exporter);
+  const warnings = [
+    ...unsupportedFeatures(root, exporter),
+    ...inspectGeometryExport(root, opts.geometryPolicy, exporter),
+  ];
   const tris = drawnTriangleCount(root, lodSets);
   const materialRecipeApplications = collectMaterialRecipeApplications(root);
   const materialResourceProvenance = collectMaterialResourceProvenance(root);
@@ -2001,6 +2005,7 @@ export async function renderSceneToGLB(
   // tangent basis, so the same asset lights differently in different engines.
   // Only touches meshes that actually carry a normal map — the attribute
   // changes the exported bytes.
+  if (opts.derivative !== true) alignTangentHandedness(root);
   ensureNormalMapTangents(root, warnings);
 
   const qaPolicy = qaPolicyFromEnv();
@@ -2229,6 +2234,13 @@ export interface RenderGlbOptions {
   params?: ParamsInputV1;
 }
 
+/** What the GLB leaves out leads the warnings: a short result keeps only the first few. */
+function leftOutFirst(warnings: readonly string[]): string[] {
+  const leftOut = (warning: string) =>
+    /^(?:PART_NOT_IN_ASSET|EXPORT_[A-Z_]+_UNSUPPORTED)\b/.test(warning);
+  return [...warnings.filter(leftOut), ...warnings.filter((warning) => !leftOut(warning))];
+}
+
 /**
  * Trusted in-process execute/export implementation.
  *
@@ -2315,7 +2327,7 @@ export async function renderGLBInProcess(
       gltfValidation: scene.gltfValidation,
       qaReport: scene.qaReport,
     },
-    warnings: [...buildNotes, ...scene.warnings],
+    warnings: leftOutFirst([...buildNotes, ...scene.warnings]),
     ...(scene.diagnosticViews ? { diagnosticViews: scene.diagnosticViews } : {}),
     ...(scene.materialMetrics ? { materialMetrics: scene.materialMetrics } : {}),
     ...(scene.materialRecipeApplications

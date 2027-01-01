@@ -20,12 +20,12 @@ safety. See `kiln animation --help` for the complete options.
 
 | Mode | Use |
 |---|---|
-| `--render auto` | Use GPU views for textured or metallic scenes when available; otherwise use CPU geometry views |
+| `--render auto` | Use GPU views for textured, metallic or vertex-coloured scenes when available; otherwise use CPU geometry views |
 | `--render cpu` | Deterministic geometry review without a GPU |
 | `--render gpu` | Require GPU rendering; report failure if unavailable |
 | `--render-port URL` | Select a GPU render service |
 
-CPU views show silhouette, orientation, proportion, and contact. They do not reproduce the asset's PBR materials. Translucent (opacity below 1) surfaces are composited after opaque geometry, farthest first, so parts behind glazing stay visible whatever order the scene lists them in. Use GPU views to review textures, roughness, metalness, and normal relief. GPU output can vary by device and driver.
+CPU views show silhouette, orientation, proportion, and contact. They do not reproduce the asset's PBR materials: each triangle has one flat light on its base colour. Vertex colours tint that colour, and a masked surface (`alphaMode: MASK`) is cut out by the alpha of its base-colour texture, so a leaf card shows its leaf and not its rectangle. No texture colour is sampled. The mask has to be a PNG without interlacing; a card with any other image is drawn whole. Translucent (opacity below 1) surfaces are composited after opaque geometry, farthest first, so parts behind glazing stay visible whatever order the scene lists them in. Use GPU views to review textures, roughness, metalness, and normal relief. GPU output can vary by device and driver.
 
 GLB review reconstructs skins with up to four joint influences per vertex,
 including normalized weights and inverse bind matrices. CPU triangles and pose
@@ -244,8 +244,8 @@ as a substitute. A URL naming the shared local socket takes the local route inst
 joins or starts the local service on demand, and starts it again after a managed service
 exits idle. Use the same compatible Kiln build on the renderer device.
 
-In `auto` mode, ordinary untextured scenes with zero metalness and no advanced
-material extensions select CPU views,
+In `auto` mode, ordinary untextured scenes with zero metalness, no vertex colours and
+no advanced material extensions select CPU views,
 even when a GPU is available. Use `--render gpu` to review PBR appearance for these
 scenes, including roughness on nonmetallic surfaces. This deliberate CPU selection
 is distinct from an unavailable GPU service causing degradation. Read `viewFidelity`,
@@ -256,8 +256,11 @@ The service accepts self-contained GLB input: embed buffers and PNG images, or u
 base64 data URIs. External URLs and file paths are rejected before loading. PNG was already
 the native decoder's supported image format; JPEG, WebP, AVIF and KTX images now fail
 explicitly instead of losing their maps silently. PNGs are limited to 4,096 pixels per
-dimension and 33,554,432 decoded pixels in total. Compressed geometry extensions are not
-supported. GLBs are limited to 48 MiB, with additional JSON, accessor and hierarchy bounds.
+dimension and 33,554,432 decoded pixels in total. Geometry may be plain or compressed with
+`EXT_meshopt_compression`, as Kiln's [three.js export](export-profiles.md#threejs-runtime-target)
+writes it; the decoded size counts toward the 64 MiB buffer limit. Draco geometry and KTX2 images
+are refused: send the saved `asset.glb`, or a three.js export without KTX2. GLBs are limited to
+48 MiB, with additional JSON, accessor and hierarchy bounds.
 
 Admission includes uploads, queued jobs and running work: at most eight jobs and 256 MiB
 of reserved input bytes. Excess admission returns HTTP 503. A stalled upload expires after

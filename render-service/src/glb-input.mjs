@@ -13,6 +13,27 @@ export const GLB_INPUT_LIMITS = Object.freeze({
   maxPrimitives: 10000,
   maxResources: 10000,
 });
+/** The geometry compression Kiln's own three.js delivery writes; load-glb.mjs decodes it. */
+const MESHOPT = 'EXT_meshopt_compression';
+/** Element sizes and counts each Meshopt mode and filter is defined for. */
+const MESHOPT_MODES = new Map([
+  ['ATTRIBUTES', (stride) => stride % 4 === 0 && stride <= 256],
+  ['TRIANGLES', (stride, count) => (stride === 2 || stride === 4) && count % 3 === 0],
+  ['INDICES', (stride) => stride === 2 || stride === 4],
+]);
+const MESHOPT_FILTERS = new Map([
+  ['OCTAHEDRAL', (stride) => stride === 4 || stride === 8],
+  ['QUATERNION', (stride) => stride === 8],
+  ['EXPONENTIAL', (stride) => stride % 4 === 0],
+]);
+const REFUSED_EXTENSIONS = new Set([
+  'KHR_draco_mesh_compression',
+  'KHR_meshopt_compression',
+  'KHR_texture_basisu',
+  'EXT_texture_webp',
+  'EXT_texture_avif',
+  'MSFT_texture_dds',
+]);
 const fail = (message, status = 400) => Object.assign(new Error(`GLB: ${message}`), { status });
 const integer = (value, label, minimum = 0) => {
   if (!Number.isSafeInteger(value) || value < minimum)
@@ -29,6 +50,34 @@ const getIndex = (array, index, label) => {
   if (index >= array.length) throw fail(`${label} is out of range`);
   return array[index];
 };
+
+const refuseExtension = (extension) => {
+  throw fail(
+    `unsupported compressed/image extension ${extension}; send the saved asset.glb, or a three.js export without KTX2. Geometry may be plain or ${MESHOPT}, and images must be PNG`,
+  );
+};
+
+/** Check one Meshopt view. It must decode to exactly the bytes its accessors are checked against. */
+function checkMeshoptView(compressed, source, decodedBytes, label) {
+  const start = integer(compressed.byteOffset ?? 0, `${label} compressed byteOffset`);
+  const size = integer(compressed.byteLength, `${label} compressed byteLength`, 1);
+  const stride = integer(compressed.byteStride, `${label} compressed byteStride`, 1);
+  const count = integer(compressed.count, `${label} compressed count`, 1);
+  if (!source.bytes) throw fail(`${label} compressed source has no embedded data`);
+  if (start + size > source.length) throw fail(`${label} compressed range exceeds its buffer`);
+  if (count * stride !== decodedBytes)
+    throw fail(`${label} decoded size does not match its byteLength`);
+  const { mode, filter = 'NONE' } = compressed;
+  const modeFits = MESHOPT_MODES.get(mode);
+  if (!modeFits) throw fail(`${label} has an unknown Meshopt mode`);
+  if (!modeFits(stride, count))
+    throw fail(`${label} Meshopt mode ${mode} cannot hold ${count} elements of ${stride} bytes`);
+  if (filter === 'NONE') return;
+  const filterFits = MESHOPT_FILTERS.get(filter);
+  if (!filterFits) throw fail(`${label} has an unknown Meshopt filter`);
+  if (mode !== 'ATTRIBUTES' || !filterFits(stride))
+    throw fail(`${label} Meshopt filter ${filter} does not fit mode ${mode} and ${stride} bytes`);
+}
 
 function dataUri(uri, kind, maxBytes) {
   if (typeof uri !== 'string' || !uri.startsWith('data:'))
@@ -92,28 +141,20 @@ export function validateSelfContainedGlb(input, overrides = {}) {
     });
     return values;
   };
-  for (const extension of document.extensionsUsed ?? []) {
-    if (
-      [
-        'KHR_draco_mesh_compression',
-        'EXT_meshopt_compression',
-        'KHR_texture_basisu',
-        'EXT_texture_webp',
-        'EXT_texture_avif',
-        'MSFT_texture_dds',
-      ].includes(extension)
-    ) {
-      throw fail(
-        `unsupported compressed/image extension ${extension}; use uncompressed geometry and PNG images`,
-      );
-    }
-  }
+  for (const extension of document.extensionsUsed ?? [])
+    if (REFUSED_EXTENSIONS.has(extension)) refuseExtension(extension);
   const declaredBuffers = list('buffers');
   let bufferBytes = 0;
-  const buffers = declaredBuffers.map((buffer, index) => {
-    const length = integer(buffer.byteLength, `buffers[${index}].byteLength`, 1);
+  const spend = (length) => {
     bufferBytes += length;
     if (bufferBytes > limits.maxBufferBytes) throw fail('buffer byte budget exceeded', 413);
+  };
+  const buffers = declaredBuffers.map((buffer, index) => {
+    const length = integer(buffer.byteLength, `buffers[${index}].byteLength`, 1);
+    // A Meshopt placeholder holds no bytes. Each view decoded into it is counted below.
+    if (index > 0 && buffer.uri === undefined && buffer.extensions?.[MESHOPT]?.fallback === true)
+      return { length };
+    spend(length);
     let bytes;
     if (buffer.uri !== undefined) {
       bytes = dataUri(buffer.uri, 'buffer', limits.maxBufferBytes);
@@ -125,13 +166,13 @@ export function validateSelfContainedGlb(input, overrides = {}) {
       if (bytes.length - length > 3) throw fail('embedded buffer length does not match BIN chunk');
     }
     if (length > bytes.length) throw fail(`buffer ${index} byteLength exceeds its data`);
-    return bytes.subarray(0, length);
+    return { bytes: bytes.subarray(0, length), length };
   });
   const views = list('bufferViews').map((view, index) => {
-    const bytes = getIndex(buffers, view.buffer, `bufferViews[${index}].buffer`);
+    const buffer = getIndex(buffers, view.buffer, `bufferViews[${index}].buffer`);
     const start = integer(view.byteOffset ?? 0, `bufferViews[${index}].byteOffset`);
     const length = integer(view.byteLength, `bufferViews[${index}].byteLength`, 1);
-    if (start + length > bytes.length) throw fail(`bufferView ${index} range exceeds its buffer`);
+    if (start + length > buffer.length) throw fail(`bufferView ${index} range exceeds its buffer`);
     if (
       view.byteStride !== undefined &&
       (!Number.isInteger(view.byteStride) ||
@@ -140,7 +181,25 @@ export function validateSelfContainedGlb(input, overrides = {}) {
         view.byteStride % 4)
     )
       throw fail(`bufferView ${index} has invalid byteStride`);
-    return { bytes: bytes.subarray(start, start + length), stride: view.byteStride };
+    // GLTFLoader decodes these whether or not extensionsUsed lists them.
+    if (view.extensions?.KHR_meshopt_compression) refuseExtension('KHR_meshopt_compression');
+    const compressed = view.extensions?.[MESHOPT];
+    if (compressed) {
+      const source = getIndex(
+        buffers,
+        compressed.buffer,
+        `bufferViews[${index}] compressed buffer`,
+      );
+      checkMeshoptView(compressed, source, length, `bufferView ${index}`);
+      spend(length);
+      return { length, stride: view.byteStride };
+    }
+    if (!buffer.bytes) throw fail(`bufferView ${index} has no embedded data`);
+    return {
+      bytes: buffer.bytes.subarray(start, start + length),
+      length,
+      stride: view.byteStride,
+    };
   });
   const components = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT2: 4, MAT3: 9, MAT4: 16 };
   const sizes = { 5120: 1, 5121: 1, 5122: 2, 5123: 2, 5125: 4, 5126: 4 };
@@ -153,7 +212,7 @@ export function validateSelfContainedGlb(input, overrides = {}) {
       stride < elementSize ||
       stride % componentSize ||
       start % componentSize ||
-      start + (count - 1) * stride + elementSize > view.bytes.length
+      start + (count - 1) * stride + elementSize > view.length
     )
       throw fail(`${label} range/stride exceeds its bufferView`);
   };
@@ -212,6 +271,7 @@ export function validateSelfContainedGlb(input, overrides = {}) {
       image.uri !== undefined
         ? dataUri(image.uri, 'image', limits.maxImageBytes)
         : getIndex(views, image.bufferView, `image ${index}.bufferView`).bytes;
+    if (!bytes) throw fail(`image ${index} must not use a compressed bufferView`);
     if (bytes.length > limits.maxImageBytes) throw fail('image byte budget exceeded', 413);
     imagePixels += inspectPng(bytes, {
       maxDimension: limits.maxImageDimension,

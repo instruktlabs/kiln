@@ -449,7 +449,8 @@ foliageMaterial(albedo, { alphaCutoff?, roughness?, doubleSided?, name? })
   // Portable foliage material that defaults to glTF MASK, cutoff 0.5, rough nonmetal, and
   // double-sided. Use an alpha-bearing albedo texture.
   // NOTE: The example uses an approved 4x4 teaching placeholder. Check GPU and destination
-  // alpha filtering; a geometry-flat CPU view cannot establish the cutout silhouette.
+  // alpha filtering; a geometry-flat CPU view cuts the card out at the cutoff but shows no
+  // texture colour or mipmapping.
   // e.g. const albedo = await loadApprovedTexture('kiln.texture.leaf-mask-albedo.v1'); const
   // mat = foliageMaterial(albedo, { alphaCutoff: 0.5, doubleSided: true });
 

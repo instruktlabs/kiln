@@ -572,6 +572,7 @@ Export keeps these vertex attributes; anything else is reported as
 
 A texture with `channel = 1` (for example a baked `aoMap`) samples `uv1` (`TEXCOORD_1`); export
 refuses it when the mesh has no `uv1`, and reports channels a converter does not write.
+Material settings have [their own table and warning](export-profiles.md#material-settings-and-scene-objects-a-glb-leaves-out).
 
 An author attribute name is an underscore, a lowercase letter, then lowercase
 letters, digits or single underscores (at most 64 characters), such as `_wet` or

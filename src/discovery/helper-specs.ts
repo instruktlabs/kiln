@@ -1252,7 +1252,7 @@ const PRIMITIVES: HelperSpec[] = [
     example:
       "const albedo = await loadApprovedTexture('kiln.texture.leaf-mask-albedo.v1');\nconst mat = foliageMaterial(albedo, { alphaCutoff: 0.5, doubleSided: true });",
     promptNotes:
-      'The example uses an approved 4x4 teaching placeholder. Check GPU and destination alpha filtering; a geometry-flat CPU view cannot establish the cutout silhouette.',
+      'The example uses an approved 4x4 teaching placeholder. Check GPU and destination alpha filtering; a geometry-flat CPU view cuts the card out at the cutoff but shows no texture colour or mipmapping.',
   },
 
   // ---------------------------------------------------------------------------

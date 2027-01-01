@@ -447,7 +447,7 @@ export async function bakeSceneTextures(
  * managers, so a new native/WASM dependency was a real cost there —
  * `computeTangentBasis` below implements the standard per-triangle formulation
  * directly instead, the method three's own `BufferGeometry.computeTangents`
- * uses. three r187 ships MikkTSpace as plain JavaScript
+ * uses (with the opposite handedness, see there). three r187 ships MikkTSpace as plain JavaScript
  * (`three/addons/libs/mikktspace.module.js`), so that cost is gone; adopting it
  * changes the tangent bytes of every normal-mapped asset and needs a render
  * comparison first. If tangent seams ever show on a shipped asset, MikkTSpace is
@@ -458,12 +458,7 @@ export async function bakeSceneTextures(
  * @returns Number of geometries that received a tangent attribute.
  */
 /**
- * Per-vertex tangent basis (Lengyel's method).
- *
- * Accumulates a tangent and bitangent per vertex from each triangle's position
- * and UV deltas, then orthonormalizes the tangent against the vertex normal.
- * The fourth component is the handedness the shader needs to rebuild the
- * bitangent as `cross(normal, tangent.xyz) * tangent.w`.
+ * The directions +U and +V run across the surface, summed per vertex over its triangles.
  *
  * Triangles with degenerate UVs (zero area in texture space) contribute
  * nothing rather than poisoning the accumulation with infinities.
@@ -476,12 +471,14 @@ export async function bakeSceneTextures(
  * hand-built asset is made of -- refusing them would have meant no portable
  * tangents on the majority of normal-mapped meshes.
  */
-function computeTangentBasis(geometry: THREE.BufferGeometry): void {
+function uvDirections(geometry: THREE.BufferGeometry): {
+  alongU: Float32Array;
+  alongV: Float32Array;
+} {
   const index = geometry.getIndex();
   const position = geometry.getAttribute('position');
-  const normal = geometry.getAttribute('normal');
   const uv = geometry.getAttribute('uv');
-  if (!position || !normal || !uv) {
+  if (!position || !geometry.getAttribute('normal') || !uv) {
     throw new Error('position, normal, and uv are all required');
   }
 
@@ -529,7 +526,21 @@ function computeTangentBasis(geometry: THREE.BufferGeometry): void {
       tan2[o + 2] = (tan2[o + 2] ?? 0) + tdz;
     }
   }
+  return { alongU: tan1, alongV: tan2 };
+}
 
+/**
+ * Per-vertex tangent basis (Lengyel's method): +U orthonormalized against the vertex normal.
+ *
+ * The fourth component is the handedness the shader needs to rebuild the bitangent as
+ * `cross(normal, tangent.xyz) * tangent.w`. In glTF V runs down the image while a normal map's
+ * green points up it, so the bitangent must run against +V. three's `computeTangents` points it
+ * along +V, which suits three's flipped images and shows every bump of a glTF map as a dent.
+ */
+function computeTangentBasis(geometry: THREE.BufferGeometry): void {
+  const { alongU, alongV } = uvDirections(geometry);
+  const normal = geometry.getAttribute('normal');
+  const vertexCount = normal.count;
   const out = new Float32Array(vertexCount * 4);
   const n = new THREE.Vector3();
   const t = new THREE.Vector3();
@@ -538,7 +549,7 @@ function computeTangentBasis(geometry: THREE.BufferGeometry): void {
 
   for (let v = 0; v < vertexCount; v++) {
     n.set(normal.getX(v), normal.getY(v), normal.getZ(v));
-    t.set(tan1[v * 3]!, tan1[v * 3 + 1]!, tan1[v * 3 + 2]!);
+    t.fromArray(alongU, v * 3);
 
     // A vertex touched only by degenerate triangles has no tangent to
     // orthogonalize; give it any vector perpendicular to the normal so the
@@ -553,8 +564,8 @@ function computeTangentBasis(geometry: THREE.BufferGeometry): void {
     if (tmp.lengthSq() === 0) tmp.set(1, 0, 0);
     tmp.normalize();
 
-    tmp2.set(tan2[v * 3]!, tan2[v * 3 + 1]!, tan2[v * 3 + 2]!);
-    const w = n.clone().cross(t).dot(tmp2) < 0 ? -1 : 1;
+    tmp2.fromArray(alongV, v * 3);
+    const w = n.clone().cross(t).dot(tmp2) > 0 ? -1 : 1;
 
     out[v * 4] = tmp.x;
     out[v * 4 + 1] = tmp.y;
@@ -565,18 +576,42 @@ function computeTangentBasis(geometry: THREE.BufferGeometry): void {
   geometry.setAttribute('tangent', new THREE.BufferAttribute(out, 4));
 }
 
+const isNormalMapped = (mesh: THREE.Mesh) =>
+  (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).some(
+    (m) => (m as THREE.MeshStandardMaterial | undefined)?.normalMap,
+  );
+
+/**
+ * Give tangents that a program made itself, usually with three's `computeTangents()`, the
+ * handedness glTF reads (see `computeTangentBasis`). Only a fourth component that contradicts the
+ * UVs changes. Not for a scene loaded from a GLB: its tangents were written to match its maps.
+ */
+export function alignTangentHandedness(root: THREE.Object3D): void {
+  const normalAcrossTangent = new THREE.Vector3();
+  const vector = new THREE.Vector3();
+  root.traverse((node) => {
+    const mesh = node as THREE.Mesh;
+    if (!mesh.isMesh || !isNormalMapped(mesh)) return;
+    const { normal, tangent, uv } = mesh.geometry.attributes;
+    if (!normal || !uv || tangent?.itemSize !== 4) return;
+    const { alongV } = uvDirections(mesh.geometry);
+    for (let v = 0; v < tangent.count; v++) {
+      const w = tangent.getW(v);
+      normalAcrossTangent
+        .fromBufferAttribute(normal, v)
+        .cross(vector.fromBufferAttribute(tangent, v));
+      if (normalAcrossTangent.dot(vector.fromArray(alongV, v * 3)) * w > 0) tangent.setW(v, -w);
+    }
+  });
+}
+
 export function ensureNormalMapTangents(root: THREE.Object3D, warnings: string[]): number {
   let count = 0;
   const done = new Set<THREE.BufferGeometry>();
 
   root.traverse((node) => {
     const mesh = node as THREE.Mesh;
-    if (!mesh.isMesh) return;
-    const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-    const needsTangents = materials.some(
-      (m) => (m as THREE.MeshStandardMaterial | undefined)?.normalMap,
-    );
-    if (!needsTangents) return;
+    if (!mesh.isMesh || !isNormalMapped(mesh)) return;
 
     const geometry = mesh.geometry;
     if (!geometry || done.has(geometry) || geometry.getAttribute('tangent')) return;
