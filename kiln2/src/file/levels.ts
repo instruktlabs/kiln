@@ -1,4 +1,6 @@
 import { MeshoptSimplifier as reduce } from 'meshoptimizer';
+import { BufferAttribute, BufferGeometry, Vector3 } from 'three';
+import { MeshBVH } from 'three-mesh-bvh';
 import type { RecordData, Shape } from '../record/data.js';
 
 // Each distance starts with the original surface. Keep the vertex splits at
@@ -8,16 +10,35 @@ export async function thin(shape: Shape, distance: number): Promise<Shape> {
   if (shape.indices.length <= 36 || shape.box) return shape;
   // The distance budget can exceed the actual thickness of a cover.
   // Limit how far the outer face can move toward its support.
-  const tolerance = Math.min(distance * 0.00025, (shape.wrapClearance ?? Infinity) / 8);
+  // The quadric error is a cost, not a maximum spatial displacement.
+  // Reserve headroom for high curvature, then measure the delivered result.
+  const tolerance = Math.min((distance * 0.00025) / 3, (shape.wrapClearance ?? Infinity) / 8);
   if (tolerance === 0) return shape;
   await reduce.ready;
   const p = Float32Array.from(shape.positions),
     src = Uint32Array.from(shape.indices);
-  const [indices] = reduce.simplify(src, p, 3, 12, tolerance, [
+  const flags: import('meshoptimizer').SimplifierFlags[] = [
     'ErrorAbsolute',
     'LockBorder',
     'PreserveFolds',
-  ]);
+  ];
+  let [indices] = reduce.simplify(src, p, 3, 12, tolerance, flags);
+  if (indices.length && indices.length < src.length) {
+    const keep = lostDetail(src, p, indices, distance * 0.00025 * 0.65);
+    if (keep)
+      [indices] = reduce.simplifyWithAttributes(
+        src,
+        p,
+        3,
+        new Float32Array(0),
+        0,
+        [],
+        keep,
+        12,
+        tolerance,
+        flags,
+      );
+  }
   if (!indices.length || indices.length === src.length) return shape;
   const [remap, count] = reduce.compactMesh(indices);
   const compact = (input: number[], stride: number) => {
@@ -52,4 +73,39 @@ export async function levels(full: RecordData, stem: string) {
     results.push({ ...level, record: { ...full, shapes, levels: table } });
   }
   return results;
+}
+
+// Check removed vertices against the replacement triangles. A local ridge can
+// vanish even with little average error. Preserve its incident faces and run
+// again from the source so the next collapse cannot move the ridge sideways.
+export function lostDetail(
+  source: Uint32Array,
+  positions: Float32Array,
+  next: Uint32Array,
+  limit: number,
+) {
+  const gone = new Uint8Array(positions.length / 3).fill(1);
+  for (const i of next) gone[i] = 0;
+  const g = new BufferGeometry()
+    .setAttribute('position', new BufferAttribute(positions, 3))
+    .setIndex(new BufferAttribute(next.slice(), 1));
+  const tree = new MeshBVH(g);
+  const p = new Vector3(),
+    hit = { point: new Vector3(), distance: 0, faceIndex: 0 };
+  let any = false;
+  for (let i = 0; i < gone.length; i++)
+    if (gone[i]) {
+      const near = tree.closestPointToPoint(p.fromArray(positions, i * 3), hit, limit, limit);
+      if (near && near.distance <= limit) gone[i] = 0;
+      else any = true;
+    }
+  if (!any) return;
+  const keep = gone.slice();
+  for (let i = 0; i < source.length; i += 3) {
+    const a = source[i],
+      b = source[i + 1],
+      c = source[i + 2];
+    if (gone[a] || gone[b] || gone[c]) keep[a] = keep[b] = keep[c] = 1;
+  }
+  return keep;
 }

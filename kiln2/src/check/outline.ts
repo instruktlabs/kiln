@@ -4,7 +4,7 @@ import { triangle } from '../picture/cpu.js';
 
 // Read the delivered meshes in their default pose. This test is for opaque,
 // solid surfaces. Leaf cards need their alpha cutouts and a different check.
-async function model(file: Uint8Array) {
+export async function readSolids(file: Uint8Array) {
   const loader = new GLTFLoader(
     new LoadingManager().setURLModifier(() => {
       throw Error('Expected embedded geometry.');
@@ -18,12 +18,18 @@ async function model(file: Uint8Array) {
   }));
   const { scene } = await loader.parseAsync(Uint8Array.from(file).buffer, '');
   scene.updateMatrixWorld(true);
+  const parts: { name: string; start: number; end: number }[] = [];
   const points: Vector3[] = [],
     indices: number[] = [];
   scene.traverseVisible((mesh) => {
     if (!(mesh instanceof Mesh)) return;
     if (mesh.material.alphaTest || mesh.material.transparent || mesh instanceof InstancedMesh)
       throw Error('Use opaque solids for the silhouette check.');
+    parts.push({
+      name: mesh.name,
+      start: indices.length,
+      end: indices.length + (mesh.geometry.index?.count ?? mesh.geometry.attributes.position.count),
+    });
     const g = mesh.geometry,
       n = g.attributes.position.count,
       start = points.length;
@@ -33,7 +39,7 @@ async function model(file: Uint8Array) {
       indices.push(start + (g.index ? g.index.getX(i) : i));
   });
   if (!points.length || !indices.length) throw Error('No geometry for silhouette comparison.');
-  return { points, indices };
+  return { points, indices, parts };
 }
 
 // Distance to the nearest filled pixel, first along rows and then down columns.
@@ -86,8 +92,8 @@ function outside(a: Uint8Array, b: Uint8Array, w: number, h: number) {
 }
 export async function outlines(a: Uint8Array, b: Uint8Array, distance: number) {
   if (!(distance > 0 && Number.isFinite(distance))) throw Error('Choose a positive distance.');
-  const first = await model(a),
-    second = await model(b);
+  const first = await readSolids(a),
+    second = await readSolids(b);
   const bounds = new Box3().setFromPoints(first.points).union(new Box3().setFromPoints(second.points));
   const center = bounds.getCenter(new Vector3());
   const scale = 1440 / (2 * distance * Math.tan(Math.PI / 6));
