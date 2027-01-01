@@ -4,7 +4,7 @@ The public documentation, gallery, asset packs and interactive scenes live at
 [kilnstudio.tools](https://kilnstudio.tools). This is a static Astro site on
 Cloudflare Pages. The separate hosted MCP application is open at
 [kiln.instruktlabs.com](https://kiln.instruktlabs.com) for an introductory ten-account,
-invite-only launch. Request access through [Discord](https://discord.gg/fSWVbMdQXK).
+invite-only launch. For questions, [join #kiln on Discord](https://instruktlabs.com/discord/kiln).
 
 ## Develop and check
 
