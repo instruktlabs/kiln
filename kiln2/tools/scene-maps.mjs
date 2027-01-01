@@ -26,7 +26,7 @@ export function glb(doc, bin) {
 
 // The packed scene stores the compressed bytes in buffer 0. Buffer 1 is the virtual
 // decoded buffer. Preserve offsets in that address space even when moving images.
-export function externalize(input, threshold = 256 * 1024) {
+export function externalize(input, threshold = 256 * 1024, prefix = 'knight') {
   const { json, data } = unpack(input);
   const maps = new Map(),
     removed = new Set(),
@@ -36,7 +36,7 @@ export function externalize(input, threshold = 256 * 1024) {
     if (image.mimeType !== 'image/png' || view.buffer !== 0 || view.byteLength < threshold) continue;
     const start = view.byteOffset ?? 0;
     const bytes = data.subarray(start, start + view.byteLength);
-    image.uri = `knight-${createHash('sha256').update(bytes).digest('hex').slice(0, 20)}.png`;
+    image.uri = `${prefix}-${createHash('sha256').update(bytes).digest('hex').slice(0, 20)}.png`;
     maps.set(image.uri, bytes);
     removed.add(image.bufferView);
     delete image.bufferView;

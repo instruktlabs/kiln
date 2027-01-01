@@ -4,6 +4,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from 'esbuild-wasm';
 import { makeRig } from '../scenes/north-road/rig.mjs';
 import { externalize } from './scene-maps.mjs';
+import { packRoadModels } from './scene-pack.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const source = join(root, 'scenes/north-road');
@@ -68,8 +69,13 @@ export async function bundleRoad() {
   };
 }
 
-export async function makeRoad(media, clocks, destination) {
-  const list = planMedia(JSON.parse(readFileSync(join(media, 'web/sizes.json'), 'utf8')));
+export async function makeRoad(media, clocks, destination, knightSource) {
+  const models = knightSource ? await packRoadModels(media, knightSource) : null;
+  const list = planMedia(
+    models
+      ? [...models].map(([file, b]) => ({ file, packed: b.length }))
+      : JSON.parse(readFileSync(join(media, 'web/sizes.json'), 'utf8')),
+  );
   const files = new Map();
   for (const name of [
     'pose.wasm',
@@ -90,18 +96,20 @@ export async function makeRoad(media, clocks, destination) {
   files.set('controls.css', join(source, 'controls.css'));
   for (const { file, packed } of list) {
     const name = join(file === 'buggy-web.glb' ? 'buggy' : 'web', file);
-    const path = join(media, name);
-    if (statSync(path).size !== packed) throw Error(`Size mismatch for ${file}`);
+    const path = models?.get(file) ?? join(media, name);
+    if ((Buffer.isBuffer(path) ? path.length : statSync(path).size) !== packed)
+      throw Error(`Size mismatch for ${file}`);
     files.set(name, path);
   }
 
   const knight = join('web', 'knight-full.glb');
-  const { bytes, maps } = externalize(readFileSync(files.get(knight)));
+  const { bytes, maps } = externalize(models?.get('knight-full.glb') ?? readFileSync(files.get(knight)));
   files.delete(knight);
   list.find((m) => m.file === 'knight-full.glb').packed = bytes.length;
   for (const [file, data] of maps) list.push({ file, packed: data.length });
   const maxFile = 25 * 1024 * 1024;
   for (const path of files.values()) {
+    if (Buffer.isBuffer(path)) continue;
     const stat = statSync(path);
     if (!stat.isFile() || stat.size > maxFile) throw Error(`Missing or oversized file ${path}`);
   }
@@ -111,7 +119,8 @@ export async function makeRoad(media, clocks, destination) {
   for (const [name, path] of files) {
     const to = join(destination, name);
     mkdirSync(dirname(to), { recursive: true });
-    copyFileSync(path, to);
+    if (Buffer.isBuffer(path)) writeFileSync(to, path);
+    else copyFileSync(path, to);
   }
   const { metadata, values } = makeRig();
   writeFileSync(join(destination, 'crowd/rig.bin'), new Uint8Array(values.buffer));
@@ -127,7 +136,7 @@ export async function makeRoad(media, clocks, destination) {
   );
 }
 if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
-  const [, , media, clocks] = process.argv;
+  const [, , media, clocks, knightSource] = process.argv;
   if (!media || !clocks) throw Error('Pass a prepared media folder and knight clocks.json');
-  await makeRoad(resolve(media), resolve(clocks), join(root, '.kiln/site/north-road'));
+  await makeRoad(resolve(media), resolve(clocks), join(root, '.kiln/site/north-road'), knightSource);
 }
