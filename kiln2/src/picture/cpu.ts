@@ -4,7 +4,7 @@ import { png, readSheet } from './png.js';
 
 type Point = { x: number; y: number; z: number; light: number };
 type Pixel = (i: number, a: number, b: number, c: number) => void;
-function triangle(a: Point, b: Point, c: Point, w: number, h: number, pixel: Pixel) {
+export function triangle(a: Point, b: Point, c: Point, w: number, h: number, pixel: Pixel) {
   const dx = b.x - a.x,
     dy = b.y - a.y,
     ex = c.x - a.x,

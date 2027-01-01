@@ -2,6 +2,7 @@ export type V = [number, number, number];
 export type Pair = [number, number];
 export interface Shape {
   box?: boolean;
+  wrapClearance?: number;
   uv?: number[];
   tangents?: number[];
   ring?: Pair;
@@ -31,6 +32,7 @@ export interface Thing {
 }
 export interface RecordData {
   use?: { close?: number; seen?: number; triangles?: number; megabytes?: number };
+  levels?: { name: string; distance: number }[];
   draft: boolean;
   shapes: Shape[];
   surfaces: Finish[];

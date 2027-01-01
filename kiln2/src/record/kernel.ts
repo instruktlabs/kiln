@@ -354,6 +354,7 @@ function shape(g: BufferGeometry): Shape {
   if (!positions.every(Number.isFinite) || !normals.every(Number.isFinite))
     throw Error('The mesh contains an invalid point or normal.');
   const data: Shape = { positions, indices, normals, box: g instanceof BoxGeometry };
+  if (g.userData.wrapClearance !== undefined) data.wrapClearance = g.userData.wrapClearance;
   if (g.userData.ring) data.ring = g.userData.ring;
   if (g instanceof CylinderGeometry) data.rod = g.parameters.radiusTop;
   return data;

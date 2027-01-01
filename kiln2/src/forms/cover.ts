@@ -58,6 +58,7 @@ export function cover(
   function quad(a: number, b: number, c: number, d: number) {
     indices.push(a, b, c, a, c, d);
   }
+  let clearance = thick;
   let i = 0,
     start = 0;
   for (let r = 0; r <= steps; r++) {
@@ -76,6 +77,7 @@ export function cover(
       const way = up.clone().multiplyScalar(Math.cos(angle)).addScaledVector(side, Math.sin(angle));
       const surface = hit(p, way);
       const d = typeof off === 'function' ? off({ round: degrees, along: r / steps }) : off;
+      clearance = Math.min(clearance, Math.max(0, d + thick));
       for (const delta of [d, d + thick])
         positions.push(...vec(surface).addScaledVector(way, delta).toArray());
     }
@@ -96,6 +98,7 @@ export function cover(
   const g = new BufferGeometry();
   g.setAttribute('position', new Float32BufferAttribute(positions, 3));
   g.setIndex(indices);
+  g.userData.wrapClearance = clearance;
   g.computeVertexNormals();
   return g;
 }

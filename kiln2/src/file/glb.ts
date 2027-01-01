@@ -156,7 +156,11 @@ export async function glb(record: RecordData) {
     asset: {
       version: '2.0',
       generator: 'Kiln 2',
-      extras: { recordSHA256, ...(record.use ? { use: record.use } : {}) },
+      extras: {
+        recordSHA256,
+        ...(record.levels ? { levels: record.levels } : {}),
+        ...(record.use ? { use: record.use } : {}),
+      },
     },
     scene: 0,
     scenes: [{ nodes: roots }],
