@@ -1,6 +1,7 @@
 import { MeshoptDecoder } from 'meshoptimizer';
 import { InstancedMesh, LoadingManager, Matrix4, Mesh, Texture, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { density, type PaintCost } from './density.js';
 
 // Header only. Avoid decoding every texture to RGBA in the measuring process.
 function dimensions(bytes: ArrayBuffer) {
@@ -71,7 +72,9 @@ export async function weigh(bytes: Uint8Array, sibling?: (uri: string) => ArrayB
         (image.uri ?? id) + '/' + texture.sampler,
         memory(size, filter !== 9728 && filter !== 9729),
       );
-      return new Texture();
+      const tex = new Texture();
+      tex.userData.extent = size;
+      return tex;
     },
   }));
   const { scene, parser } = await loader.parseAsync(Uint8Array.from(bytes).buffer, '');
@@ -80,7 +83,8 @@ export async function weigh(bytes: Uint8Array, sibling?: (uri: string) => ArrayB
   if (!Number.isFinite(close) || close <= 0) throw Error('Expected a positive viewing distance.');
   const pixel = (2 * close * Math.tan(Math.PI / 6)) / 1440;
   scene.updateMatrixWorld(true);
-  const parts: { name: string; triangles: number; small: number; copies: number }[] = [];
+  const parts: { name: string; triangles: number; small: number; copies: number; paint?: PaintCost }[] =
+    [];
   const a = new Vector3(),
     b = new Vector3(),
     c = new Vector3(),
@@ -94,7 +98,10 @@ export async function weigh(bytes: Uint8Array, sibling?: (uri: string) => ArrayB
       n = index?.count ?? g.attributes.position.count;
     if (!n || n % 3) throw Error('Expected complete triangles.');
     const copies = mesh instanceof InstancedMesh ? mesh.count : 1;
-    const part = {
+    const extent = mesh.material.map?.userData.extent;
+    const measure =
+      g.attributes.uv && extent ? density(g.attributes.uv, extent[0], extent[1]) : undefined;
+    const part: (typeof parts)[number] = {
       name: mesh.name || 'piece ' + (parts.length + 1),
       triangles: (copies * n) / 3,
       small: 0,
@@ -113,10 +120,21 @@ export async function weigh(bytes: Uint8Array, sibling?: (uri: string) => ArrayB
         point(i, a);
         point(i + 1, b);
         point(i + 2, c);
+        if (measure)
+          measure.add(
+            index ? index.getX(i) : i,
+            index ? index.getX(i + 1) : i + 1,
+            index ? index.getX(i + 2) : i + 2,
+            a,
+            b,
+            c,
+            copy === 0,
+          );
         // Area projected face on, without a particular view or foreshortening.
         if (b.sub(a).cross(c.sub(a)).lengthSq() < 4 * pixel ** 4) part.small++;
       }
     }
+    if (measure && copies) part.paint = measure.result();
     parts.push(part);
   });
   if (!triangles) throw Error('No visible triangles to weigh.');
@@ -144,6 +162,29 @@ export function describeWeight(r: Awaited<ReturnType<typeof weigh>>) {
       .map(
         (p) =>
           `${p.name}  ${p.triangles} triangles  ${((100 * p.small) / p.triangles).toFixed(1)}% smaller than a pixel in area`,
+      ),
+    ...r.parts
+      .filter((p) => p.paint)
+      .map(({ name, paint }) =>
+        paint
+          ? name +
+            '  ' +
+            paint.width +
+            ' x ' +
+            paint.height +
+            '  ' +
+            Math.round(paint.tenth) +
+            ' / ' +
+            Math.round(paint.median) +
+            ' px/m (10th / median), ' +
+            (100 * paint.stretched).toFixed(2) +
+            '% stretched over 2:1, ' +
+            paint.collapsed +
+            ' collapsed, ' +
+            (paint.overlap === null
+              ? 'overlap unmeasured'
+              : (100 * paint.overlap).toFixed(2) + '% overlap')
+          : '',
       ),
     ...(r.triangleLimit && r.triangles > r.triangleLimit
       ? [r.triangles - r.triangleLimit + ' triangles over budget.']
