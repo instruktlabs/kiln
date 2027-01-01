@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
@@ -30,4 +30,19 @@ test('build from a workspace writes the checked GLB, record, log and a picture',
   assert.notEqual(bad.status, 0);
   assert.match(bad.stderr, /gate.js:\d+.*width/);
   assert.ok(readFileSync(join(cwd, '.kiln/log.jsonl'), 'utf8').includes('wdith'));
+});
+test('fit faults still leave a picture and report, with a failing exit', (t) => {
+  const cwd = mkdtempSync(join(tmpdir(), 'kiln-fit-'));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  cpSync('examples/gate', cwd, { recursive: true });
+  const p = join(cwd, 'gate.js');
+  writeFileSync(p, readFileSync(p, 'utf8').replace('low.front + 0.01', '0'));
+  const r = spawnSync(process.execPath, [resolve('lib/host/cli.js'), 'build', 'gate.js'], {
+    cwd,
+    encoding: 'utf8',
+  });
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /brace/);
+  assert.ok(existsSync(join(cwd, '.kiln/gate/front.png')));
+  assert.ok(JSON.parse(readFileSync(join(cwd, '.kiln/gate/report.json'))).fit.faults.length);
 });

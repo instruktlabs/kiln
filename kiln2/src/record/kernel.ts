@@ -50,14 +50,17 @@ class Piece {
     readonly geometry?: BufferGeometry,
     readonly ink: Ink = '#959595',
   ) {}
-  get bounds() {
+  get world(): Matrix4 {
+    return this.parent ? this.parent.world.multiply(this.matrix) : this.matrix.clone();
+  }
+  get bounds(): Box3 {
     const b = new Box3();
     if (this.geometry) {
       this.geometry.computeBoundingBox();
-      if (this.geometry.boundingBox) b.copy(this.geometry.boundingBox);
+      if (this.geometry.boundingBox) b.copy(this.geometry.boundingBox).applyMatrix4(this.world);
     }
     for (const c of this.children) b.union(c.bounds);
-    return b.applyMatrix4(this.matrix);
+    return b;
   }
   get left() {
     return this.bounds.min.x;
@@ -122,6 +125,11 @@ class Piece {
     const pins = [on].flat(),
       pivot = pins[0].start;
     const axis = pins[0].end.sub(pivot).normalize();
+    for (const pin of pins)
+      for (const p of [pin.start, pin.end]) {
+        if (p.sub(pivot).cross(axis).length() > 1e-6)
+          throw Error('The hinge pins must lie on one axis.');
+      }
     const dir = piece.mid.sub(pivot);
     const side = new Vector3().crossVectors(axis, dir);
     const sign = toward ? Math.sign(side.dot(direction(toward))) || 1 : 1;
@@ -163,10 +171,10 @@ class Line extends Piece {
   }
   readonly long: number;
   get start() {
-    return new Vector3(0, -this.long / 2, 0).applyMatrix4(this.matrix);
+    return new Vector3(0, -this.long / 2, 0).applyMatrix4(this.world);
   }
   get end() {
-    return new Vector3(0, this.long / 2, 0).applyMatrix4(this.matrix);
+    return new Vector3(0, this.long / 2, 0).applyMatrix4(this.world);
   }
   along(at: number | Partial<Record<'x' | 'y' | 'z' | 'metres', number>>) {
     const a = this.start,
@@ -224,7 +232,7 @@ function shape(g: BufferGeometry): Shape {
   const normals = Array.from(g.getAttribute('normal').array);
   if (!positions.every(Number.isFinite) || !normals.every(Number.isFinite))
     throw Error('The mesh contains an invalid point or normal.');
-  return { positions, indices, normals };
+  return { positions, indices, normals, box: g instanceof BoxGeometry };
 }
 function finish(root: unknown, draft: boolean) {
   if (!(root instanceof Piece)) return root;

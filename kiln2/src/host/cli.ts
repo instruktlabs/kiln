@@ -10,6 +10,7 @@ import {
 } from 'node:fs';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { validateBytes } from 'gltf-validator';
+import { inspectFit } from '../check/fit.js';
 import { fingerprint, glb } from '../file/glb.js';
 import { catalog } from '../link/catalog.js';
 import { suggest } from '../link/diagnostics.js';
@@ -99,6 +100,7 @@ async function main() {
   const record = value as RecordData;
   if (!record?.shapes?.length || !record.things.length)
     throw Error('Return a part with at least one shape.');
+  const fit = inspectFit(record);
   const fileBytes = await glb(record);
   const validation = await validateBytes(fileBytes, {
     maxIssues: 20,
@@ -118,13 +120,18 @@ async function main() {
     bytes: fileBytes.length,
     shapes: record.shapes.length,
     issues: validation.issues,
+    fit,
   };
   writeFileSync(join(dir, `${stem}.glb`), fileBytes);
   writeFileSync(join(dir, 'record.json'), JSON.stringify(record));
   writeFileSync(join(dir, 'report.json'), JSON.stringify(report, null, 2));
   writeFileSync(join(dir, 'front.png'), preview);
   log(report);
-  console.log(`Draft at ${dir} (${fileBytes.length} bytes). GLB validation passed. Fit checks pending.`);
+  for (const issue of fit.faults) console.log(issue.message);
+  console.log(
+    `Draft at ${dir} (${fileBytes.length} bytes). GLB validation passed. ${fit.faults.length} fit faults across ${fit.samples} poses.`,
+  );
+  if (fit.faults.length) process.exitCode = 1;
 }
 main().catch((e) => {
   const message = e instanceof Error ? e.message : String(e);

@@ -1,0 +1,220 @@
+import { Box3, BufferGeometry, Float32BufferAttribute, Matrix4, Vector3 } from 'three';
+import { MeshBVH } from 'three-mesh-bvh';
+import type { RecordData, Shape } from '../record/data.js';
+
+interface Fault {
+  kind: 'short' | 'distance' | 'inside';
+  a: number;
+  b: number;
+  mm: number;
+  when: number;
+  message: string;
+}
+const tolerance = 0.000001;
+function geometry(s: Shape) {
+  const g = new BufferGeometry();
+  g.setAttribute('position', new Float32BufferAttribute(s.positions, 3));
+  g.setIndex(s.indices);
+  g.computeBoundingBox();
+  const bounds = g.boundingBox ?? new Box3();
+  const half = bounds.getSize(new Vector3()).multiplyScalar(0.5);
+  const tree = new MeshBVH(g);
+  Object.assign(g, { boundsTree: tree });
+  return { g, bounds, tree, half, box: s.box };
+}
+type Geometry = ReturnType<typeof geometry>;
+function pose(geometry: Geometry, matrix: Matrix4) {
+  const axes = [0, 1, 2].map((i) => new Vector3().setFromMatrixColumn(matrix, i));
+  const center = geometry.bounds.getCenter(new Vector3()).applyMatrix4(matrix);
+  return { geometry, matrix, axes, center, bounds: geometry.bounds.clone().applyMatrix4(matrix) };
+}
+type Placed = ReturnType<typeof pose>;
+function extent(p: Placed, axis: Vector3) {
+  let d = 0;
+  for (let i = 0; i < 3; i++) d += p.geometry.half.getComponent(i) * Math.abs(p.axes[i].dot(axis));
+  return d;
+}
+// Signed overlap for boxes. Coplanar join faces count as contact.
+// An edge may separate two parts even if no face normal separates them.
+function separation(a: Placed, b: Placed) {
+  const delta = a.center.clone().sub(b.center);
+  let result = -Infinity;
+  function project(v: Vector3) {
+    if (v.lengthSq() < 1e-18) return;
+    const axis = v.clone().normalize();
+    result = Math.max(result, Math.abs(delta.dot(axis)) - extent(a, axis) - extent(b, axis));
+  }
+  for (const u of a.axes) {
+    project(u);
+    for (const v of b.axes) project(new Vector3().crossVectors(u, v));
+  }
+  for (const v of b.axes) project(v);
+  return result;
+}
+function distance(a: Placed, b: Placed) {
+  if (a.geometry.box && b.geometry.box) {
+    const gap = separation(a, b);
+    if (gap <= 0) return gap;
+  }
+  const relative = a.matrix.clone().invert().multiply(b.matrix);
+  const hit = a.geometry.tree.closestPointToGeometry(b.geometry.g, relative);
+  if (!hit) throw Error('No triangle pair could be measured.');
+  return hit.distance;
+}
+export function inspectFit(record: RecordData) {
+  const shapes = record.shapes.map(geometry);
+  const { things, moves } = record;
+  const names = (i: number) => things[i].name;
+  const children = things.map(() => [] as number[]);
+  for (const [i, t] of things.entries()) if (t.parent >= 0) children[t.parent].push(i);
+  const ids = things.flatMap((t, i) => (t.shape === undefined ? [] : [i]));
+  function solids(i: number): number[] {
+    return things[i].shape === undefined ? children[i].flatMap(solids) : [i];
+  }
+  const moving = moves.map((m) => new Set(solids(m.id)));
+  let samples = 0;
+  function frame(time: number) {
+    samples++;
+    const world: Matrix4[] = [];
+    const pieces = new Map<number, Placed>();
+    for (const [i, t] of things.entries()) {
+      const w = new Matrix4().fromArray(t.matrix);
+      for (const m of moves)
+        if (m.id === i) {
+          const [x, y, z] = m.pivot;
+          w.premultiply(new Matrix4().makeTranslation(-x, -y, -z))
+            .premultiply(
+              new Matrix4().makeRotationAxis(new Vector3(...m.axis), (time * m.degrees * Math.PI) / 180),
+            )
+            .premultiply(new Matrix4().makeTranslation(x, y, z));
+        }
+      if (t.parent >= 0) w.premultiply(world[t.parent]);
+      world.push(w);
+      if (t.shape !== undefined) pieces.set(i, pose(shapes[t.shape], w));
+    }
+    return (id: number) => {
+      const p = pieces.get(id);
+      if (!p) throw Error(`Missing solid ${id}`);
+      return p;
+    };
+  }
+  const rest = frame(0),
+    faults: Fault[] = [];
+  const key = (a: number, b: number) => (a < b ? `${a}:${b}` : `${b}:${a}`);
+  const permitted = new Set<string>();
+  let intos = 0;
+  for (const item of record.intos)
+    for (const target of item.targets) {
+      let gap = Infinity;
+      for (const a of solids(item.id))
+        for (const b of solids(target)) {
+          permitted.add(key(a, b));
+          gap = Math.min(gap, distance(rest(a), rest(b)));
+        }
+      if (gap > tolerance)
+        faults.push({
+          kind: 'short',
+          a: item.id,
+          b: target,
+          mm: gap * 1000,
+          when: 0,
+          message: `${names(item.id)} stops ${(gap * 1000).toFixed(2)} mm short of ${names(target)}.`,
+        });
+      else intos++;
+    }
+  const asked = new Set<string>();
+  const intervals = new Map<number, ReturnType<typeof frame>>([[0, rest]]);
+  function sample(t: number) {
+    let v = intervals.get(t);
+    if (!v) {
+      v = frame(t);
+      intervals.set(t, v);
+    }
+    return v;
+  }
+  function sweep(i: number, j: number, threshold: number, test: (t: number) => number) {
+    const start = test(0);
+    if (!moving.some((group) => group.has(i) !== group.has(j))) return;
+    const end = test(1);
+    // Recursively bound how far the moving piece can travel between samples.
+    const speed = moves.reduce((sum, m, k) => {
+      const group = moving[k];
+      if (group.has(i) === group.has(j)) return sum;
+      const obj = rest(group.has(i) ? i : j);
+      const radius = obj.center.distanceTo(new Vector3(...m.pivot)) + obj.geometry.half.length();
+      return sum + ((Math.abs(m.degrees) * Math.PI) / 180) * radius;
+    }, 0);
+    function refine(u: number, v: number, d1: number, d2: number, depth: number) {
+      const mid = (u + v) * 0.5,
+        d = test(mid);
+      if (Math.min(d1, d, d2) < threshold - tolerance || depth === 0) return;
+      const travel = (v - u) * speed * 0.25;
+      if (Math.min(d1, d) < threshold + travel) refine(u, mid, d1, d, depth - 1);
+      if (Math.min(d2, d) < threshold + travel) refine(mid, v, d, d2, depth - 1);
+    }
+    refine(0, 1, start, end, record.draft ? 10 : 14);
+  }
+  for (const clear of record.clears) {
+    const left = clear.a.flatMap(solids),
+      right = clear.b.flatMap(solids);
+    let min = Infinity,
+      when = 0,
+      a = 0,
+      b = 0;
+    for (const i of left)
+      for (const j of right) {
+        asked.add(key(i, j));
+        const test = (t: number) => {
+          const at = sample(t),
+            d = distance(at(i), at(j));
+          if (d < min) {
+            min = d;
+            when = t;
+            a = i;
+            b = j;
+          }
+          return d;
+        };
+        sweep(i, j, clear.gap, test);
+      }
+    if (min < clear.gap - tolerance)
+      faults.push({
+        kind: 'distance',
+        a,
+        b,
+        mm: min * 1000,
+        when,
+        message: `${names(a)} and ${names(b)} have ${(min * 1000).toFixed(2)} mm at ${(when * 100).toFixed(1)}% of the movement. Keep ${(clear.gap * 1000).toFixed(2)} mm clear.`,
+      });
+  }
+  for (const [i, a] of ids.entries())
+    for (const b of ids.slice(i + 1)) {
+      if (asked.has(key(a, b)) || permitted.has(key(a, b))) continue;
+      const p = rest(a),
+        q = rest(b);
+      if (!p.geometry.box || !q.geometry.box) continue;
+      const movesApart = moving.some((group) => group.has(a) !== group.has(b));
+      if (!movesApart && !p.bounds.intersectsBox(q.bounds)) continue;
+      let gap = Infinity,
+        when = 0;
+      sweep(a, b, 0, (t) => {
+        const v = sample(t),
+          d = separation(v(a), v(b));
+        if (d < gap) {
+          gap = d;
+          when = t;
+        }
+        return d;
+      });
+      if (gap < -tolerance)
+        faults.push({
+          kind: 'inside',
+          a,
+          b,
+          mm: -gap * 1000,
+          when,
+          message: `${names(a)} overlaps ${names(b)} by ${(-gap * 1000).toFixed(2)} mm.`,
+        });
+    }
+  return { samples, intos, faults };
+}
