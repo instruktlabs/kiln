@@ -961,6 +961,7 @@ async function greenUpMap(
  * over. It is derived again here, and an atlas that copied it is composed again when `records`
  * holds its sources. The library's records keep their bytes and identity, and a changed copy only
  * names the revision it came from.
+ * @internal Shared with the map export.
  */
 export async function withGreenUpNormals(
   records: readonly MaterialRecord[],
