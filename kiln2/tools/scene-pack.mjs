@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { MeshoptEncoder } from 'meshoptimizer';
+import { fitBark } from './bark.mjs';
 import { externalize, glb, unpack } from './scene-maps.mjs';
 
 const extension = 'EXT_meshopt_compression';
@@ -66,6 +67,10 @@ export async function compress(source) {
   return glb(json, Buffer.concat(parts));
 }
 
+export async function packOak(source) {
+  const { bytes, maps } = externalize(fitBark(source), 0, 'oak');
+  return { bytes: await compress(bytes), maps };
+}
 export async function packRoadModels(media, knight) {
   const models = new Map();
   for (const [name, file] of [
@@ -79,9 +84,9 @@ export async function packRoadModels(media, knight) {
   for (let kind = 0; kind < 3; kind++)
     for (let level = 0; level < 3; level++) {
       const name = `${kind}-${level}.glb`;
-      const { bytes, maps } = externalize(readFileSync(join(media, 'oaks', name)), 0, 'oak');
+      const { bytes, maps } = await packOak(readFileSync(join(media, 'oaks', name)));
       for (const [key, value] of maps) models.set(key, value);
-      models.set(name, await compress(bytes));
+      models.set(name, bytes);
     }
   return models;
 }
