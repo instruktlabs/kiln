@@ -78,3 +78,23 @@ export function round(a: BufferGeometry, r: number) {
     ball.delete();
   }
 }
+
+export function skin(f: import('../forms/field.js').Field, detail: number) {
+  const box = f.bounds.clone().expandByScalar(detail * 1.5);
+  const { min, max } = box;
+  const count = ((max.x - min.x) * (max.y - min.y) * (max.z - min.z)) / detail ** 3;
+  if (!Number.isFinite(count) || count > 4500000 || detail <= 0)
+    throw Error('This detail needs too many cells. Increase detail or make a smaller form.');
+  const m = lib.Manifold.levelSet(
+    (p) => f.sample(p[0], p[1], p[2]),
+    { min: [min.x, min.y, min.z], max: [max.x, max.y, max.z] },
+    detail,
+    0,
+    0.00001,
+  );
+  try {
+    return geometry(m);
+  } finally {
+    m.delete();
+  }
+}

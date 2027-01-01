@@ -87,6 +87,8 @@ function run(
 }
 export function source(job: Job, script: string, engine = kernel) {
   const steps = Number.isSafeInteger(job.steps) ? Math.max(1, Math.min(job.steps ?? 0, 5e6)) : 5e6;
-  const setup = /\b(?:cut|round)\b/.test(script) ? `(${initSolid})(${engine})` : `(${engine}).engine`;
+  const setup = /\b(?:cut|round|soft)\b/.test(script)
+    ? `(${initSolid})(${engine})`
+    : `(${engine}).engine`;
   return `"use strict";Promise.resolve(${setup}).then(__engine=>(${run.toString()})(${job.draft !== false},${JSON.stringify(job.entry)},${steps},(${script}),__engine))`;
 }

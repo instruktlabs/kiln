@@ -1,4 +1,7 @@
-import { cut, round } from '../shapes/solid.js';
+import { acceleratedRaycast, MeshBVH } from 'three-mesh-bvh';
+import { cover, dir, Place, vec, type Wrap } from '../forms/cover.js';
+import { blend, egg, type Field, grow, limb, strand, without } from '../forms/field.js';
+import { cut, round, skin } from '../shapes/solid.js';
 
 export { install } from '../shapes/solid.js';
 
@@ -7,10 +10,15 @@ import {
   BoxGeometry,
   BufferGeometry,
   CylinderGeometry,
+  DoubleSide,
   Euler,
   Float32BufferAttribute,
   LatheGeometry,
   Matrix4,
+  Mesh,
+  MeshBasicMaterial,
+  Raycaster,
+  SphereGeometry,
   Vector2,
   Vector3,
 } from 'three';
@@ -24,6 +32,7 @@ type Where = {
   ground?: boolean;
   turn?: Partial<Record<'x' | 'y' | 'z', number>>;
   at?: P;
+  against?: Place;
   into?: Piece | Piece[];
 } & Partial<Record<'left' | 'right' | 'top' | 'bottom' | 'front' | 'back' | 'x' | 'y' | 'z', number>>;
 const at = (p: P) => (Array.isArray(p) ? new Vector3(...p) : p.clone());
@@ -93,6 +102,9 @@ class Piece {
     for (const c of this.children) b.union(c.bounds);
     return b;
   }
+  surface(from: P, way: P | string) {
+    return outermost(this, from, way);
+  }
   get left() {
     return this.bounds.min.x;
   }
@@ -135,6 +147,14 @@ class Piece {
     if (w.front !== undefined) v.z = w.front - piece.front;
     if (w.back !== undefined) v.z = w.back - piece.back;
     piece.matrix.premultiply(new Matrix4().makeTranslation(v.x, v.y, v.z));
+    if (w.against) {
+      const z = w.against.face.clone().normalize();
+      const y = Math.abs(z.y) > 0.99 ? dir('z') : dir('y');
+      const x = new Vector3().crossVectors(y, z).normalize();
+      y.crossVectors(z, x);
+      const contact = vec(w.against).addScaledVector(z, -piece.back);
+      piece.matrix.premultiply(new Matrix4().makeBasis(x, y, z).setPosition(contact));
+    }
     if (w.as) {
       piece.name = w.as;
       piece.explicit = true;
@@ -369,7 +389,55 @@ function turned(rows: Pair[], ink?: Ink, { sides = 32 } = {}) {
   flat.computeVertexNormals();
   return new Piece(flat, ink);
 }
+const mat = new MeshBasicMaterial({ side: DoubleSide });
+function outermost(over: Piece | Piece[], from: P, way: P | string) {
+  const direction = dir(way),
+    ray = new Raycaster(vec(from), direction);
+  const meshes: Mesh[] = [];
+  function collect(piece: Piece) {
+    if (piece.geometry) {
+      const mesh = new Mesh(piece.geometry, mat);
+      // Indirect mode leaves the authored index order and shared normals intact.
+      if (piece.geometry.getAttribute('position').count > 256) {
+        if (!piece.geometry.boundsTree)
+          piece.geometry.boundsTree = new MeshBVH(piece.geometry, { indirect: true });
+        mesh.raycast = acceleratedRaycast;
+      }
+      mesh.matrixWorld.copy(piece.world);
+      meshes.push(mesh);
+    }
+    for (const child of piece.children) collect(child);
+  }
+  for (const item of [over].flat()) collect(item);
+  const hit = ray.intersectObjects(meshes, false).at(-1);
+  if (!hit) throw Error('This ray misses the surface. Move the start inside the form.');
+  return new Place(hit.point, direction);
+}
+function wrap(over: Piece | Piece[], options: Wrap, ink: Ink) {
+  return new Piece(
+    cover(options, (p, d) => outermost(over, p, d)),
+    ink,
+  );
+}
+function ball(p: P, r: number, ink?: Ink) {
+  const piece = new Piece(new SphereGeometry(positive(r), 24, 16), ink);
+  piece.matrix.setPosition(vec(p));
+  return piece;
+}
+function soft(f: Field, ink: Ink, { detail = 0.015 } = {}) {
+  return new Piece(skin(f, detail), ink);
+}
 const kiln = Object.freeze({
+  ball,
+  egg,
+  limb,
+  strand,
+  soft,
+  blend,
+  grow,
+  without,
+  outermost,
+  wrap,
   turned,
   paint,
   part: () => new Piece(),
