@@ -1,0 +1,80 @@
+import type { Manifold, ManifoldToplevel } from 'manifold-3d/manifold';
+import { BufferGeometry, Float32BufferAttribute } from 'three';
+
+let lib: ManifoldToplevel;
+export function install(m: ManifoldToplevel) {
+  lib = m;
+}
+function read(g: BufferGeometry) {
+  const positions = g.getAttribute('position');
+  const mesh = new lib.Mesh({
+    numProp: 3,
+    vertProperties: Float32Array.from(positions.array),
+    triVerts: g.index
+      ? Uint32Array.from(g.index.array)
+      : Uint32Array.from({ length: positions.count }, (_, i) => i),
+  });
+  const solid = new lib.Manifold(mesh.merge());
+  if (solid.status() !== 'NoError') {
+    solid.delete();
+    throw Error('This mesh needs to be closed and oriented before a solid operation.');
+  }
+  return solid;
+}
+function geometry(solid: Manifold) {
+  if (solid.isEmpty()) throw Error('The operation removed the entire solid.');
+  const withNormals = solid.calculateNormals(40);
+  try {
+    const g = new BufferGeometry(),
+      mesh = withNormals.getMesh();
+    const p = [],
+      n = [];
+    for (let i = 0; i < mesh.vertProperties.length; i += mesh.numProp) {
+      const a = mesh.vertProperties;
+      p.push(a[i], a[i + 1], a[i + 2]);
+      n.push(a[i + 3], a[i + 4], a[i + 5]);
+    }
+    g.setAttribute('position', new Float32BufferAttribute(p, 3));
+    g.setAttribute('normal', new Float32BufferAttribute(n, 3));
+    g.setIndex(Array.from(mesh.triVerts));
+    return g;
+  } finally {
+    withNormals.delete();
+  }
+}
+export function cut(a: BufferGeometry, b: BufferGeometry) {
+  const original = read(a),
+    tool = read(b);
+  try {
+    const result = original.subtract(tool);
+    try {
+      return geometry(result);
+    } finally {
+      result.delete();
+    }
+  } finally {
+    original.delete();
+    tool.delete();
+  }
+}
+export function round(a: BufferGeometry, r: number) {
+  const original = read(a),
+    ball = lib.Manifold.sphere(r, 12);
+  try {
+    const core = original.minkowskiDifference(ball);
+    try {
+      if (core.isEmpty()) throw Error('This radius would remove the solid. Choose a smaller radius.');
+      const result = core.minkowskiSum(ball);
+      try {
+        return geometry(result);
+      } finally {
+        result.delete();
+      }
+    } finally {
+      core.delete();
+    }
+  } finally {
+    original.delete();
+    ball.delete();
+  }
+}

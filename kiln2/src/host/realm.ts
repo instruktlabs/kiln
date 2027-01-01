@@ -1,5 +1,5 @@
 import type { Job } from '../link/compile.js';
-import { kernel } from './packed.js';
+import { initSolid, kernel } from './packed.js';
 
 // This function is serialized into each fresh realm. It must close over nothing.
 function run(
@@ -87,5 +87,6 @@ function run(
 }
 export function source(job: Job, script: string, engine = kernel) {
   const steps = Number.isSafeInteger(job.steps) ? Math.max(1, Math.min(job.steps ?? 0, 5e6)) : 5e6;
-  return `"use strict";(${run.toString()})(${job.draft !== false},${JSON.stringify(job.entry)},${steps},(${script}),${engine})`;
+  const setup = /\b(?:cut|round)\b/.test(script) ? `(${initSolid})(${engine})` : `(${engine}).engine`;
+  return `"use strict";Promise.resolve(${setup}).then(__engine=>(${run.toString()})(${job.draft !== false},${JSON.stringify(job.entry)},${steps},(${script}),__engine))`;
 }

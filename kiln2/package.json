@@ -26,7 +26,7 @@
     "THIRD_PARTY_NOTICES.md"
   ],
   "scripts": {
-    "test": "bun run compile && node --test tests/*.test.mjs",
+    "test": "bun run compile && node --test --test-concurrency=2 tests/*.test.mjs",
     "proof": "node proof/run.mjs",
     "typecheck": "tsc --noEmit",
     "lint": "biome check .",

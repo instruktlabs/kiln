@@ -4,7 +4,7 @@ import { source } from './realm.js';
 // Only the fixed bridge is HTML. The asset crosses a private port as data,
 // so a closing script tag in a comment or a string has no special meaning.
 const bridge = `<!doctype html><meta http-equiv="Content-Security-Policy"
-content="default-src 'none'; connect-src 'none'; worker-src blob:; script-src 'unsafe-inline'; base-uri 'none'">
+content="default-src 'none'; connect-src 'none'; worker-src blob:; script-src 'unsafe-inline' 'wasm-unsafe-eval'; base-uri 'none'">
 <script>
 addEventListener('message',event=>{
  if(event.source!==parent||!event.ports[0])return;
@@ -40,7 +40,7 @@ export async function execute(job: Job, timeout = 15000): Promise<Result> {
         }
       };
       frame.onload = () => {
-        const text = `postMessage(${source(job, script).replace(/^"use strict";/, '')})`;
+        const text = `(${source(job, script).replace(/^"use strict";/, '')}).then(v=>postMessage(v)).catch(e=>postMessage(JSON.stringify({issues:[{file:'worker',line:1,message:e.message}]})))`;
         frame.contentWindow?.postMessage(`"use strict";${text}`, '*', [port2]);
       };
       frame.srcdoc = bridge;

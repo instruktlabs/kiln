@@ -1,9 +1,14 @@
+import { cut, round } from '../shapes/solid.js';
+
+export { install } from '../shapes/solid.js';
+
 import {
   Box3,
   BoxGeometry,
-  type BufferGeometry,
+  BufferGeometry,
   CylinderGeometry,
   Euler,
+  Float32BufferAttribute,
   LatheGeometry,
   Matrix4,
   Vector2,
@@ -53,10 +58,28 @@ class Piece {
   moves: { pins: Line[]; piece: Piece; pivot: Vector3; degrees: number; axis: Vector3 }[] = [];
   clears: { a: Piece[]; b: Piece[]; gap: number }[] = [];
   constructor(
-    readonly geometry?: BufferGeometry,
+    public geometry?: BufferGeometry,
     readonly ink: Ink = '#959595',
   ) {
     created.add(this);
+  }
+  cut(...tools: Piece[]) {
+    if (!this.geometry) throw Error('Choose a solid to cut.');
+    for (const tool of tools) {
+      if (!tool.geometry || tool.parent || tool === this)
+        throw Error('Cut with a separate, unplaced solid.');
+      this.geometry = cut(
+        this.geometry,
+        tool.geometry.clone().applyMatrix4(this.world.invert().multiply(tool.world)),
+      );
+      created.delete(tool);
+    }
+    return this;
+  }
+  round(radius: number) {
+    if (!this.geometry) throw Error('Choose a solid to round.');
+    this.geometry = round(this.geometry, positive(radius));
+    return this;
   }
   get world(): Matrix4 {
     return this.parent ? this.parent.world.multiply(this.matrix) : this.matrix.clone();
@@ -327,7 +350,36 @@ for (const cls of [Piece, Line]) {
   Object.freeze(cls.prototype);
   Object.freeze(cls);
 }
-const kiln = Object.freeze({ paint, part: () => new Piece(), box, bar, rod, ring, centred, spread });
+function turned(rows: Pair[], ink?: Ink, { sides = 32 } = {}) {
+  const g = new LatheGeometry(
+    rows.map(([r, y]) => new Vector2(r, y)),
+    sides,
+  );
+  // A lathe emits a collapsed triangle in every quad whose end touches the axis.
+  const pos = g.toNonIndexed().getAttribute('position');
+  const vertices: number[] = [];
+  for (let i = 0; i < pos.count; i += 3) {
+    const a = new Vector3().fromBufferAttribute(pos, i),
+      b = new Vector3().fromBufferAttribute(pos, i + 1),
+      c = new Vector3().fromBufferAttribute(pos, i + 2);
+    if (b.clone().sub(a).cross(c.clone().sub(a)).lengthSq() > 1e-28)
+      vertices.push(...xyz(a), ...xyz(b), ...xyz(c));
+  }
+  const flat = new BufferGeometry().setAttribute('position', new Float32BufferAttribute(vertices, 3));
+  flat.computeVertexNormals();
+  return new Piece(flat, ink);
+}
+const kiln = Object.freeze({
+  turned,
+  paint,
+  part: () => new Piece(),
+  box,
+  bar,
+  rod,
+  ring,
+  centred,
+  spread,
+});
 export const engine = {
   mark: (file: string, line: number) => {
     source = { file, line };
