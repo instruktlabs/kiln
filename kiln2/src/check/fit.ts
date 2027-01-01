@@ -51,13 +51,37 @@ function separation(a: Placed, b: Placed) {
   for (const v of b.axes) project(v);
   return result;
 }
-function distance(a: Placed, b: Placed) {
+// Only reject a candidate if the gap on a single world axis already exceeds
+// the best measured surface distance. A negative box penetration is possible
+// only when the two bounding boxes intersect.
+function farther(a: Placed, b: Placed, best: number) {
+  const x = a.bounds,
+    y = b.bounds,
+    r = Math.max(0, best) + 1e-10;
+  return (
+    x.min.x > y.max.x + r ||
+    x.min.y > y.max.y + r ||
+    x.min.z > y.max.z + r ||
+    y.min.x > x.max.x + r ||
+    y.min.y > x.max.y + r ||
+    y.min.z > x.max.z + r
+  );
+}
+function distance(a: Placed, b: Placed, contactOnly = false) {
   if (a.geometry.box && b.geometry.box) {
     const gap = separation(a, b);
     if (gap <= 0) return gap;
   }
   const relative = a.matrix.clone().invert().multiply(b.matrix);
-  const hit = a.geometry.tree.closestPointToGeometry(b.geometry.g, relative);
+  const hit = a.geometry.tree.closestPointToGeometry(
+    b.geometry.g,
+    relative,
+    undefined,
+    undefined,
+    contactOnly ? tolerance : 0,
+    contactOnly ? tolerance + 1e-10 : Infinity,
+  );
+  if (contactOnly && !hit) return Infinity;
   if (!hit) throw Error('No triangle pair could be measured.');
   return hit.distance;
 }
@@ -190,7 +214,9 @@ export function inspectFit(record: RecordData) {
   for (const { a, b, fitted, surface } of record.joins) {
     if (
       surface &&
-      !solids(a).some((i) => solids(b).some((j) => i !== j && distance(rest(i), rest(j)) <= tolerance))
+      !solids(a).some((i) =>
+        solids(b).some((j) => i !== j && distance(rest(i), rest(j), true) <= tolerance),
+      )
     )
       continue;
     if (fitted) {
@@ -218,7 +244,7 @@ export function inspectFit(record: RecordData) {
       for (const a of solids(item.id))
         for (const b of solids(target)) {
           permitted.add(key(a, b));
-          gap = Math.min(gap, distance(rest(a), rest(b)));
+          if (!farther(rest(a), rest(b), gap)) gap = Math.min(gap, distance(rest(a), rest(b)));
         }
       if (gap > tolerance)
         faults.push({
@@ -292,6 +318,7 @@ export function inspectFit(record: RecordData) {
         if (i === j || pairs.has(key(i, j))) continue;
         pairs.add(key(i, j));
         asked.add(key(i, j));
+        if (!moving.some((g) => g.has(i) !== g.has(j)) && farther(rest(i), rest(j), min)) continue;
         const test = (t: number) => {
           const at = sample(t),
             d = distance(at(i), at(j));
@@ -385,7 +412,7 @@ export function inspectFit(record: RecordData) {
   for (const [i, a] of ids.entries())
     for (const b of ids.slice(i + 1)) {
       if (!rest(a).bounds.clone().expandByScalar(tolerance).intersectsBox(rest(b).bounds)) continue;
-      if (distance(rest(a), rest(b)) <= tolerance) {
+      if (distance(rest(a), rest(b), true) <= tolerance) {
         linked[a].add(b);
         linked[b].add(a);
       }
@@ -405,6 +432,7 @@ export function inspectFit(record: RecordData) {
       b = i;
     for (const n of group)
       for (const other of held) {
+        if (farther(rest(n), rest(other), min)) continue;
         const d = distance(rest(n), rest(other));
         if (d < min) {
           min = d;

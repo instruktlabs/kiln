@@ -1,5 +1,5 @@
 // Bonnet and front wings: one smooth surface from seven curves, cut into panels afterwards.
-import { circle, loft, outline, panel, part, turned, within, without } from 'kiln';
+import { circle, loft, outline, panel, part, rod, tube, turned, within, without } from 'kiln';
 import { body as colour, glass, steel } from './materials.js';
 
 // From under the nose back to the dash. Every curve starts in the middle and goes out over the wing:
@@ -121,5 +121,25 @@ export function body({ gap = 0.004, axle = [0, 0.43, 1.15], arch = 0.44 } = {}) 
       ),
       { at: at.out(-0.034), toward: at },
     ); // and a bucket behind it
+  // Two ties at the shut line hold the wings just underneath the bonnet.
+  for (const s of [-1, 1]) {
+    const a = nose.surface([s * 0.45, 0.55, 1.14], '+y');
+    const b = nose.surface([s * 0.544, 0.55, 1.14], '+y');
+    body.add(
+      tube([a.out(-0.0006), [a.x, 0.766, a.z], [b.x, 0.766, b.z], b.out(-0.0006)], 0.005, steel, {
+        bend: 0.01,
+      }),
+      { as: 'wingStay' },
+    );
+  }
+  // Paired clips across each lens rim. Seat them into the actual curved skin.
+  for (const lamp of lamps)
+    for (const s of [-1, 1]) {
+      const a = nose.surface([lamp.x + s * 0.063, lamp.y, 0], '+z');
+      const b = nose.surface([lamp.x + s * 0.104, lamp.y, 0], '+z');
+      body.add(rod(a.out(-0.002), b.out(-0.002), 0.004, steel, { sides: 12 }));
+      // A return leg hooks behind the reflector rim.
+      body.add(rod(a.out(-0.002), lamp.move([s * 0.065, 0, -0.084]), 0.0025, steel, { sides: 12 }));
+    }
   return body.offer({ bonnet, wings, nose, lamps });
 }

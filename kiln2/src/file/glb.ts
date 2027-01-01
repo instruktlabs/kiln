@@ -1,3 +1,4 @@
+import { mechanismClips } from '../moves/clips.js';
 import { png } from '../picture/png.js';
 import type { Finish, RecordData } from '../record/data.js';
 
@@ -53,6 +54,7 @@ interface Node {
   children?: number[];
   mesh?: number;
   translation?: number[];
+  rotation?: number[];
 }
 const aligned = (n: number) => 4 * Math.ceil(n / 4);
 export async function glb(record: RecordData) {
@@ -150,6 +152,27 @@ export async function glb(record: RecordData) {
     }
   }
   for (const n of nodes) if (n.matrix?.every((v, i) => v === (i % 5 === 0 ? 1 : 0))) delete n.matrix;
+  const animations = channels.length ? [{ name: 'moves', samplers, channels }] : [];
+  for (const clip of mechanismClips(record)) {
+    const input = attribute(clip.times, 1, undefined, true);
+    const samplers: object[] = [],
+      channels: object[] = [];
+    for (const { id, translations, rotations } of clip.tracks) {
+      const node = nodes[id];
+      delete node.matrix;
+      node.translation = translations.slice(0, 3);
+      node.rotation = rotations.slice(0, 4);
+      for (const [path, data, width] of [
+        ['translation', translations, 3],
+        ['rotation', rotations, 4],
+      ] as const) {
+        const sampler =
+          samplers.push({ input, output: attribute(data, width), interpolation: 'LINEAR' }) - 1;
+        channels.push({ sampler, target: { node: id, path } });
+      }
+    }
+    animations.push({ name: clip.name, samplers, channels });
+  }
   const images: object[] = [],
     textures: object[] = [];
   const materials = record.surfaces.map((s) => {
@@ -174,6 +197,7 @@ export async function glb(record: RecordData) {
       generator: 'Kiln 2',
       extras: {
         recordSHA256,
+        ...(record.mechanism ? { mechanism: record.mechanism } : {}),
         ...(record.levels ? { levels: record.levels } : {}),
         ...(record.use ? { use: record.use } : {}),
       },
@@ -187,7 +211,7 @@ export async function glb(record: RecordData) {
     accessors,
     bufferViews,
     buffers: [{ byteLength: cursor }],
-    ...(channels.length ? { animations: [{ name: 'moves', samplers, channels }] } : {}),
+    ...(animations.length ? { animations } : {}),
   };
   const json = encoder.encode(JSON.stringify(doc)),
     length = aligned(json.length);

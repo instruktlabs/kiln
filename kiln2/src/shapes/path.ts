@@ -241,11 +241,14 @@ export function circle(at: Point, r: number, { from = '+z', gap = 0 } = {}) {
   const t = dir(from),
     x = transverse(t),
     y = new Vector3().crossVectors(t, x);
+  // Bound the sagitta to 0.12 mm on small holes. Keep four exact cardinal samples.
+  const sides =
+    4 * Math.max(3, Math.min(64, Math.ceil(Math.PI / (4 * Math.acos(1 - Math.min(0.00012 / r, 1))))));
   const line = outline(
-    Array.from({ length: 64 }, (_, i) =>
+    Array.from({ length: sides }, (_, i) =>
       vec(at)
-        .addScaledVector(x, r * Math.cos((tau * i) / 64))
-        .addScaledVector(y, r * Math.sin((tau * i) / 64)),
+        .addScaledVector(x, r * Math.cos((tau * i) / sides))
+        .addScaledVector(y, r * Math.sin((tau * i) / sides)),
     ),
     { from, gap },
   );

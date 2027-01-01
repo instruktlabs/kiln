@@ -50,7 +50,21 @@ function geometry(solid: Manifold) {
       c.fromBufferAttribute(attr, t[i + 2]);
       if (b.sub(a).cross(c.sub(a)).lengthSq() > 0) index.push(t[i], t[i + 1], t[i + 2]);
     }
-    g.setIndex(index);
+    if (index.length !== t.length) {
+      const used = new Set(index);
+      const remap = new Map<number, number>();
+      const positions: number[] = [],
+        normals: number[] = [];
+      for (let i = 0; i < attr.count; i++) {
+        if (!used.has(i)) continue;
+        remap.set(i, positions.length / 3);
+        positions.push(p[3 * i], p[3 * i + 1], p[3 * i + 2]);
+        normals.push(n[3 * i], n[3 * i + 1], n[3 * i + 2]);
+      }
+      g.setAttribute('position', new Float32BufferAttribute(positions, 3));
+      g.setAttribute('normal', new Float32BufferAttribute(normals, 3));
+      g.setIndex(index.map((i) => remap.get(i)!));
+    } else g.setIndex(index);
     return g;
   } finally {
     withNormals.delete();

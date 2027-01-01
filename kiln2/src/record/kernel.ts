@@ -97,7 +97,53 @@ function traced<A extends unknown[], B extends Field>(build: (...args: A) => B) 
     return form;
   };
 }
+function range(value: Section): Pair {
+  const result: Pair = typeof value === 'number' ? [0, value] : [value[0], value[1]];
+  if (!result.every(Number.isFinite) || result[0] === result[1])
+    throw Error('Choose two different finite endpoints.');
+  return result;
+}
+type Pin = { piece: Piece; axis: Line; turns: Pair };
+class Control {
+  alsoTurns: Pin[] = [];
+  constructor(
+    readonly piece: Piece,
+    readonly toward: Vector3,
+    readonly by: Pair,
+  ) {}
+  also(piece: Piece, { on, turns }: { on: Line; turns: Section }) {
+    if (!(on instanceof Line)) throw Error('Give the coupled turn a line for its axis.');
+    this.alsoTurns.push({ piece, axis: on, turns: range(turns) });
+    return this;
+  }
+}
 class Piece {
+  joints: { a: Piece; b: Piece; on: Piece; slides: boolean }[] = [];
+  drives: Control[] = [];
+  spins: Pin[] = [];
+  spin(piece: Piece, { on, turns = 360 }: { on: Line; turns?: Section }) {
+    if (!(on instanceof Line)) throw Error('Give the spin a line for its axis.');
+    const pin = { piece, axis: on, turns: range(turns) };
+    this.spins.push(pin);
+    return pin;
+  }
+  join(a: Piece, b: Piece, via: { on: Piece } | { slides: Piece }) {
+    const slides = 'slides' in via,
+      on = slides ? via.slides : via.on;
+    if (!(a instanceof Piece && b instanceof Piece && on instanceof Piece) || a === b)
+      throw Error('Join two distinct pieces at a joint.');
+    if (slides && !(on instanceof Line)) throw Error('A slide needs a line for its axis.');
+    this.joints.push({ a, b, on, slides });
+    return this;
+  }
+  drive(piece: Piece, { toward, by }: { toward: P | string; by: Section }) {
+    const d = dir(toward);
+    if (d.lengthSq() < 0.99) throw Error('A drive needs a direction.');
+    const control = new Control(piece, d, range(by));
+    this.drives.push(control);
+    return control;
+  }
+  template?: Piece;
   budget?: RecordData['use'];
   use(budget: NonNullable<RecordData['use']>) {
     for (const [key, n] of Object.entries(budget)) {
@@ -292,7 +338,7 @@ class Piece {
     }
     return piece;
   }
-  offer(places: Record<string, Piece | Loft | P | (Piece | P)[]>) {
+  offer(places: Record<string, Piece | Control | Loft | P | (Piece | P)[]>) {
     const one = (v: P | Piece) =>
       v instanceof Piece ? v : v instanceof Place ? v.clone() : new Place(vec(v));
     for (const [name, value] of Object.entries(places)) {
@@ -301,7 +347,7 @@ class Piece {
       this.offers.push(name);
       Object.defineProperty(this, name, {
         value:
-          value instanceof Loft
+          value instanceof Control || value instanceof Loft
             ? value
             : Array.isArray(value) && typeof value[0] !== 'number'
               ? (value as (Piece | P)[]).map(one)
@@ -529,14 +575,58 @@ function finish(root: unknown, draft: boolean) {
     if (n === undefined) throw Error('Reference to a piece outside this part.');
     return n;
   };
+  const templates = new Set<Piece>();
+  for (const piece of ids.keys()) {
+    let origin = piece.template;
+    while (origin && !templates.has(origin)) {
+      templates.add(origin);
+      origin = origin.template;
+    }
+  }
   for (const p of created)
-    if (!p.parent && !ids.has(p)) {
+    if (!p.parent && !ids.has(p) && !templates.has(p)) {
       record.unused.push({
         name: p.name || (p instanceof Line && p.geometry instanceof BoxGeometry ? 'bar' : 'piece'),
         source: p.source,
       });
     }
+  const mechanism: NonNullable<RecordData['mechanism']> = { joints: [], drives: [], spins: [] };
+  const movers = new Set<Piece>();
+  for (const p of ids.keys()) for (const j of p.joints) movers.add(j.a);
+  function shaft({ piece, axis, turns }: Pin) {
+    index(axis);
+    return {
+      id: index(piece),
+      at: xyz(axis.along(0.5)),
+      axis: xyz(vec(axis.end).sub(axis.start).normalize()),
+      turns,
+    };
+  }
   for (const [p, id] of ids) {
+    for (const { a, b, on, slides } of p.joints) {
+      index(on);
+      const pin = on instanceof Line;
+      mechanism.joints.push({
+        a: index(a),
+        b: index(b),
+        at: xyz(pin ? on.along(0.5) : on.mid),
+        kind: slides ? 'slide' : pin ? 'pin' : 'ball',
+        ...(pin ? { axis: xyz(vec(on.end).sub(on.start).normalize()) } : {}),
+      });
+    }
+    for (const spin of p.spins) mechanism.spins.push(shaft(spin));
+    for (const d of p.drives) {
+      let carrier: Piece | undefined = d.piece;
+      while (carrier && !movers.has(carrier)) carrier = carrier.parent;
+      if (!carrier) throw Error('Join the moving part before driving it.');
+      mechanism.drives.push({
+        id: index(carrier),
+        at: xyz(d.piece.mid),
+        toward: xyz(vec(d.toward).transformDirection(p.world)),
+        by: d.by,
+        also: d.alsoTurns.map(shaft),
+      });
+    }
     for (const owner of p.touches)
       if (ids.has(owner)) record.joins.push({ a: id, b: index(owner), surface: true });
     for (const other of p.fitted)
@@ -553,15 +643,37 @@ function finish(root: unknown, draft: boolean) {
       });
     for (const c of p.clears) record.clears.push({ a: c.a.map(index), b: c.b.map(index), gap: c.gap });
   }
+  if (mechanism.joints.length || mechanism.spins.length || mechanism.drives.length)
+    record.mechanism = mechanism;
   return record;
 }
-for (const cls of [Piece, Line]) {
+for (const cls of [Piece, Line, Control]) {
   Object.freeze(cls.prototype);
   Object.freeze(cls);
 }
 function turned(rows: Pair[], ink?: Ink, { sides = 32 } = {}) {
+  if (
+    rows.length < 2 ||
+    rows.some(([x, y]) => x < 0 || !Number.isFinite(x + y)) ||
+    !Number.isInteger(sides) ||
+    sides < 3 ||
+    sides > 4096
+  )
+    throw Error('Use a finite profile with nonnegative radii and at least three sides.');
+  const profile = rows.slice();
+  const a = rows[0],
+    b = rows[rows.length - 1];
+  if (a[0] !== b[0] || a[1] !== b[1]) {
+    if (a[0]) profile.unshift([0, a[1]]);
+    if (b[0]) profile.push([0, b[1]]);
+  }
+  let area = 0;
+  for (let i = 1; i < profile.length; i++)
+    area += profile[i - 1][0] * profile[i][1] - profile[i][0] * profile[i - 1][1];
+  if (Math.abs(area) < 1e-16) throw Error('Give the turned profile a nonzero cross section.');
+  if (area < 0) profile.reverse();
   const g = new LatheGeometry(
-    rows.map(([r, y]) => new Vector2(r, y)),
+    profile.map(([r, y]) => new Vector2(r, y)),
     sides,
   );
   // A lathe emits a collapsed triangle in every quad whose end touches the axis.
@@ -688,7 +800,24 @@ function copyTree(item: Piece | Field, flip: boolean, uneven = 0) {
     return t;
   }
   const root = copy(item);
+  root.template = item;
   const ref = (p: Piece) => copies.get(p) ?? p;
+  const controls = new Map<Control, Control>();
+  const pin = ({ piece, axis, turns }: Pin): Pin => ({
+    piece: ref(piece),
+    axis: ref(axis) as Line,
+    turns: flip ? [-turns[0], -turns[1]] : [...turns],
+  });
+  for (const [p, t] of copies) {
+    t.joints = p.joints.map((j) => ({ a: ref(j.a), b: ref(j.b), on: ref(j.on), slides: j.slides }));
+    t.spins = p.spins.map(pin);
+    t.drives = p.drives.map((d) => {
+      const c = new Control(ref(d.piece), point(d.toward), [...d.by]);
+      c.alsoTurns = d.alsoTurns.map(pin);
+      controls.set(d, c);
+      return c;
+    });
+  }
   for (const [p, t] of copies) {
     t.anchors = p.anchors.map(ref);
     t.targets = p.targets.map(ref);
@@ -706,7 +835,16 @@ function copyTree(item: Piece | Field, flip: boolean, uneven = 0) {
       const v = Reflect.get(p, name);
       const map = (a: Piece | Place) =>
         a instanceof Piece ? ref(a) : new Place(point(a), point(a.face));
-      t.offer({ [name]: v instanceof Loft ? v : Array.isArray(v) ? v.map(map) : map(v) });
+      t.offer({
+        [name]:
+          v instanceof Control
+            ? (controls.get(v) ?? v)
+            : v instanceof Loft
+              ? v
+              : Array.isArray(v)
+                ? v.map(map)
+                : map(v),
+      });
     }
   }
   return root;

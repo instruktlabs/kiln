@@ -35,7 +35,14 @@ export interface Thing {
   shape?: number;
   surface?: number;
 }
+export type Shaft = { id: number; at: V; axis: V; turns: Pair };
+export interface Mechanism {
+  joints: { a: number; b: number; at: V; axis?: V; kind: 'slide' | 'pin' | 'ball' }[];
+  drives: { id: number; at: V; toward: V; by: Pair; also: Shaft[] }[];
+  spins: Shaft[];
+}
 export interface RecordData {
+  mechanism?: Mechanism;
   use?: { close?: number; seen?: number; triangles?: number; megabytes?: number };
   levels?: { name: string; distance: number }[];
   draft: boolean;

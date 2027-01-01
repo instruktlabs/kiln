@@ -59,7 +59,7 @@ export function relief(
     const sink = Math.min(0.002, high * 0.2);
     const g = new ExtrudeGeometry(new Shape(poly), {
       depth: high + sink - 2 * rounding,
-      steps: 4,
+      steps: 1,
       bevelEnabled: rounding > 0,
       bevelSegments: 2,
       bevelThickness: rounding,
@@ -78,15 +78,17 @@ export function relief(
       );
     };
     function facet(a: Vector3, b: Vector3, c: Vector3, depth: number) {
-      if (depth && Math.max(a.distanceTo(b), b.distanceTo(c), c.distanceTo(a)) > 0.026) {
-        const ab = a.clone().lerp(b, 0.5),
-          bc = b.clone().lerp(c, 0.5),
-          ca = c.clone().lerp(a, 0.5);
-
-        facet(a, ab, ca, depth - 1);
-        facet(ab, b, bc, depth - 1);
-        facet(ca, bc, c, depth - 1);
-        facet(ab, bc, ca, depth - 1);
+      // Split only long edges in the unrolled plane. Splitting the height
+      // again on each pass wastes faces on the flat wall of every lug.
+      const ab = (a.x - b.x) ** 2 + (a.y - b.y) ** 2,
+        bc = (b.x - c.x) ** 2 + (b.y - c.y) ** 2,
+        ca = (c.x - a.x) ** 2 + (c.y - a.y) ** 2;
+      const longest = Math.max(ab, bc, ca);
+      if (depth && longest > 0.031 ** 2) {
+        const [u, v, w] = longest === ab ? [a, b, c] : longest === bc ? [b, c, a] : [c, a, b];
+        const m = u.clone().lerp(v, 0.5);
+        facet(u, m, w, depth - 1);
+        facet(m, v, w, depth - 1);
       } else {
         a = locate(a.x, a.y, a.z);
         b = locate(b.x, b.y, b.z);
@@ -95,7 +97,7 @@ export function relief(
           p.push(...a.toArray(), ...b.toArray(), ...c.toArray());
       }
     }
-    for (let i = 0; i < attr.count; i += 3) facet(map(i), map(i + 1), map(i + 2), 2);
+    for (let i = 0; i < attr.count; i += 3) facet(map(i), map(i + 1), map(i + 2), 7);
   }
   const result = new BufferGeometry().setAttribute('position', new Float32BufferAttribute(p, 3));
   result.computeVertexNormals();

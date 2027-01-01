@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildArtifact } from '../lib/host/artifact.js';
+import { buildBuggy } from '../scenes/north-road/buggy/build-buggy.mjs';
 import { buildCastle } from '../scenes/north-road/castle/build-castle.mjs';
 import { settlement } from '../scenes/north-road/castle/settlement.mjs';
 import { buildCrowd } from '../scenes/north-road/pictures/build-crowd.mjs';
@@ -44,4 +45,13 @@ export async function town(media) {
   const meshes = await crowdMeshes();
   await buildCrowd(join(media, 'crowd', 'pictures'));
   return meshes;
+}
+
+export async function vehicle(destination, root = examples) {
+  const parts = new Map();
+  for (const name of ['buggy', 'pedals']) {
+    const { fileBytes } = await model('buggy', name, {}, root);
+    parts.set(name, Buffer.from(fileBytes));
+  }
+  return buildBuggy(parts, destination);
 }

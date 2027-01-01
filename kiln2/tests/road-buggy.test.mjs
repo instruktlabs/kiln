@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { BufferGeometry, Float32BufferAttribute, Group, Mesh } from 'three';
+import { inspectFit } from '../lib/check/fit.js';
 import { execute } from '../lib/host/node.js';
 import { sideGate } from '../scenes/north-road/buggy/gate.js';
 
@@ -59,3 +60,15 @@ test('the actual buggy assembly places all four wheels from local coordinates', 
     [-0.755, 0.36, -1.15],
   ]);
 });
+
+for (const name of ['lamp', 'engine']) {
+  test('the ' + name + ' has physical support for every separate part', async () => {
+    const files = Object.fromEntries(
+      [name, 'materials'].map((f) => [f + '.js', readFileSync('examples/buggy/' + f + '.js', 'utf8')]),
+    );
+    const { value, issues } = await execute({ entry: name + '.js', files, draft: false });
+    assert.deepEqual(issues, []);
+    const result = inspectFit(value);
+    assert.deepEqual(result.faults, []);
+  });
+}

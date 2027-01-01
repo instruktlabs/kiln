@@ -46,3 +46,13 @@ test('crowd skinning consumes the verified Kiln meshes with exact vertex corresp
   levels[0].indices[0] += 1;
   assert.throws(() => makeRig(levels), /triangle/);
 });
+
+test('the vehicle build refuses to substitute a cached GLB when its program is missing', async (t) => {
+  const { vehicle } = await import('../tools/road-art.mjs');
+  const d = await mkdtemp(join(tmpdir(), 'car-source-'));
+  t.after(() => rm(d, { force: true, recursive: true }));
+  await writeFile(join(d, 'buggy-web.glb'), 'stale');
+  assert.equal(typeof vehicle, 'function');
+  await assert.rejects(vehicle(d, d), /buggy/);
+  assert.equal(await readFile(join(d, 'buggy-web.glb'), 'utf8'), 'stale');
+});

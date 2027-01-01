@@ -161,6 +161,11 @@ export function wheel({ radius = 0.36, tread = 0.015 } = {}) {
     turned(
       [
         [0.033, -0.06],
+        // The hub flange bears against the inner edge of the pressed disc.
+        [0.033, 0.022],
+        [0.048, 0.022],
+        [0.048, 0.0345],
+        [0.033, 0.0345],
         [0.033, 0.056],
         [0.028, 0.064],
         [0, 0.065],

@@ -1,5 +1,5 @@
 // A round lamp, drawn looking up: y is the way it shines, and its rim lies at 0.
-import { ball, part, turned } from 'kiln';
+import { ball, part, rod, turned } from 'kiln';
 import { chrome, glass, light } from './materials.js';
 
 export function lamp({ r = 0.066 } = {}) {
@@ -23,6 +23,8 @@ export function lamp({ r = 0.066 } = {}) {
       { sides: 96 },
     ),
   );
+  // The bulb is held in a socket through the back of the reflector.
+  lamp.add(rod([0, -0.064, 0], [0, -0.032, 0], 0.006, chrome, { sides: 12 }));
   lamp.add(ball([0, -0.029, 0], 0.011, light));
   lamp.add(
     turned(

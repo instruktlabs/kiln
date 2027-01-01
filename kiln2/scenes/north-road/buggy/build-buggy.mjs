@@ -153,18 +153,25 @@ async function writer(paints) {
       emissiveTexture: { index: 0 },
     },
   );
-  function accessor(array, width, mode, bounds = false) {
+  function accessor(array, width, mode, bounds = false, bits = 0) {
     const bytes = new Uint8Array(array.buffer, array.byteOffset, array.byteLength);
     const count = array.length / width,
       byteStride = width * array.BYTES_PER_ELEMENT;
     let view;
     if (mode) {
-      const enc = MeshoptEncoder.encodeGltfBuffer(bytes, count, byteStride, mode);
+      // Float positions lie on a 1/65536 m grid. Leave the refitted wire
+      // positions alone to retain exact end coordinates and accessor bounds.
+      const filtered = bits
+        ? MeshoptEncoder.encodeFilterExp(array, count, byteStride, bits, 'SharedComponent')
+        : bytes;
+      const enc = MeshoptEncoder.encodeGltfBuffer(filtered, count, byteStride, mode);
       view = {
         buffer: 1,
         byteOffset: decoded,
         byteLength: bytes.length,
-        extensions: { [ext]: { ...append(enc), byteStride, count, mode } },
+        extensions: {
+          [ext]: { ...append(enc), byteStride, count, mode, filter: bits ? 'EXPONENTIAL' : undefined },
+        },
       };
       if (mode === 'ATTRIBUTES') view.byteStride = byteStride;
       decoded += align(bytes.length);
@@ -219,7 +226,21 @@ async function writer(paints) {
       ['TEXCOORD_0', 'uv'],
     ]) {
       if (a[key])
-        attributes[id] = accessor(a[key].array, a[key].itemSize, 'ATTRIBUTES', id === 'POSITION');
+        attributes[id] = accessor(
+          a[key].array,
+          a[key].itemSize,
+          'ATTRIBUTES',
+          id === 'POSITION',
+          id === 'POSITION'
+            ? geom.morphAttributes.position
+              ? 0
+              : 19
+            : id === 'TEXCOORD_0'
+              ? 0
+              : id === 'TANGENT'
+                ? 15
+                : 16,
+        );
     }
     const prim = {
       attributes,
@@ -405,17 +426,21 @@ function pieceGeometry(o, base, paint, count, moving) {
       indices[k + 1] = tmp;
     }
   if (indices.length >= 600) {
+    // Bonnet and pressed wheel discs showed ripples at seams in the close
+    // views. Preserve the normals there, even when the triangle count rises.
+    const reflect = ['a83a12', 'a9a7a0', '45555a'].includes(o.material.color.getHexString());
+    const w = reflect ? 0.1 : 0.002;
     [indices] = MeshoptSimplifier.simplifyWithAttributes(
       indices,
       position.array,
       3,
       normal.array,
       3,
-      [0.001, 0.001, 0.001],
+      [w, w, w],
       null,
-      Math.floor((indices.length * 0.45) / 3) * 3,
-      0.0004,
-      ['ErrorAbsolute', 'PreserveFolds'],
+      Math.floor((indices.length * 0.25) / 3) * 3,
+      reflect ? 0.00013 : 0.0004,
+      reflect ? ['ErrorAbsolute', 'PreserveFolds'] : ['ErrorAbsolute', 'PreserveFolds', 'Permissive'],
     );
   }
   const [remap, n] = MeshoptEncoder.reorderMesh(indices, true, true);

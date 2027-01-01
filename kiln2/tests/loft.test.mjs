@@ -81,3 +81,55 @@ test('pressed seat and softened rolls export without zero-area faces', async () 
   const stats = await normals(Buffer.from(await glb(r)));
   assert.equal(stats.degenerate, 0);
 });
+
+test('a rounded mesh drops orphan normals when a face collapses at file precision', async () => {
+  const r = await buggyPiece('seat');
+  for (const s of r.shapes) assert.equal(new Set(s.indices).size, s.normals.length / 3);
+});
+test('small brake holes and tread detail scale to the wheel, with the tread at the specified radius', async () => {
+  const r = await buggyPiece('wheel');
+  const brake = r.shapes[r.things.find((t) => t.name === 'brake').shape];
+  assert(brake.indices.length / 3 < 11000);
+  const tread = r.shapes[r.things.find((t) => t.source.line === 73 && t.shape !== undefined).shape];
+  assert(tread.indices.length / 3 < 1800);
+  const distances = all(tread, (x, y, z) => Math.hypot(x, z));
+  assert(Math.abs(Math.max(...distances) - 0.36) < 0.001);
+  const stats = await normals(Buffer.from(await glb(r)));
+  assert.equal(stats.degenerate, 0);
+  assert.equal(stats.reversed, 0);
+});
+
+test('open lathe stock gets two flat end caps and reversed profiles face outward', async () => {
+  const v = await make("return turned([[.4,1],[.4,0]],'#b45',{sides:12})");
+  const s = v.shapes[0];
+  assert.equal(s.indices.length / 3, 48);
+  for (let i = 0; i < s.positions.length; i += 3) {
+    const [x, y, z] = s.positions.slice(i, i + 3),
+      [a, b, c] = s.normals.slice(i, i + 3);
+    assert(x * a + (y - 0.5) * b + z * c > 0);
+  }
+});
+
+test('the wing support passes underneath the valley of the bonnet', async () => {
+  const r = await buggyPiece('body');
+  for (const side of [-1, 1]) {
+    const heights = [];
+    for (const t of r.things) {
+      if (t.shape === undefined || t.source.file !== 'body.js') continue;
+      const s = r.shapes[t.shape];
+      if (t.name !== 'wingStay' && !(s.rod && Math.abs(s.rod - 0.007) < 1e-7)) continue;
+      const m = t.matrix;
+      const xy = all(s, (x, y, z) => [
+        side * (x * m[0] + y * m[4] + z * m[8] + m[12]) - 0.498,
+        x * m[1] + y * m[5] + z * m[9] + m[13],
+      ]);
+      for (let i = 0; i < s.indices.length; i++) {
+        const [x, y] = xy[s.indices[i]],
+          [u, v] = xy[s.indices[i % 3 === 2 ? i - 2 : i + 1]];
+        if (x * u <= 0 && x !== u) heights.push(y - (x * (v - y)) / (u - x));
+      }
+    }
+    assert(heights.length > 0);
+    assert(Math.max(...heights) < 0.795, 'a brace protrudes above the wing');
+  }
+});

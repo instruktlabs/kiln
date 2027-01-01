@@ -63,3 +63,13 @@ test('a mirrored soft limb keeps its stations and reflects the sampling field', 
  return soft(b,'#fac',{detail:.035})`);
   assert(Math.max(...m.shapes[0].positions.filter((_, i) => i % 3 === 0)) < 0);
 });
+
+test('a template is used by its placed copies but an unrelated unused original still counts', async () => {
+  const v = await make(
+    'const p=part(),template=box([1,1,1]),lost=box([2,2,2]);p.add(another(template));return p',
+  );
+  assert.deepEqual(
+    v.unused.map((u) => u.name),
+    ['lost'],
+  );
+});

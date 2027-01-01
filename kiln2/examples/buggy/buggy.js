@@ -37,11 +37,16 @@ export function buggy({ track = 1.51, base = 2.3, high = 0.36 } = {}) {
     buggy.add(
       rod(
         chassis.tower.along({ x: s * 0.25 }),
-        shell.nose.surface([s * 0.25, 0.5, 1.138], '+y').out(-0.004),
+        shell.nose.surface([s * 0.25, 0.5, 1.138], '+y').out(-0.0006),
         0.008,
         steel,
       ),
     ); // the bonnet rests on these
+  }
+  // Forward and rear engine stays rise off the transverse frame tubes.
+  for (const s of [-1, 1]) {
+    buggy.add(rod([s * 0.115, 0.225, -0.82], [s * 0.045, 0.389, -0.967], 0.012, steel));
+    buggy.add(rod([s * 0.125, 0.225, -1.44], [s * 0.045, 0.393, -1.164], 0.012, steel));
   }
   buggy.add(engine(), { at: [0, 0.45, -1.06] });
 
