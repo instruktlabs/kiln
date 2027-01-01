@@ -45,9 +45,9 @@
     "sharp": "0.35.5",
     "subset-font": "2.9.0",
     "typescript": "6.0.3",
-    "vite": "8.3.6"
+    "vite": "8.3.7"
   },
   "overrides": {
-    "vite": "8.3.6"
+    "vite": "8.3.7"
   }
 }
