@@ -8,7 +8,7 @@ on:
         required: true
         type: string
       sha256:
-        description: Reviewed SHA-256 of its node-package-candidate tarball
+        description: Reviewed SHA-256 of its kiln2-candidate tarball
         required: true
         type: string
       mode:
@@ -27,6 +27,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
+  RELEASE_PROFILE: kiln2
   CI_RUN_ID: ${{ inputs.ci_run_id }}
   CANDIDATE_SHA256: ${{ inputs.sha256 }}
   RELEASE_MODE: ${{ inputs.mode }}
