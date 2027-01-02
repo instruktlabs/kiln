@@ -1,3 +1,4 @@
+import { Matrix4 } from 'three';
 import { mechanismClips } from '../moves/clips.js';
 import { png } from '../picture/png.js';
 import type { Finish, RecordData } from '../record/data.js';
@@ -51,6 +52,7 @@ function material(s: Finish, texture?: number, normal?: number, orm?: number) {
   };
 }
 interface Node {
+  skin?: number;
   name: string;
   matrix?: number[];
   children?: number[];
@@ -66,16 +68,18 @@ export async function glb(record: RecordData) {
     accessors: object[] = [],
     meshes: object[] = [];
   let cursor = 0;
-  function attribute(data: number[], size: number, target?: number, extents = false) {
+  function attribute(data: number[], size: number, target?: number, extents = false, joints = false) {
     if (!data.length || data.length % size || !data.every(Number.isFinite))
       throw Error('Incomplete or non-finite geometry.');
     const indices = target === 34963;
-    const array = indices
-      ? data.some((i) => i >= 65535)
-        ? Uint32Array.from(data)
-        : Uint16Array.from(data)
-      : Float32Array.from(data);
-    const componentType = indices ? (array.BYTES_PER_ELEMENT === 2 ? 5123 : 5125) : 5126;
+    const array = joints
+      ? Uint16Array.from(data)
+      : indices
+        ? data.some((i) => i >= 65535)
+          ? Uint32Array.from(data)
+          : Uint16Array.from(data)
+        : Float32Array.from(data);
+    const componentType = indices || joints ? (array.BYTES_PER_ELEMENT === 2 ? 5123 : 5125) : 5126;
     const bufferView =
       bufferViews.push({ buffer: 0, byteOffset: cursor, byteLength: array.byteLength, target }) - 1;
     const min = Array(size).fill(Infinity),
@@ -93,10 +97,16 @@ export async function glb(record: RecordData) {
         bufferView,
         componentType,
         count: array.length / size,
-        type: ['', 'SCALAR', 'VEC2', 'VEC3', 'VEC4'][size],
+        type: size === 16 ? 'MAT4' : ['', 'SCALAR', 'VEC2', 'VEC3', 'VEC4'][size],
         ...(extents ? { min, max } : {}),
       }) - 1
     );
+  }
+  const skins: object[] = [];
+  const rest: Matrix4[] = [];
+  for (const t of record.things) {
+    const m = new Matrix4().fromArray(t.matrix);
+    rest.push(t.parent < 0 ? m : m.premultiply(rest[t.parent]));
   }
   const shapes = record.shapes.map((s) => {
     if (
@@ -108,6 +118,12 @@ export async function glb(record: RecordData) {
     return {
       attributes: {
         ...(s.tangents ? { TANGENT: attribute(s.tangents, 4, 34962) } : {}),
+        ...(s.skin
+          ? {
+              JOINTS_0: attribute(s.skin.joints, 4, 34962, false, true),
+              WEIGHTS_0: attribute(s.skin.weights, 4, 34962),
+            }
+          : {}),
         POSITION: attribute(s.positions, 3, 34962, true),
         NORMAL: attribute(s.normals, 3, 34962),
         ...(s.colors ? { COLOR_0: attribute(s.colors, 3, 34962) } : {}),
@@ -132,6 +148,14 @@ export async function glb(record: RecordData) {
     }
     return node;
   });
+  for (const [id, t] of record.things.entries()) {
+    const skin = t.shape === undefined ? undefined : record.shapes[t.shape].skin;
+    if (!skin) continue;
+    const inverse = skin.bones.flatMap((i) => rest[i].clone().invert().multiply(rest[id]).toArray());
+    const node = nodes[id];
+    delete node.matrix;
+    node.skin = skins.push({ joints: skin.bones, inverseBindMatrices: attribute(inverse, 16) }) - 1;
+  }
   const samplers: object[] = [],
     channels: object[] = [];
   const times = record.moves.length ? attribute([0, 1, 2], 1, undefined, true) : 0;
@@ -148,7 +172,7 @@ export async function glb(record: RecordData) {
       const sampler = samplers.push({ input: times, output, interpolation: 'LINEAR' }) - 1;
       channels.push({ sampler, target: { node: outer, path: 'rotation' } });
     }
-    if (t.parent < 0) roots.push(outer);
+    if (t.parent < 0 || nodes[i].skin !== undefined) roots.push(outer);
     else {
       const parent = nodes[t.parent];
       parent.children ??= [];
@@ -157,7 +181,7 @@ export async function glb(record: RecordData) {
   }
   for (const n of nodes) if (n.matrix?.every((v, i) => v === (i % 5 === 0 ? 1 : 0))) delete n.matrix;
   const animations = channels.length ? [{ name: 'moves', samplers, channels }] : [];
-  for (const clip of mechanismClips(record)) {
+  for (const clip of [...mechanismClips(record), ...(record.clips ?? [])]) {
     const input = attribute(clip.times, 1, undefined, true);
     const samplers: object[] = [],
       channels: object[] = [];
@@ -216,6 +240,7 @@ export async function glb(record: RecordData) {
     scenes: [{ nodes: roots }],
     nodes,
     meshes,
+    ...(skins.length ? { skins } : {}),
     materials,
     ...(images.length ? { images, textures } : {}),
     accessors,

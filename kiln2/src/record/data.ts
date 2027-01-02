@@ -1,6 +1,7 @@
 export type V = [number, number, number];
 export type Pair = [number, number];
 export interface Shape {
+  skin?: { joints: number[]; weights: number[]; bones: number[] };
   colors?: number[];
   wind?: number[];
   box?: boolean;
@@ -52,6 +53,12 @@ export interface Mechanism {
   spins: Shaft[];
 }
 export interface RecordData {
+  clips?: {
+    name: string;
+    times: number[];
+    tracks: { id: number; translations: number[]; rotations: number[] }[];
+    options: object;
+  }[];
   sway?: { top: number; boughs: number; leaves: number };
   mechanism?: Mechanism;
   use?: { close?: number; seen?: number; triangles?: number; megabytes?: number };

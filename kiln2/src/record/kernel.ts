@@ -5,6 +5,9 @@ import { cover, dir, Place, vec, type Wrap } from '../forms/cover.js';
 import { blend, egg, type Field, grow, limb, strand, without } from '../forms/field.js';
 import { sheetMesh } from '../forms/sheet.js';
 import { timber } from '../forms/wood.js';
+import { Key, keyClip, type Options, type Rows, type Turn } from '../moves/keys.js';
+import { anatomy, type Segment } from '../people/anatomy.js';
+import { bind, surface as skinBody } from '../people/surface.js';
 import { relief } from '../shapes/emboss.js';
 import { Loft, loft, pressed, region } from '../shapes/loft.js';
 import { ownMesh, random } from '../shapes/mesh.js';
@@ -22,6 +25,7 @@ import {
 } from '../shapes/path.js';
 import { cut, round, skin } from '../shapes/solid.js';
 import { mix, smoothstep } from '../surface/grain.js';
+import { looks } from '../surface/looks.js';
 import { neighbours } from '../surface/open.js';
 import { type Coat, finishSurface, layer, namePaint, paint } from '../surface/paint.js';
 import * as available from './three.js';
@@ -54,6 +58,7 @@ type P = V | Vector3;
 type Ink = Finish | string;
 type Bounds = { x: Pair; y: Pair; z: Pair };
 type Where = {
+  with?: Piece;
   as?: string;
   ground?: boolean;
   turn?: Partial<Record<'x' | 'y' | 'z', number>>;
@@ -123,6 +128,22 @@ class Control {
   }
 }
 class Piece {
+  follows?: Piece;
+  binding?: { bones: Bone[]; joints: number[]; weights: number[] };
+  keys: { name: string; rows: Rows<Piece>; options: Options }[] = [];
+  to(value: P | number | Turn, turn: Turn = {}) {
+    return new Key<Piece>(this, value, turn);
+  }
+  stays() {
+    return this.to(0);
+  }
+  clip(name: string, rows: Rows<Piece>, options: Options = {}) {
+    if (!name || this.keys.some((c) => c.name === name)) throw Error('Give each clip its own name.');
+    if (options.mirrored) throw Error('Mirrored motion needs paired joints.');
+    this.keys.push({ name, rows, options });
+    return this;
+  }
+
   joints: { a: Piece; b: Piece; on: Piece; slides: boolean }[] = [];
   drives: Control[] = [];
   spins: Pin[] = [];
@@ -324,6 +345,7 @@ class Piece {
       piece.name = w.as;
       piece.explicit = true;
     }
+    if (w.with) piece.follows = w.with;
     if (w.into) piece.targets = [w.into].flat();
     this.children.push(piece);
     piece.parent = this;
@@ -439,6 +461,117 @@ class Line extends Piece {
     anchors.set(p, this);
     return p;
   }
+}
+class Bone extends Piece {
+  readonly long: number;
+  readonly delta: Vector3;
+  constructor(from: P, to: P) {
+    super();
+    this.delta = vec(to).sub(vec(from));
+    this.long = positive(this.delta.length());
+    this.matrix.setPosition(vec(from));
+  }
+  get start() {
+    return this.along(0);
+  }
+  get end() {
+    return this.along(1);
+  }
+  along(station: Station, options?: { round?: number; lean?: number }) {
+    const m = this.world;
+    return route([new Vector3().applyMatrix4(m), this.delta.clone().applyMatrix4(m)]).along(
+      station,
+      options,
+    );
+  }
+}
+function chain(
+  from: P,
+  way: P | string,
+  lengths: number[],
+  { curl = 0, toward = '-z' }: { curl?: number; toward?: string | P } = {},
+) {
+  const axis = dir(way),
+    bend = axis.clone().cross(dir(toward));
+  if (curl && bend.lengthSq() < 1e-10) throw Error('Choose a curl direction across the bone.');
+  const result: Bone[] = [];
+  const p = vec(from);
+  for (const length of lengths) {
+    const next = p.clone().addScaledVector(axis, positive(length));
+    const bone = new Bone(p, next);
+    if (result.length) bone.follows = result[result.length - 1];
+    result.push(bone);
+    p.copy(next);
+    axis.applyAxisAngle(bend.normalize(), rad * curl);
+  }
+  return result;
+}
+function body({ age = 36, female = false, build = 1 } = {}) {
+  if (!Number.isFinite(age) || age < 0 || !Number.isFinite(build) || build <= 0)
+    throw Error('Choose a positive build and a finite age.');
+  const { links, flesh, torso } = anatomy();
+  const root = new Piece(),
+    bones: Bone[] = [],
+    map = new Map<Segment, Bone>();
+  const byName: Record<string, Bone> = Object.create(null);
+  const shape = skinBody(flesh, 0.011);
+  const gain = 1 + Math.max(-0.1, Math.min(0.1, (age - 36) * 0.001));
+  const wide = (y: number) =>
+    gain * build * (female ? 1.075 - 0.22 * Math.min(1, Math.max(0, (y - 0.94) / 0.45)) : 1);
+  const p = shape.getAttribute('position');
+  for (let i = 0; i < p.count; i++)
+    p.setXYZ(i, p.getX(i) * wide(p.getY(i)), p.getY(i), p.getZ(i) * gain * build);
+  shape.computeVertexNormals();
+  function sized(f: Field): Field {
+    const bounds = f.bounds.clone();
+    const x = Math.max(wide(0.94), wide(1.4));
+    bounds.min.multiply(new Vector3(x, 1, gain * build));
+    bounds.max.multiply(new Vector3(x, 1, gain * build));
+    return {
+      form: true,
+      bounds,
+      sample: (x, y, z) =>
+        f.sample(x / wide(y), y, z / (gain * build)) * Math.min(1, wide(y), gain * build),
+    };
+  }
+  const position = (p: Place) => new Vector3(p.x * wide(p.y), p.y, p.z * gain * build);
+  for (const link of links) {
+    const b = root.add(new Bone(position(link.start), position(link.end)), { as: link.name });
+    if (link.parent) b.follows = map.get(link.parent)!;
+    byName[link.name] = b;
+    bones.push(b);
+    map.set(link, b);
+  }
+  const skin = root.add(new Piece(shape, '#ac7659'), { as: 'flesh' });
+  skin.binding = {
+    bones,
+    ...bind(
+      shape,
+      links.map((l, i) => ({ ...l, start: bones[i].start, end: bones[i].end, long: bones[i].long })),
+    ),
+  };
+  const arm = (prefix: string) => ({
+    upper: byName[prefix + 'upper'],
+    fore: byName[prefix + 'fore'],
+    hand: byName[prefix + 'palm'],
+  });
+  const leg = (prefix: string) => ({
+    thigh: byName[prefix + 'thigh'],
+    shin: byName[prefix + 'shin'],
+    foot: byName[prefix + 'foot'],
+  });
+  return Object.assign(root, {
+    hips: byName.hips,
+    chest: byName.chest,
+    neck: byName.neck,
+    leftArm: arm(''),
+    rightArm: arm('right_'),
+    leftLeg: leg(''),
+    rightLeg: leg('right_'),
+    flesh: skin,
+    form: sized(flesh),
+    torso: sized(torso),
+  });
 }
 function routed(g: BufferGeometry, points: Vector3[], ink?: Ink) {
   const piece = new Piece(g, ink);
@@ -571,6 +704,16 @@ function finish(root: unknown, draft: boolean) {
     const t = { name, parent, source: p.source, matrix: p.matrix.toArray() };
     if (p.geometry) {
       const data = shape(p.geometry);
+      if (p.binding)
+        data.skin = {
+          joints: p.binding.joints,
+          weights: p.binding.weights,
+          bones: p.binding.bones.map((b) => {
+            const i = ids.get(b);
+            if (i === undefined) throw Error('Add the skeleton before its skin.');
+            return i;
+          }),
+        };
       if (p.cardPaint) {
         for (const [key, attr] of [
           ['colors', 'color'],
@@ -604,6 +747,19 @@ function finish(root: unknown, draft: boolean) {
     if (n === undefined) throw Error('Reference to a piece outside this part.');
     return n;
   };
+  for (const [p, id] of ids) {
+    if (!p.follows) continue;
+    const parent = index(p.follows);
+    if (parent >= id) throw Error('Add the supporting joint before its attachment.');
+    const t = record.things[id];
+    t.parent = parent;
+    t.matrix = p.follows.world.invert().multiply(p.world).toArray();
+  }
+  for (const p of ids.keys())
+    for (const c of p.keys) {
+      record.clips ??= [];
+      record.clips.push(keyClip(c.name, c.rows, c.options, record, index));
+    }
   const templates = new Set<Piece>();
   for (const piece of ids.keys()) {
     let origin = piece.template;
@@ -978,6 +1134,8 @@ function scatter(
   return piece;
 }
 const kiln = Object.freeze({
+  bone: (from: P, to: P) => new Bone(from, to),
+  chain,
   sheet: (edge: number[][], ink: Ink, how?: Parameters<typeof sheetMesh>[1]) =>
     new Piece(sheetMesh(edge, how), ink),
   card,
@@ -1044,6 +1202,8 @@ export const engine = {
   },
   packages: Object.assign(Object.create(null), {
     kiln,
+    'kiln/looks': looks,
+    'kiln/people': Object.freeze({ body }),
     three: Object.freeze({ ...available }),
   }),
   finish,

@@ -6,11 +6,14 @@ import {
   LinearFilter,
   LinearMipmapLinearFilter,
   LoadingManager,
+  LoopOnce,
   Matrix3,
   Mesh,
   RepeatWrapping,
   RGBFormat,
+  SkinnedMesh,
   Vector3,
+  Vector4,
 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { png, readSheet } from './png.js';
@@ -83,7 +86,12 @@ export async function loadModel(bytes: Uint8Array, seconds: number, rgba = false
   const { scene, animations } = await loader.parseAsync(Uint8Array.from(bytes).buffer, '');
   if (seconds && animations.length) {
     const m = new AnimationMixer(scene);
-    m.clipAction(animations[0]).play();
+    const action = m.clipAction(animations[0]);
+    if (seconds === animations[0].duration) {
+      action.setLoop(LoopOnce, 1);
+      action.clampWhenFinished = true;
+    }
+    action.play();
     m.setTime(seconds);
   }
   scene.updateMatrixWorld(true);
@@ -148,6 +156,13 @@ export async function picture(
       uv = g.getAttribute('uv');
     const ink: Color = mesh.material.color.clone().convertLinearToSRGB();
     if (view.clay) ink.setRGB(0.76, 0.744, 0.71);
+    const direction = (i: number, d: Vector3) => {
+      if (mesh instanceof SkinnedMesh) {
+        const transformed = mesh.applyBoneTransform(i, new Vector4(d.x, d.y, d.z, 0));
+        d.set(transformed.x, transformed.y, transformed.z).normalize();
+      }
+      return d;
+    };
     const sides: number[] = [],
       normals: Vector3[] = [],
       tangents: Vector3[] = [],
@@ -158,13 +173,15 @@ export async function picture(
     const points: Point[] = [],
       cast: Point[] = [];
     for (let i = 0; i < p.count; i++) {
-      const v = new Vector3().fromBufferAttribute(p, i).applyMatrix4(mesh.matrixWorld).sub(center);
-      const dir = new Vector3().fromBufferAttribute(n, i).applyNormalMatrix(normalMatrix);
+      const v = mesh.getVertexPosition(i, new Vector3()).applyMatrix4(mesh.matrixWorld).sub(center);
+      const dir = direction(i, new Vector3().fromBufferAttribute(n, i)).applyNormalMatrix(normalMatrix);
       if (cut) sides.push(v[cut.axis] + center[cut.axis]);
       if (stripes || bump || finish) normals.push(dir);
       if (bump && tangent)
         tangents.push(
-          new Vector3().fromBufferAttribute(tangent, i).transformDirection(mesh.matrixWorld),
+          direction(i, new Vector3().fromBufferAttribute(tangent, i)).transformDirection(
+            mesh.matrixWorld,
+          ),
         );
       const light = flat
         ? 1
