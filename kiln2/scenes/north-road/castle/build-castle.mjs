@@ -134,6 +134,58 @@ async function weave() {
   return { tiles, relief };
 }
 
+// The two closed halves of each fruit meet on a planar cap. Its matching
+// triangles are buried. Cancel only exact opposite winding within one stall.
+export function outerFaces(points, indices) {
+  const live = new Uint8Array(indices.length / 3).fill(1);
+  const pending = new Map();
+  const key = (i) =>
+    points
+      .slice(3 * i, 3 * i + 3)
+      .map(Math.fround)
+      .join(',');
+  for (let t = 0; t < live.length; t++) {
+    const v = indices.slice(3 * t, 3 * t + 3).map(key);
+    const first = v.indexOf([...v].sort()[0]);
+    const a = v[first],
+      b = v[(first + 1) % 3],
+      c = v[(first + 2) % 3];
+    const reverse = pending.get([a, c, b].join('/'));
+    if (reverse?.length) {
+      live[reverse.pop()] = live[t] = 0;
+    } else {
+      const face = [a, b, c].join('/');
+      if (!pending.has(face)) pending.set(face, []);
+      pending.get(face).push(t);
+    }
+  }
+  return indices.filter((_, i) => live[Math.floor(i / 3)]);
+}
+
+// Compact in original order. A cap has separate normals and UVs at its rim.
+export function compact(b) {
+  const live = new Uint8Array(b.p.length / 3);
+  for (const i of b.ix) live[i] = 1;
+  const remap = new Uint32Array(live.length);
+  let count = 0;
+  const streams = [
+    [b.p, 3],
+    [b.n, 3],
+    [b.c, 3],
+    [b.uv, 2],
+  ];
+  for (let i = 0; i < live.length; i++) {
+    if (!live[i]) continue;
+    remap[i] = count;
+    if (count !== i)
+      for (const [values, width] of streams)
+        for (let k = 0; k < width; k++) values[count * width + k] = values[i * width + k];
+    count++;
+  }
+  for (const [values, width] of streams) values.length = count * width;
+  b.ix = b.ix.map((i) => remap[i]);
+}
+
 // Project each face in metres after placing the piece. For a cylindrical tower,
 // unwrap all corners around the first corner of the triangle. An integer number
 // of repeats (three courses or five roof tiles) closes the angular seam.
@@ -141,6 +193,7 @@ function batch(groups, root, asset, moving) {
   root.updateMatrixWorld();
   const P = new T.Vector3(),
     N = new T.Vector3();
+  const start = Object.fromEntries(Object.entries(groups).map(([key, b]) => [key, b.ix.length]));
   root.traverse((o) => {
     if (!o.isMesh) return;
     const g = o.geometry,
@@ -226,6 +279,15 @@ function batch(groups, root, asset, moving) {
       }
     }
   });
+  if (asset === 'stall') {
+    for (const name of ['cloth', 'hardware']) {
+      const key = `${moving}/${name}`;
+      const b = groups[key];
+      if (!b) continue;
+      const indices = b.ix.splice(start[key] ?? 0);
+      b.ix.push(...outerFaces(b.p, indices));
+    }
+  }
 }
 
 // This scene has two rigid nodes. Each finish becomes one indexed primitive.
@@ -312,6 +374,7 @@ function encode(groups, tiles, axle) {
   for (const [key, b] of Object.entries(groups)) {
     const [node, name] = key.split('/');
     const g = new T.BufferGeometry();
+    if (name === 'cloth' || name === 'hardware') compact(b);
     g.setIndex(b.ix);
     g.setAttribute('position', new T.Float32BufferAttribute(b.p, 3));
     g.setAttribute('normal', new T.Float32BufferAttribute(b.n, 3));

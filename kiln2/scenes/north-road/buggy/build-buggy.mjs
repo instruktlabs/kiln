@@ -399,14 +399,73 @@ function assemble(root, paints, palette) {
     const parts = pieces.map((o) =>
       pieceGeometry(o, base, palette.get(o.material), paints.length, name.endsWith('_wheels')),
     );
-    const geom = mergeGeometries(parts);
-    if (springs.has(name)) compressSpring(geom, springs.get(name));
-    const m = new T.Mesh(geom);
-    m.name = name;
-    parent.add(m);
-    materials.set(m, material);
+    const chunks = name === 'buggy_frame,' ? frameChunks(parts) : [parts];
+    for (const [number, chunk] of chunks.entries()) {
+      const geom = mergeGeometries(chunk);
+      if (springs.has(name)) compressSpring(geom, springs.get(name));
+      const m = new T.Mesh(geom);
+      m.name = number ? `buggy_frame_${number}` : name;
+      parent.add(m);
+      materials.set(m, material);
+    }
   }
   return { scene, materials };
+}
+
+// Frame and engine parts are rigid. Keep each part intact in a 16-bit index range.
+export function frameChunks(parts) {
+  const chunks = [];
+  let count = 0;
+  for (const part of parts) {
+    const n = part.attributes.position.count;
+    if (n > 65535) throw Error('A single buggy frame part needs wider indices');
+    if (!chunks.length || count + n > 65535) {
+      chunks.push([]);
+      count = 0;
+    }
+    chunks.at(-1).push(part);
+    count += n;
+  }
+  return chunks;
+}
+
+// The tread embossing has distinct vertices on almost coplanar faces.
+// Weld only matching positions and paint on the same rubber part. Compare
+// against a fixed seed so a sequence of small turns cannot round a corner.
+export function joinRubber(g) {
+  const { position, normal, uv } = g.attributes;
+  const limit = Math.cos((10 * Math.PI) / 180);
+  const cells = new Map(),
+    groups = [],
+    remap = [];
+  for (let i = 0; i < position.count; i++) {
+    const key = [position.getX(i), position.getY(i), position.getZ(i), uv.getX(i), uv.getY(i)].join('/');
+    const n = new V().fromBufferAttribute(normal, i).normalize();
+    if (!cells.has(key)) cells.set(key, []);
+    const at = cells.get(key);
+    let hit = at.find((v) => v.seed.dot(n) >= limit);
+    if (!hit) {
+      hit = { id: groups.length, source: i, seed: n, total: new V() };
+      groups.push(hit);
+      at.push(hit);
+    }
+    hit.total.add(n);
+    remap.push(hit.id);
+  }
+  const p = [],
+    norm = [],
+    tex = [];
+  for (const { source: i, total } of groups) {
+    p.push(position.getX(i), position.getY(i), position.getZ(i));
+    norm.push(...total.normalize().toArray());
+    tex.push(uv.getX(i), uv.getY(i));
+  }
+  const out = new T.BufferGeometry();
+  out.setAttribute('position', new T.Float32BufferAttribute(p, 3));
+  out.setAttribute('normal', new T.Float32BufferAttribute(norm, 3));
+  out.setAttribute('uv', new T.Float32BufferAttribute(tex, 2));
+  out.setIndex(Array.from(g.index.array, (i) => remap[i]));
+  return out;
 }
 
 function pieceGeometry(o, base, paint, count, moving) {
@@ -446,8 +505,7 @@ function pieceGeometry(o, base, paint, count, moving) {
   const [remap, n] = MeshoptEncoder.reorderMesh(indices, true, true);
   const p = new Float32Array(3 * n),
     norm = new Float32Array(3 * n),
-    uv = new Float32Array(2 * n),
-    tan = moving ? new Float32Array(4 * n) : null;
+    uv = new Float32Array(2 * n);
   const v = new V(),
     t = new V();
   for (let i = 0; i < remap.length; i++) {
@@ -461,21 +519,28 @@ function pieceGeometry(o, base, paint, count, moving) {
     for (let k = 0; k < 3; k++) norm[3 * j + k] = Math.round(v.getComponent(k) * 32768) / 32768;
     uv[2 * j] = (paint + 0.5) / count;
     uv[2 * j + 1] = 0.5;
-    if (tan) {
-      if (Math.abs(v.x) < 0.9) t.set(1, 0, 0);
-      else t.set(0, 1, 0);
-      t.cross(v).normalize();
-      for (let k = 0; k < 3; k++) tan[4 * j + k] = Math.round(t.getComponent(k) * 32768) / 32768;
-      tan[4 * j + 3] = 1;
-    }
   }
   const out = new T.BufferGeometry();
   out.setAttribute('position', new T.BufferAttribute(p, 3));
   out.setAttribute('normal', new T.BufferAttribute(norm, 3));
   out.setAttribute('uv', new T.BufferAttribute(uv, 2));
-  if (tan) out.setAttribute('tangent', new T.BufferAttribute(tan, 4));
   out.setIndex(new T.BufferAttribute(indices, 1));
-  return out;
+  if (!moving) return out;
+  const wheel = o.material.color.getHexString() === '171718' ? joinRubber(out) : out;
+  // Constant palette UVs have no gradient. Build an orthogonal tangent
+  // from the final normal after welding the rubber.
+  const normals = wheel.attributes.normal;
+  const tan = new Float32Array(4 * normals.count);
+  for (let j = 0; j < normals.count; j++) {
+    v.fromBufferAttribute(normals, j);
+    if (Math.abs(v.x) < 0.9) t.set(1, 0, 0);
+    else t.set(0, 1, 0);
+    t.cross(v).normalize();
+    for (let k = 0; k < 3; k++) tan[4 * j + k] = Math.round(t.getComponent(k) * 32768) / 32768;
+    tan[4 * j + 3] = 1;
+  }
+  wheel.setAttribute('tangent', new T.BufferAttribute(tan, 4));
+  return wheel;
 }
 
 // The moving seat is 54 mm from the lower eye. The fixed cap ends 66 mm
