@@ -80,6 +80,11 @@ export function branchDepth(eye, feet) {
   return Math.max(0, Math.min(12, room) - 1.5);
 }
 
+// One depth interval across the whole view, even at the edges of a wide screen.
+export function branchFade(depth) {
+  return [depth - 0.42, depth];
+}
+
 export function useLevels(query) {
   return new URLSearchParams(query).get('trees') === 'levels';
 }

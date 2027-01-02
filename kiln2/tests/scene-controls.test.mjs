@@ -289,3 +289,10 @@ test('capturing the mouse preserves held movement, leaving capture clears it', (
     else globalThis.window = old;
   }
 });
+
+test('garment posing drops only inactive trailing morphs without discarding a late influence', async () => {
+  const { activeMorphs } = await import('../scenes/north-road/kernels.js');
+  assert.equal(activeMorphs([0, 0, 0]), 0);
+  assert.equal(activeMorphs([0.2, 0, -0.1, 0, 0]), 3);
+  assert.equal(activeMorphs([0, 0, 1e-9]), 3);
+});

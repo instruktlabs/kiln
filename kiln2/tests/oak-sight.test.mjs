@@ -29,3 +29,15 @@ test('clear branches near the lens but leave clearance for the knight and roots'
   assert(depth(6.22, 0) > 1.5 && depth(6.22, 0) < 3);
   assert.equal(depth(2.02, 1.2), 0);
 });
+
+test('camera clearance is independent of screen radius and keeps the whole trunk intact', async () => {
+  const { branchFade } = await import('../scenes/north-road/oak-view.mjs');
+  const d = branchDepth({ x: 0, y: 5, z: -9 }, { x: 0, y: 0, z: 0 });
+  const { MathUtils } = await import('three');
+  const branchVisibility = (view, depth) => MathUtils.smoothstep(-view.z, ...branchFade(depth));
+  for (const x of [0, 3, 6, 10]) {
+    assert.equal(branchVisibility({ x, y: 0, z: -4 }, d), 0);
+    assert.equal(branchVisibility({ x, y: 0, z: -10 }, d), 1);
+    assert.ok(Math.abs(branchVisibility({ x, y: 0, z: -d + 0.21 }, d) - 0.5) < 1e-6);
+  }
+});

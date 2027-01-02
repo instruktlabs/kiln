@@ -9,7 +9,6 @@ import {
   normalLocal,
   positionLocal,
   select,
-  sin,
   storage,
   texture,
   uint,
@@ -18,6 +17,7 @@ import {
   vec3,
   vec4,
 } from 'three/tsl';
+import { skinRGB } from '../pictures/finish.mjs';
 import { CAPACITY } from './capacity.js';
 import { BODY_VECTORS, drawableLimbs } from './limbs.js';
 
@@ -41,11 +41,12 @@ export function looks(count, shades, traits) {
   for (let i = 0; i < count; i++) {
     const { female, face, town, style, cut } = traits(i);
     const { hair, skin } = shades[face];
-    const flesh = new T.Color(...skin.map((x) => x / 255)).convertSRGBToLinear().toArray();
-    const grey = flesh[0] * 0.32 + flesh[1] * 0.5 + flesh[2] * 0.18;
+    const flesh = new T.Color(...skinRGB(skin, town).map((x) => x / 255))
+      .convertSRGBToLinear()
+      .toArray();
     const cloth = colour(coat[cut]).map((k) => k * (town ? 1.65 : 0.94));
     data.push(
-      ...(town ? flesh : [grey * 0.83, grey * 0.94, grey * 0.72]),
+      ...flesh,
       face + (town ? 16 : 0),
       ...cloth,
       (cut % 8) + (town ? 8 : 0),
@@ -133,13 +134,18 @@ export function outfit({ level, bodies, order, wardrobe, faces, clothes }) {
     return select(missing, pivot, select(hide.or(capClosed), pa.xyz, place));
   })();
   const face = texture(faces, map(head.w, 8)),
-    coat = texture(clothes, map(wool.w, 4));
+    coat = texture(
+      clothes,
+      map(select(dye.equal(4), 0, select(dye.lessThan(0.5), head.w.mod(16), wool.w)), 4),
+    );
   const a = varying(ink.z);
-  const u = varying(ink.xy);
-  const ripple = sin(u.x.mul(141).add(sin(u.y.mul(7)).mul(3)));
-  const fine = sin(u.x.mul(537).add(sin(u.y.mul(11)).mul(2)));
+  const fabric = varying(dye);
   const textured = tint.mul(
-    select(varying(dye).equal(4), ripple.mul(0.18).add(fine.mul(0.115)).add(0.84), 1),
+    select(
+      fabric.sub(4).abs().lessThan(0.1),
+      coat.g.mul(2),
+      select(fabric.lessThan(0.5), coat.b.mul(2), 1),
+    ),
   );
   mat.colorNode = mix(
     textured.mul(mix(1, coat.r.mul(2), clamp(a.negate(), 0, 1))),

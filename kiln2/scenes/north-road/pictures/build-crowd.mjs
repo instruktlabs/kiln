@@ -21,7 +21,7 @@ async function load(name, width, height) {
 }
 
 /** Build the four crowd picture files from the approved artwork and posed body. */
-export async function buildCrowd(destination) {
+export async function buildCrowd(destination, { fitted = false } = {}) {
   const dir = destination instanceof URL ? fileURLToPath(destination) : resolve(destination);
   await mkdir(dir, { recursive: true });
   const files = [];
@@ -32,7 +32,7 @@ export async function buildCrowd(destination) {
   }
   const png = async (name, width, height, rgba) =>
     save(`${name}.png`, await encodeRGBA(width, height, rgba));
-  const shades = await portraitsAndTunics(load, png);
+  const shades = await portraitsAndTunics(load, png, fitted);
   await save('shades.json', JSON.stringify(shades));
   await renderCards(png);
   return files;

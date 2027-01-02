@@ -1,3 +1,5 @@
+import { finishPortrait, skinDetail, skinRGB, strands } from './finish.mjs';
+
 // These pixel coordinates come from the 1254-square faces.png. Relative to each crop.
 // Left and right pupil x, average eye y, base of nose y, lip y, chin y, hair sRGB.
 const faces = [
@@ -18,7 +20,7 @@ const faces = [
   [130, 192, 121, 162, 186, 233, '6b381f'],
   [130, 194, 122, 170, 193, 239, '383332'],
 ];
-export async function portraitsAndTunics(load, png) {
+export async function portraitsAndTunics(load, png, fitted = false) {
   const shades = [];
   const clamp = (x) => Math.max(0, Math.min(1, x));
   const map = (x, stops) => {
@@ -47,6 +49,10 @@ export async function portraitsAndTunics(load, png) {
     const skin = rgb(i, a, e + 24);
     shades.push({ skin, hair });
   }
+  const skin = fitted
+    ? faces.map(([a, , e], i) => skinDetail((x, y) => rgb(i, a - 8 + x, e + 16 + y)))
+    : [];
+  const palette = Array.from({ length: 32 }, (_, i) => skinRGB(shades[i % 16].skin, i >= 16));
   await atlas('portraits', 32, 224, 240, (id, u, v) => {
     const i = id % 16,
       [a, b, e, n, m, c] = faces[i];
@@ -90,6 +96,27 @@ export async function portraitsAndTunics(load, png) {
           [213, 216, 185][k] * white,
       );
     }
+    if (fitted) {
+      // Carry cheek detail around the jaw, fading gradually into the temples.
+      const side = clamp((edge + 9 - Math.abs(x)) / 59);
+      const blend = Math.min(fade, side * clamp((0.85 - v) * 6.5) * clamp((v - 0.032) * 7.5));
+      const grain = Math.sqrt(skin[i](u, v));
+      const mottling =
+        0.032 * Math.sin(73 * u + 3 * Math.sin(29 * v)) * Math.cos(48 * v + 2 * Math.sin(31 * u));
+      const base = palette[id].map((c) => c * (grain + mottling));
+      // Keep the eyes, nose and lips crisp. Reduce baked-in photographic lighting
+      // on the forehead and outer cheeks where it fights the scene's light.
+      const focus = Math.max(
+        clamp((0.63 - v) * 9) * clamp(v * 6) * clamp((49 - Math.abs(x)) / 26),
+        clamp(2.2 - eye),
+      );
+      return finishPortrait(
+        [...color, blend * (0.68 + 0.32 * focus) * 255],
+        base,
+        id < 16 && eye < 0.49,
+        id < 16,
+      );
+    }
     return [...color, fade * 255];
   });
   const clothes = await load('clothes.png', 1536, 1024),
@@ -107,7 +134,14 @@ export async function portraitsAndTunics(load, png) {
       (Math.floor((id % 8) / 4) + 0.9 - v * 0.825) * 0.5,
     );
     const grey = g > r * 1.3 ? 124 : (r + b) / 2;
-    return [grey, grey, grey, 255];
+    // The shader already fetches this texture. Red holds cloth and green
+    // in the first tile carries the strand pattern without another sample.
+    return [
+      grey,
+      fitted && id === 0 ? strands(u, v) * 127.5 : grey,
+      fitted ? skin[id](u, v) * 127.5 : grey,
+      255,
+    ];
   });
   return shades;
 }

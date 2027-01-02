@@ -63,3 +63,37 @@ test(`Clean rebuild matches the four approved outputs using ${encoder}`, async (
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test('finished portraits meet matching skin at the edges, keep light eyes and retain the living palette', async () => {
+  const { finishPortrait, skinRGB, strands } = await import('../scenes/north-road/pictures/finish.mjs');
+  const sample = [183, 121, 96];
+  const base = skinRGB(sample, false);
+  assert.ok(base[1] > base[0] && base[0] > base[2]);
+  assert.deepEqual(skinRGB(sample, true), sample);
+  assert.deepEqual(finishPortrait([24, 18, 8, 0], base, false), [...base, 255]);
+  assert.deepEqual(finishPortrait([213, 216, 185, 255], base, true), [213, 216, 185, 255]);
+  const hair = Array.from({ length: 128 }, (_, i) => strands(i / 128, 0.4));
+  assert.ok(Math.max(...hair) - Math.min(...hair) > 0.4);
+});
+
+test('skin detail follows the sampled cheek, with seamless borders and no change to flat skin', async () => {
+  const { skinDetail } = await import('../scenes/north-road/pictures/finish.mjs');
+  const plain = skinDetail(() => [134, 109, 90]);
+  const patch = skinDetail((u, v) => [131 + 8 * Math.cos(u * 3), 108 + 11 * Math.sin(v), 88]);
+  const data = Array.from({ length: 100 }, (_, i) => patch(i / 100, 0.35));
+  assert.ok(Math.max(...data) - Math.min(...data) > 0.09);
+  assert.ok(Math.abs(patch(0, 0.5) - patch(1, 0.5)) < 1e-6);
+  assert.ok(Math.abs(patch(0.25, 0) - patch(0.25, 1)) < 1e-6);
+  // A subpixel step cannot jump straight to another cheek sample.
+  for (let j = 1; j <= 44; j++) {
+    const u = (j - 0.5) / 44;
+    assert.ok(Math.abs(patch(u - 0.0001, 0.35) - patch(u + 0.0001, 0.35)) < 0.016);
+  }
+  assert.ok(Math.abs(plain(0.73, 0.24) - 1) < 1e-6);
+});
+
+test('undead portraits inherit the hue of the underlying skin, including warmer photos', async () => {
+  const { finishPortrait } = await import('../scenes/north-road/pictures/finish.mjs');
+  const [r, g, b] = finishPortrait([191, 140, 129, 255], [134, 146, 115], false, true);
+  assert.ok(g > r && r > b);
+});

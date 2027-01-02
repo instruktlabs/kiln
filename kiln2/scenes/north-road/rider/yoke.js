@@ -144,8 +144,9 @@ export function tailor(body, cloak, map, nx) {
       const r = Math.abs(sx) - 0.19,
         t = sy + 0.078,
         u = sz + 0.013;
-      const length = Math.hypot(r, t, u);
-      if (length < 0.132 && length > 0.0001) {
+      const squared = r * r + t * t + u * u;
+      if (squared < 0.132 ** 2 && squared > 0.0001 ** 2) {
+        const length = Math.sqrt(squared);
         const push = (0.132 / length - 1) * smooth(Math.abs(sx), 0.098, 0.148);
         for (let k = 0; k < 3; k++)
           out[i + k] += push * (Math.sign(sx) * r * m[k] + t * m[4 + k] + u * m[8 + k]);

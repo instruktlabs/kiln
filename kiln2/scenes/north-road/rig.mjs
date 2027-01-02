@@ -1,6 +1,7 @@
 import { bind, shape } from '../../examples/zombies/body.js';
 import { cut } from '../../examples/zombies/builds.js';
 import { bake, frames, travels } from '../../examples/zombies/walk.js';
+import { comb } from './pictures/finish.mjs';
 
 // Offsets are float counts. Movement follows all three sets of geometry.
 export function makeRig(meshes) {
@@ -28,7 +29,7 @@ export function makeRig(meshes) {
       g.triangles = mesh.indices.slice();
     }
     const row = {};
-    for (const [key, items] of Object.entries(cut(g))) {
+    for (const [key, items] of Object.entries(comb(cut(g)))) {
       row[key] = [data.length, items.length];
       data.push(...items);
     }

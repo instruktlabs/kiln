@@ -48,7 +48,7 @@ export async function town(media) {
   }
   await buildCastle(pieces, join(media, 'castle'));
   const meshes = await crowdMeshes();
-  await buildCrowd(join(media, 'crowd', 'pictures'));
+  await buildCrowd(join(media, 'crowd', 'pictures'), { fitted: true });
   return meshes;
 }
 
