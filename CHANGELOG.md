@@ -7,6 +7,8 @@ does not publish a package.
 
 ## Unreleased
 
+## 2.0.0 (2027-01-02)
+
 - **Kiln 2.0 changes the authoring API.** JavaScript programs from 1.x need to be rebuilt for 2.0. Existing GLBs remain usable. Pin `@instruktlabs/kiln@1` for projects still using the old API. The [migration guide](kiln2/README.md#bring-an-asset-to-kiln-2) includes a comparison workflow and an agent prompt.
 - **Local authoring and review.** Build and revise assets through the CLI, SDK or MCP. Inspect fit and material reports, compare revisions and export compressed GLBs.
 - **North Road.** The repository includes [the playable scene and its build recipe](kiln2/scenes/north-road/README.md), including the knight, buggy, castle, oak and crowd programs.
