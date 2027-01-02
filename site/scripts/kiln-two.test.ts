@@ -152,3 +152,7 @@ test('Archive pages stay tied to the recorded 1.x release when latest changes', 
     expect(source(page)).not.toMatch(/\bVERSION\b/);
   }
 });
+
+test('the compatibility prompt keeps a word separator when Astro collapses tag whitespace', () => {
+  expect(source('components/Compatibility.astro')).toContain("</strong>{' '}");
+});
