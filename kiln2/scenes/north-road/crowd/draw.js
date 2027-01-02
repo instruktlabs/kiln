@@ -17,7 +17,7 @@ import {
   vec3,
   vec4,
 } from 'three/tsl';
-import { skinRGB } from '../pictures/finish.mjs';
+import { skinRGB } from '../../../examples/portraits/finish.mjs';
 import { CAPACITY } from './capacity.js';
 import { BODY_VECTORS, drawableLimbs } from './limbs.js';
 

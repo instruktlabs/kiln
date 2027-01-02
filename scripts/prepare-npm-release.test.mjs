@@ -445,8 +445,8 @@ test('the stable release requires a separate workflow and all three offline inst
   expect(releaseMetadataProblems(data, profile).length).toBeGreaterThan(0);
 });
 
-test('only the reviewed 2.0.0 bytes with matching saved GLBs qualify for latest', async () => {
-  const data = await fixture('2.0.0');
+test('only the reviewed 2.0.1 bytes with matching saved GLBs qualify for latest', async () => {
+  const data = await fixture('2.0.1');
   const { root } = data;
   const manifest = JSON.parse(
     await readFile(new URL('../kiln2/package.json', import.meta.url), 'utf8'),
@@ -454,14 +454,14 @@ test('only the reviewed 2.0.0 bytes with matching saved GLBs qualify for latest'
   const candidate = join(root, kilnTwoArtifacts[0]);
   await mkdir(candidate);
   await writeFile(join(root, 'package/package.json'), JSON.stringify(manifest));
-  const tarball = join(candidate, 'instruktlabs-kiln-2.0.0.tgz');
+  const tarball = join(candidate, 'instruktlabs-kiln-2.0.1.tgz');
   execFileSync('tar', ['-czf', tarball, '-C', root, 'package/package.json'], { windowsHide: true });
   const bytes = await readFile(tarball),
     digest = sha(bytes);
   const options = { ...data.target, profile: 'kiln2', manifest, digest };
   const receipt = {
     name: manifest.name,
-    version: '2.0.0',
+    version: '2.0.1',
     node: 'v22.23.4',
     npm: '12.2.0',
     bytes: bytes.length,
@@ -477,11 +477,11 @@ test('only the reviewed 2.0.0 bytes with matching saved GLBs qualify for latest'
   }
   expect(await verifyReleaseArtifacts(root, options)).toMatchObject({
     tag: 'latest',
-    version: '2.0.0',
+    version: '2.0.1',
     tarball,
     digest,
   });
-  for (const version of ['2.0.0-preview.1', '1.10.2', '2.0.1'])
+  for (const version of ['2.0.1-preview.1', '1.10.2', '2.0.2', '2.0.0'])
     await expect(
       verifyReleaseArtifacts(root, { ...options, manifest: { ...manifest, version } }),
     ).rejects.toThrow('release version');

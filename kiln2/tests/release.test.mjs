@@ -4,17 +4,17 @@ import test from 'node:test';
 
 const manifest = JSON.parse(readFileSync('package.json', 'utf8'));
 test('the 2.0 release is stable and 1.x has a versioned install path', async () => {
-  assert.equal(manifest.version, '2.0.0');
+  assert.equal(manifest.version, '2.0.1');
   assert.equal(manifest.publishConfig.tag, 'latest');
   const { release } = await import('../tools/release.mjs');
   assert.deepEqual(release(manifest), {
-    spec: '@instruktlabs/kiln@2.0.0',
+    spec: '@instruktlabs/kiln@2.0.1',
     tag: 'latest',
-    gitTag: 'v2.0.0',
+    gitTag: 'v2.0.1',
     legacy: '@instruktlabs/kiln@1',
   });
   for (const changed of [
-    { version: '2.0.0-preview.1' },
+    { version: '2.0.1-preview.1' },
     { version: '1.10.2' },
     { name: '@example/kiln' },
     { private: true },

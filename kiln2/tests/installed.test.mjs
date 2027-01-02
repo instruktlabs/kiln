@@ -31,7 +31,7 @@ test('a standalone distribution builds the README sample and helps an existing 1
     const r = cli(...args);
     assert.equal(r.status, 0, r.stderr.slice(-900));
     assert.ok(r.stdout.split('\n')[0].includes(cwd));
-    assert.match(r.stdout, /Kiln 2\.0\.0/);
+    assert.ok(r.stdout.startsWith('Kiln ' + pkg.version + '  '));
     return r.stdout;
   };
   assert.match(check('words', 'box'), /box\(bounds/);

@@ -7,6 +7,12 @@ does not publish a package.
 
 ## Unreleased
 
+## 2.0.1 (2027-01-02)
+
+- **Character textures.** Run the [offline portrait example](kiln2/README.md#make-a-resident-and-a-zombie) to build two animated characters from one face using the SDK.
+- **Authoring guidance.** Browse installed references with `kiln words chapters` or ask `kiln_words` for `portraits`. The new chapter covers landmarks, skin colour, hair and exported textures.
+- **North Road.** Fix inverted faces and skin tones on the gallery export, blend portraits into exposed skin and remove rings around nearby foliage.
+
 ## 2.0.0 (2027-01-02)
 
 - **Kiln 2.0 changes the authoring API.** JavaScript programs from 1.x need to be rebuilt for 2.0. Existing GLBs remain usable. Pin `@instruktlabs/kiln@1` for projects still using the old API. The [migration guide](kiln2/README.md#bring-an-asset-to-kiln-2) includes a comparison workflow and an agent prompt.

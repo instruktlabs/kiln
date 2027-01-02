@@ -253,7 +253,7 @@ test('gallery hair has a dedicated strand texture and matching skin around each 
 });
 
 test('hair follows the temples with a swept fringe while bare heads keep their shape', async () => {
-  const { comb } = await import('../scenes/north-road/pictures/finish.mjs');
+  const { comb } = await import('../examples/portraits/finish.mjs');
   const { shape } = await import('../examples/zombies/body.js');
   const { cut } = await import('../examples/zombies/builds.js');
   const output = cut(shape(0));
@@ -269,7 +269,7 @@ test('hair follows the temples with a swept fringe while bare heads keep their s
 });
 
 test('portraits wrap around the temples without moving the centre line or clipping either ear', async () => {
-  const { comb } = await import('../scenes/north-road/pictures/finish.mjs');
+  const { comb } = await import('../examples/portraits/finish.mjs');
   const { shape } = await import('../examples/zombies/body.js');
   const g = shape(0),
     before = g.ink.slice();
@@ -290,7 +290,7 @@ test('portraits wrap around the temples without moving the centre line or clippi
 });
 
 test('the chin follows both jaw normals without a dark vertical stripe from the cap fan', async () => {
-  const { comb } = await import('../scenes/north-road/pictures/finish.mjs');
+  const { comb } = await import('../examples/portraits/finish.mjs');
   const { shape } = await import('../examples/zombies/body.js');
   for (let level = 0; level < 3; level++) {
     const g = comb(shape(level));
@@ -307,7 +307,7 @@ test('the chin follows both jaw normals without a dark vertical stripe from the 
 
 test('the scalp stays under the hair from the temples to the crown on both body profiles', async () => {
   const { Ray, Vector3 } = await import('three');
-  const { comb } = await import('../scenes/north-road/pictures/finish.mjs');
+  const { comb } = await import('../examples/portraits/finish.mjs');
   const { shape } = await import('../examples/zombies/body.js');
   const { cut } = await import('../examples/zombies/builds.js');
   for (let level = 0; level < 3; level++) {

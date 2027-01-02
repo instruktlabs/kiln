@@ -5,7 +5,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
-const archive = resolve(process.argv[2] ?? 'instruktlabs-kiln-2.0.0.tgz');
+const archive = resolve(process.argv[2] ?? 'instruktlabs-kiln-2.0.1.tgz');
 const npm = process.argv[3] || process.env.KILN_NPM_CLI;
 assert.ok(npm, 'Supply the pinned npm-cli.js path after the archive.');
 const read = (path) => readFileSync(path, 'utf8');
@@ -53,7 +53,7 @@ try {
   const base = join(root, 'node_modules/@instruktlabs/kiln');
   const pkg = JSON.parse(read(join(base, 'package.json')));
   assert.equal(pkg.name, '@instruktlabs/kiln');
-  assert.equal(pkg.version, '2.0.0');
+  assert.equal(pkg.version, '2.0.1');
   assert.equal(pkg.publishConfig.tag, 'latest');
   assert.deepEqual(Object.keys(pkg.dependencies ?? {}), []);
   // An interrupted bundle can leave a working CLI but no browser or type entries.
@@ -80,6 +80,15 @@ try {
     assert.ok(read(join(root, path)).trim(), 'Missing types for ' + name);
   }
   run([cli, 'doctor']);
+  assert.match(run([cli, 'words', 'chapters']), /portraits/);
+  assert.match(run([cli, 'words', 'portraits']), /examples\/portraits\/pair.mjs/);
+  run([join(base, 'examples/portraits/pair.mjs')]);
+  const pair = readFileSync(join(root, 'pair.glb'));
+  const doc = JSON.parse(pair.toString('utf8', 20, 20 + pair.readUInt32LE(12)));
+  assert.equal(doc.meshes.length, 2);
+  assert.equal(doc.images.length, 1);
+  assert.equal(doc.skins.length, 2);
+  assert.equal(doc.animations.length, 1);
   const model = readFileSync(join(root, 'saved/post/1/post.glb'));
   assert.ok(!existsSync(attempts), 'Installation or a Kiln command tried to use the network.');
   run([npm, 'view', pkg.name, '--offline=false'], true);

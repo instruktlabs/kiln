@@ -35,3 +35,5 @@ Paint functions currently have layouts on plain boxes, rods and balls. For cuts,
 Return a hex colour for every sample. Roughness and metal range from zero to one. Return height in metres to change the surface normal. A constant height leaves no visible slope. Use `open` for exposure near other pieces, with one in the open. A moving lid keeps its own shading as it swings. Inspect both poses for misplaced shadows.
 
 A material can use a base-colour map, a tangent-space normal map, and one packed map for occlusion, roughness and metal in red, green and blue. The exporter omits unused maps. Use `look handle.js --squares` to inspect scale and seams. Check clear coat, sheen and transparency in the intended renderer. The CPU preview approximates the lighting and omits several physical effects.
+
+For a textured skin on a custom animated mesh, use `words portraits` for the trusted Node SDK workflow and a runnable example.

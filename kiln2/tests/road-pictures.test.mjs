@@ -65,7 +65,7 @@ test(`Clean rebuild matches the four approved outputs using ${encoder}`, async (
 });
 
 test('finished portraits meet matching skin at the edges, keep light eyes and retain the living palette', async () => {
-  const { finishPortrait, skinRGB, strands } = await import('../scenes/north-road/pictures/finish.mjs');
+  const { finishPortrait, skinRGB, strands } = await import('../examples/portraits/finish.mjs');
   const sample = [183, 121, 96];
   const base = skinRGB(sample, false);
   assert.ok(base[1] > base[0] && base[0] > base[2]);
@@ -77,7 +77,7 @@ test('finished portraits meet matching skin at the edges, keep light eyes and re
 });
 
 test('skin detail follows the sampled cheek, with seamless borders and no change to flat skin', async () => {
-  const { skinDetail } = await import('../scenes/north-road/pictures/finish.mjs');
+  const { skinDetail } = await import('../examples/portraits/finish.mjs');
   const plain = skinDetail(() => [134, 109, 90]);
   const patch = skinDetail((u, v) => [131 + 8 * Math.cos(u * 3), 108 + 11 * Math.sin(v), 88]);
   const data = Array.from({ length: 100 }, (_, i) => patch(i / 100, 0.35));
@@ -93,7 +93,7 @@ test('skin detail follows the sampled cheek, with seamless borders and no change
 });
 
 test('undead portraits inherit the hue of the underlying skin, including warmer photos', async () => {
-  const { finishPortrait } = await import('../scenes/north-road/pictures/finish.mjs');
+  const { finishPortrait } = await import('../examples/portraits/finish.mjs');
   const [r, g, b] = finishPortrait([191, 140, 129, 255], [134, 146, 115], false, true);
   assert.ok(g > r && r > b);
 });

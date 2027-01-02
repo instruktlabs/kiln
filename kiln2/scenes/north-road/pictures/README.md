@@ -20,6 +20,8 @@ The argument is a directory path or file URL. The function creates it if absent 
 
 The raw picture build above remains the reference for the artwork. The road builder passes `{ fitted: true }` to prepare the delivery textures. Each face blends into its own body swatch using detail sampled below the eye. The linear garment sheet carries cloth in red, hair strands in the first green tile and skin detail in blue. The road shader uses the same two texture reads for skin, hair and fabric. The glTF exporter unpacks these channels into separate sRGB tiles and converts the vertical coordinate within each sheet. Check the exported file from the back as well as the front.
 
+The [offline portrait example](../../../examples/portraits/) shares the same face projection, skin detail, hair fit and GLB vertex mapping. It uses just the first source portrait. The full scene keeps the original input sheets here.
+
 ## Dependencies and verification
 
 Use Node 22.13 or newer and the scene's `three` package. The optional `sharp` 0.35.5 encoder reproduces the original file bytes in the tested environment. Without it, the bundled PNG writer uses Node zlib and preserves the exact RGBA values with different compression. Both paths use the same RGB reader.
