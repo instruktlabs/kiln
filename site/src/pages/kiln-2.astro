@@ -13,7 +13,7 @@ const editor = stagedMedia('editor.html');
     <section class="mt-16 border-t border-ink pt-8" id="try">
       <h2>Build a model in your browser</h2>
       {editor ? <>
-        <p class="mt-4">Edit the JavaScript and inspect the result. <a class="text-link" href={editor}>Open the full editor ↗</a></p>
+        <p class="mt-4">Choose one of seven examples. Change the width of the gate, open the chest or grow a different oak. Build and download the GLB locally. <a class="text-link" href={editor}>Open the full editor ↗</a></p>
         <iframe class="mt-5 w-full border border-rule bg-sheet" loading="lazy" height="680" title="Kiln 2 JavaScript editor" src={editor} sandbox="allow-scripts allow-downloads"></iframe>
       </> : <p class="mt-4">The browser editor is unavailable in this build.</p>}
     </section>

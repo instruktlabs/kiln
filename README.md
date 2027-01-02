@@ -11,11 +11,11 @@
 
 ## Start with Kiln 2.0
 
-In a new folder with Node.js 22.13 or a newer supported version, run
+Start in a new folder with Node.js 22.13 or later in the 22.x line, or 23.5 or later.
 
 ```sh
 npm install @instruktlabs/kiln
-npx kiln words
+npx --no -- kiln words
 ```
 
 [Build your first asset](kiln2/README.md) or [regenerate North Road from its programs](kiln2/scenes/north-road/README.md).
