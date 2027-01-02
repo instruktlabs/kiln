@@ -3,6 +3,27 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+// Only the isolated loopback build uses software adapters on GPU-less runners.
+export function renderFlags(env) {
+  return env.KILN_CHROME_SOFTWARE === '1'
+    ? [
+        '--use-gl=angle',
+        '--use-angle=swiftshader',
+        '--enable-unsafe-swiftshader',
+        '--use-vulkan=swiftshader',
+        '--enable-features=Vulkan',
+        '--disable-vulkan-surface',
+        '--enable-unsafe-webgpu',
+      ]
+    : [];
+}
+
+// The CPU renderer took 14 s for the oak sheets and 26 s for one scene frame
+// on a desktop. Budget for the smaller runner only when baking static images.
+export function bakeTimeout(ms, env = process.env) {
+  return env.KILN_CHROME_SOFTWARE === '1' ? 120000 : ms;
+}
+
 export async function inChrome(
   code,
   expression,
@@ -16,6 +37,7 @@ export async function inChrome(
         : 'google-chrome'),
     [
       '--headless=new',
+      ...renderFlags(process.env),
       '--remote-debugging-port=0',
       '--no-first-run',
       '--disable-sync',

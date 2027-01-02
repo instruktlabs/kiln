@@ -2,7 +2,7 @@ import { createReadStream, readFileSync, statSync, writeFileSync } from 'node:fs
 import { extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild-wasm';
-import { inChrome } from './chrome.mjs';
+import { bakeTimeout, inChrome } from './chrome.mjs';
 import { packKnight } from './knight-gallery.mjs';
 
 const types = {
@@ -79,10 +79,11 @@ function keep(page, name, url) {
   writeFileSync(join(page, name + '.webp'), bytes);
 }
 export async function posters(page) {
+  const timeout = bakeTimeout(55000);
   const data = await inChrome(
     '',
     `(async()=>{
- for(let i=0;i<400&&!window.game;i++)await new Promise(done=>setTimeout(done,100));
+ for(let i=0;i<${(timeout - 15000) / 100}&&!window.game;i++)await new Promise(done=>setTimeout(done,100));
  if(!window.game)throw Error(document.body.innerText.slice(-300));
  if(!window.readyForPoster)throw Error('Missing capture hook');
  await window.readyForPoster;
@@ -92,7 +93,7 @@ export async function posters(page) {
  draw();
  return renderer.domElement.toDataURL('image/webp',.89);
  })()`,
-    { serve: serve(page), width: 1600, height: 900, timeout: 55000 },
+    { serve: serve(page), width: 1600, height: 900, timeout },
   );
   keep(page, 'road', data);
   keep(page, 'road-poster', data);
@@ -120,7 +121,7 @@ export async function gallery(media, page, meshes) {
   const photos = await inChrome(
     outputFiles[0].text,
     'showcase.photos(' + JSON.stringify(subjects) + ')',
-    { serve: serve(page), route: '/stage.html', timeout: 60000 },
+    { serve: serve(page), route: '/stage.html', timeout: bakeTimeout(60000) },
   );
   for (const name of subjects) keep(page, name, photos[name]);
 }

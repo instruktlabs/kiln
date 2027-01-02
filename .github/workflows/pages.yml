@@ -100,6 +100,12 @@ jobs:
           bun install --frozen-lockfile
           rustup target add wasm32-unknown-unknown
 
+      - name: Check headless rendering for the scene and gallery
+        working-directory: kiln2
+        env:
+          KILN_CHROME_SOFTWARE: '1'
+        run: node --test tests/chrome-render.test.mjs
+
       - name: Restore the pinned archive gallery
         run: node scripts/example-archive.mjs --fetch
 
@@ -156,6 +162,8 @@ jobs:
         working-directory: site
 
       - name: Build the site
+        env:
+          KILN_CHROME_SOFTWARE: '1'
         run: bun run build
         working-directory: site
 
