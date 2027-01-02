@@ -5,12 +5,20 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
 
+function prepare(root) {
+  const bin = resolve('dist/host/cli.js');
+  const created = spawnSync(process.execPath, [bin, 'new', root, '--agent', 'codex'], {
+    cwd: root,
+    encoding: 'utf8',
+  });
+  assert.equal(created.status, 0, created.stdout + created.stderr);
+  cpSync('dist/words', join(root, 'node_modules/@instruktlabs/kiln/dist/words'), { recursive: true });
+}
+
 test('the generated author folder checks JavaScript and refuses unknown options and words', async (t) => {
-  const { authorConfig } = await import('../tools/author-config.mjs');
   const root = mkdtempSync(join(tmpdir(), 'kiln-author-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  cpSync('src/words', join(root, 'node_modules/@instruktlabs/kiln/lib/words'), { recursive: true });
-  writeFileSync(join(root, 'jsconfig.json'), JSON.stringify(authorConfig()));
+  prepare(root);
   const check = () =>
     spawnSync(
       process.execPath,
@@ -51,13 +59,11 @@ house.hinge(p,{on:man.neck,opens:45})
     assert.ok(bad.stdout.includes(word), bad.stdout);
 });
 test('the build-order programs pass an author check', async (t) => {
-  const { authorConfig } = await import('../tools/author-config.mjs');
   const root = mkdtempSync(join(tmpdir(), 'kiln-types-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  cpSync('src/words', join(root, 'node_modules/@instruktlabs/kiln/lib/words'), { recursive: true });
+  prepare(root);
   for (const asset of ['knight', 'gate', 'oak', 'buggy', 'castle', 'zombies'])
     cpSync(`examples/${asset}`, join(root, asset), { recursive: true });
-  writeFileSync(join(root, 'jsconfig.json'), JSON.stringify(authorConfig()));
   for (const asset of ['knight', 'gate', 'oak', 'buggy', 'castle', 'zombies'])
     assert.ok(
       (await import('node:fs')).existsSync(

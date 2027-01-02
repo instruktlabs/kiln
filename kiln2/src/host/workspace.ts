@@ -105,9 +105,12 @@ await import('./node_modules/@instruktlabs/kiln/dist/host/cli.js');
         checkJs: true,
         module: 'ESNext',
         moduleResolution: 'Bundler',
-        target: 'ES2022',
+        target: 'ES2023',
+        lib: ['ES2023'],
+        types: [],
         paths,
       },
+      include: ['**/*.js'],
       exclude: ['node_modules', 'saved', '.kiln', 'export'],
     }),
   );

@@ -6,8 +6,10 @@ description: Coordinate a collection of Kiln assets or revisions, split independ
 
 # Build a collection
 
-Write one brief per item with scale, references, intended camera, moving parts and destination. Agree on shared origins, materials and attachment contracts first. Track requested changes and the exact input revision for each item. Get permission before involving other agents or spending on live runs.
+Write one brief per item with scale, references, camera, moving parts and destination. Agree on origins, materials and attachments. Get permission before involving agents or spending on live runs.
 
-Use separate folders and unique entry names. Keep each author responsible for an asset from program through exported inspection. Pilot a representative item and confirm that the saved version can be opened before starting the rest. Limit concurrency to measured resources. Record failures separately from retries.
+Before assigning edits, pin each revision and record the target parts by node paths. Save original dimensions and hashes of all parts. Reject ambiguous selections. Afterward, reopen the GLB and compare every untouched part.
 
-Collect each program, GLB, report, preview and revision fingerprint. Reopen the saved outputs together at real scale. Check duplicates, missing companions, swapped versions, repeated materials and aggregate rendering cost. Return an inventory with reviewed items, unresolved defects, skipped checks and the next owner of each open issue.
+Use separate folders and unique entry names. Give each author responsibility through export inspection. Pilot one item and reopen it before scaling up. Limit concurrency to measured resources. Log failures and retries separately.
+
+Collect programs, GLBs, reports, previews and fingerprints. Reopen together at real scale. Check duplicates, missing files, versions, shared materials and total cost. List reviewed items, unresolved issues, skipped checks and owners.

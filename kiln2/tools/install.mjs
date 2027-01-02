@@ -56,6 +56,17 @@ try {
   assert.equal(pkg.version, '2.0.0');
   assert.equal(pkg.publishConfig.tag, 'latest');
   assert.deepEqual(Object.keys(pkg.dependencies ?? {}), []);
+  // An interrupted bundle can leave a working CLI but no browser or type entries.
+  const paths = [
+    ...Object.values(pkg.exports).flatMap(({ types, import: entry }) => [types, entry]),
+    'dist/viewer.js',
+    'dist/dependencies.json',
+  ];
+  for (const path of paths)
+    assert.ok(
+      existsSync(join(base, path)) && readFileSync(join(base, path)).length,
+      'Missing installed file ' + path,
+    );
   const source = read(join(base, 'README.md')).replaceAll('\r', '').split('```js\n')[1].split('```')[0];
   writeFileSync(join(root, 'post.js'), source);
   const cli = join(base, pkg.bin.kiln);
@@ -64,6 +75,10 @@ try {
   run([cli, 'weigh', 'post.js']);
   run([cli, 'export', 'post.js', '--close', '2', '--levels', '4', '--small']);
   run([cli, 'new', 'assets', '--tools']);
+  const config = JSON.parse(read(join(root, 'assets/jsconfig.json')));
+  for (const [name, [path]] of Object.entries(config.compilerOptions.paths)) {
+    assert.ok(read(join(root, path)).trim(), 'Missing types for ' + name);
+  }
   run([cli, 'doctor']);
   const model = readFileSync(join(root, 'saved/post/1/post.glb'));
   assert.ok(!existsSync(attempts), 'Installation or a Kiln command tried to use the network.');

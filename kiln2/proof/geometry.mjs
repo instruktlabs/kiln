@@ -46,6 +46,91 @@ export function embedded(g) {
   );
 }
 
+// Scope the extra counts to the named subtrees of the two showcase rigs.
+export function rollingWheels(g) {
+  const corners = ['front_left', 'front_right', 'rear_left', 'rear_right'];
+  const roots = new Map();
+  function visit(i) {
+    const { name, children } = g.nodes[i];
+    if (corners.some((c) => name === 'one_' + c)) {
+      if (roots.has(name)) throw Error('Duplicate wheel ' + name);
+      roots.set(name, i);
+    }
+    for (const child of children ?? []) visit(child);
+  }
+  for (const i of g.scenes[g.scene ?? 0].nodes) visit(i);
+  return corners.map((c) => {
+    const root = roots.get('one_' + c);
+    if (root === undefined) throw Error('Missing wheel ' + c);
+    return countScene({ ...g, scene: 0, scenes: [{ nodes: [root] }] }).triangles;
+  });
+}
+
+export function skinCounts(g, file) {
+  const bin = file.subarray(28 + file.readUInt32LE(12));
+  function channel(id, weight, count) {
+    const a = g.accessors[id],
+      v = g.bufferViews[a.bufferView];
+    if (
+      a.type !== 'VEC4' ||
+      a.count !== count ||
+      a.normalized ||
+      a.sparse ||
+      v.buffer !== 0 ||
+      v.byteStride ||
+      (weight ? a.componentType !== 5126 : ![5121, 5123].includes(a.componentType))
+    )
+      throw Error('Expected four contiguous skin influences');
+    const C = weight ? Float32Array : a.componentType === 5121 ? Uint8Array : Uint16Array;
+    return new C(bin.buffer, bin.byteOffset + (v.byteOffset ?? 0) + (a.byteOffset ?? 0), count * 4);
+  }
+  let weighted = 0,
+    badSums = 0;
+  const used = new Set();
+  function visit(i) {
+    const n = g.nodes[i];
+    if (n.skin !== undefined)
+      for (const { attributes: a } of g.meshes[n.mesh].primitives) {
+        if (a.WEIGHTS_1 !== undefined || a.JOINTS_1 !== undefined) throw Error('Extra skin influences');
+        const count = g.accessors[a.POSITION].count;
+        const joints = channel(a.JOINTS_0, false, count),
+          values = channel(a.WEIGHTS_0, true, count);
+        weighted += count;
+        for (let j = 0; j < count * 4; j += 4) {
+          let sum = 0;
+          for (let k = j; k < j + 4; k++) {
+            const id = g.skins[n.skin].joints[joints[k]];
+            if (id === undefined || values[k] < 0 || values[k] > 1) throw Error('Bad influence');
+            if (values[k] > 0) used.add(id);
+            sum += values[k];
+          }
+          if (sum !== 1) badSums++;
+        }
+      }
+    for (const child of n.children ?? []) visit(child);
+  }
+  for (const root of g.scenes[g.scene ?? 0].nodes) visit(root);
+  const hands = ['', 'right_'].map((prefix) => {
+    const palms = [...used].filter((i) => g.nodes[i].name === prefix + 'palm');
+    if (palms.length !== 1) return 0;
+    const names = new Set();
+    function fingers(i) {
+      const node = g.nodes[i],
+        name = node.name ?? '';
+      if (
+        used.has(i) &&
+        name.startsWith(prefix) &&
+        /^(thumb|index|middle|ring|little)_[012]$/.test(name.slice(prefix.length))
+      )
+        names.add(name);
+      for (const child of node.children ?? []) fingers(child);
+    }
+    fingers(palms[0]);
+    return names.size;
+  });
+  return { weighted, badSums, hands };
+}
+
 export async function galleryFacts(dir) {
   const result = new Map();
   for (const name of ['Knight', 'Buggy', 'Oak', 'Castle', 'Zombies']) {
@@ -56,6 +141,8 @@ export async function galleryFacts(dir) {
     const g = JSON.parse(file.subarray(20, 20 + file.readUInt32LE(12)));
     if (!embedded(g)) throw Error('Non-embedded gallery resource');
     const row = { ...countScene(g), bytes: file.length, sha256: sha(file) };
+    if (name === 'Buggy') row.wheels = rollingWheels(g);
+    if (name === 'Knight') Object.assign(row, skinCounts(g, file));
     console.log(name, JSON.stringify(row));
     result.set(name, row);
   }
@@ -74,7 +161,27 @@ export function geometryEvidence(rows, facts) {
     const count = budget.match(/^at most ([\d,]+)$/);
     const detail = JSON.stringify(stats);
     const key = scope + '/' + what;
-    if (what === 'Cost' && cost) {
+    const vehicle = budget.match(/^at most ([\d,]+) drawn, ([\d,]+) a wheel$/);
+    const hand = budget.match(/^4 weights a point, sum 1; at least (\d+) bones in each hand$/);
+    if (what === 'Triangles' && vehicle && stats.wheels) {
+      const max = Number(vehicle[2].replaceAll(',', ''));
+      measured.set(key, {
+        detail,
+        pass:
+          stats.triangles <= Number(vehicle[1].replaceAll(',', '')) &&
+          stats.wheels.length === 4 &&
+          stats.wheels.every((t) => t > 0 && t <= max),
+      });
+    } else if (what === 'Bones' && hand && stats.hands) {
+      measured.set(key, {
+        detail,
+        pass:
+          stats.weighted > 0 &&
+          stats.badSums === 0 &&
+          stats.hands.length === 2 &&
+          stats.hands.every((n) => n >= Number(hand[1])),
+      });
+    } else if (what === 'Cost' && cost) {
       measured.set(key, {
         detail,
         pass: stats.materials <= Number(cost[1]) && (!cost[2] || stats.draws <= Number(cost[2])),
