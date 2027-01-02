@@ -82,7 +82,7 @@ test('An offline model retains all its program files, reports missing imports an
   try {
     const site = join(root, 'site');
     const dir = join(site, 'public/north-road');
-    const program = join(root,'kiln2/examples/knight');
+    const program = join(root,'kiln2/scenes/north-road/rider/patterns/knight/whole-d/knight');
     mkdirSync(dir,{recursive:true});
     mkdirSync(program,{recursive:true});
     writeFileSync(join(program,'knight.js'),"import { walk } from './walk.js';");

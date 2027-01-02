@@ -70,7 +70,10 @@ export function stagedMedia(name: string, site = process.cwd()) {
 }
 
 export function readExample(model: Example, site = process.cwd()) {
-  const folder = resolve(site, '../kiln2/examples', model.slug);
+  const folder =
+    model.slug === 'knight'
+      ? resolve(site, '../kiln2/scenes/north-road/rider/patterns/knight/whole-d/knight')
+      : resolve(site, '../kiln2/examples', model.slug);
   const names = existsSync(folder)
     ? readdirSync(folder, { withFileTypes: true })
         .filter((file) => file.isFile() && file.name.endsWith('.js'))
