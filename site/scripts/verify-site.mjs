@@ -146,10 +146,10 @@ async function browserChecks() {
       await page.goto(new URL('/gallery/', base).href, { waitUntil: 'networkidle0' });
       const allGalleryLinks = await page.$$eval('[data-asset]', (elements) => elements.map(element => element.querySelector('a')?.getAttribute('href')).sort());
       await page.select('#made-filter', '2');
-      const modern = await page.$eval('[data-asset]:not([hidden])', (cards) => cards.map((card) => card.dataset.href));
+      const modern = await page.$$eval('[data-asset]:not([hidden])', (cards) => cards.map((card) => card.dataset.href));
       result.interactions.push({ name: 'Kiln 2 filter', pass: modern.length === 5 && modern.every((href) => href.startsWith('/gallery/kiln-2/')), visible: modern });
       await page.select('#made-filter', '1');
-      const earlier = await page.$eval('[data-asset]:not([hidden])', (cards) => cards.map((card) => card.dataset.href));
+      const earlier = await page.$$eval('[data-asset]:not([hidden])', (cards) => cards.map((card) => card.dataset.href));
       result.interactions.push({ name: 'Kiln 1 filter', pass: earlier.length === allGalleryLinks.length - 5 && earlier.every((href) => !href.startsWith('/gallery/kiln-2/')) });
       await page.select('#made-filter', 'all');
       await page.select('#pack-filter', 'foundry-floor');

@@ -120,3 +120,18 @@ test('A production build regenerates the scene and refuses incomplete media befo
 });
 
 test('North Road opens at a real pose while archive viewers start at rest',async()=>{const {openingClip}=await import('../src/components/viewer-draws');for(const name of ['knight','buggy','zombies'])expect(openingClip('/north-road/'+name+'.glb')).toBe(0);for(const url of ['/north-road/oak.glb','/north-road/castle.glb','/archive/knight.glb'])expect(openingClip(url)).toBe(-1);});
+
+test('Source HTML is readable without running its development imports',async()=>{
+  const path = '/asset-demos/cabin-woods-psx-horror/scene-source/game.html';
+  const headers = readFileSync('public/_headers','utf8').replaceAll('\r\n','\n');
+  expect(headers).toContain(path+'\n  Content-Type: text/plain; charset=utf-8\n  X-Robots-Tag: noindex');
+  const { sourceDocument } = await import('./source-document.mjs');
+  expect(sourceDocument(path+'?raw')).toBe(path);
+  for (const other of [path.replace('scene-source','web'),path+'/../../x', '/game.html'])expect(sourceDocument(other)).toBeUndefined();
+  expect(JSON.parse(readFileSync('package.json','utf8')).scripts.preview).toContain('scripts/preview.mjs');
+});
+
+test('Card links use their visible words and downloads have a section heading',()=>{
+  for(const page of ['packs','scenes'])expect(source('pages/'+page+'/index.astro')).not.toMatch(/<a [^>]*aria-label=/);
+  expect(source('pages/gallery/foundry-floor/[slug].astro')).toMatch(/<h2[^>]*>Download the assets<\/h2>\s*<AssetDownloads/);
+});
