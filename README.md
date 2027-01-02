@@ -45,6 +45,17 @@ These scenes were made with the earlier engine. [Browse the 1.x gallery](https:/
 | :---: | :---: |
 | [Meridian Sanctuary](https://holodeck.kilnstudio.tools/worlds/meridian-sanctuary/) | [Crescent Cove](https://holodeck.kilnstudio.tools/worlds/crescent-cove/) |
 
+<details>
+<summary>More from 1.x · Winter Mountainside Cabin and Cathedral Square</summary>
+
+| [![Winter Mountainside Cabin](assets/readme/winter-mountainside-cabin.webp)](https://holodeck.kilnstudio.tools/worlds/winter-mountainside-cabin/) | [![Cathedral Square](assets/readme/cathedral-square.webp)](https://kilnstudio.tools/scenes/cathedral-square/) |
+| :---: | :---: |
+| [Winter Mountainside Cabin](https://holodeck.kilnstudio.tools/worlds/winter-mountainside-cabin/) | [Cathedral Square](https://kilnstudio.tools/scenes/cathedral-square/) |
+
+[Watch the 1.x cabin construction film](https://kilnstudio.tools/workflow/winter-cabin/7f7f5f16317afd7d/workflow.mp4) or [see the short cut](https://raw.githubusercontent.com/instruktlabs/kiln/main/assets/readme/cabin-construction.gif).
+
+</details>
+
 [Earlier gallery archive](https://kilnstudio.tools/gallery/archive/) · [Changelog](CHANGELOG.md) · [Community](https://instruktlabs.com/discord/kiln) · [MIT license](LICENSE)
 
 Kiln still receives updates. For new projects, we also recommend [Greenware](https://github.com/instruktlabs/greenware), Kiln’s successor.
