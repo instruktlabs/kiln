@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { driver } from './driver.js';
 import { sideGate } from './gate.js';
-import { joinMoving } from './join.js';
+import { joinFrame, joinMoving } from './join.js';
 import { mudKit } from './mud.js';
 import { attachPedals } from './pedals.js';
 
@@ -21,6 +21,7 @@ export async function createBuggy(ctx, model, pedalModel) {
       o.receiveShadow = true;
     }
   });
+  joinFrame(scene);
   const gate = sideGate(scene);
   const mud = mudKit(scene);
   const pedalAsset = pedalModel;

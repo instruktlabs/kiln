@@ -1,4 +1,25 @@
 import * as T from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+
+// Reassemble in file order before sampling mud. Keep the same frame node.
+export function joinFrame(scene) {
+  const frame = scene.getObjectByName('buggy_frame,');
+  if (!frame) return;
+  const parts = [frame];
+  for (let i = 1; ; i++) {
+    const part = scene.getObjectByName(`buggy_frame_${i}`);
+    if (!part) break;
+    if (part.parent !== frame.parent || part.material !== frame.material)
+      throw Error('Incompatible frame part');
+    parts.push(part);
+  }
+  if (parts.length === 1) return;
+  const joined = mergeGeometries(parts.map((m) => m.geometry));
+  if (!joined) throw Error('Cannot join frame');
+  frame.geometry = joined;
+  for (const part of parts.slice(1)) part.removeFromParent();
+}
+
 // Put rigid geometry in bind space. Only the coil meshes retain independent morph tracks.
 export function joinMoving(scene, plain = false) {
   scene.updateMatrixWorld(true);
