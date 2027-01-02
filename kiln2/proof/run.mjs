@@ -6,9 +6,11 @@ import { packageFacts, paired } from './evidence.mjs';
 import { galleryFacts, geometryEvidence } from './geometry.mjs';
 import { inspectReview, spoilReview } from './integrity.mjs';
 import { measure, sha } from './measure.mjs';
+import { readback } from './readback.mjs';
 
 const { values } = parseArgs({
   options: {
+    blender: { type: 'string' },
     road: { type: 'boolean' },
     inventory: { type: 'string' },
     spoil: { type: 'boolean' },
@@ -56,10 +58,13 @@ async function report(work) {
     console.log('bar equals plan');
   }
   const measured = new Map();
+  let facts;
+  if (values.blender && (!values.road || !values.examples))
+    throw Error('--blender needs --road and --examples for current files');
   if (values.road) {
     const { rebuild } = await import('../tools/rebuild-road.mjs');
     const page = await rebuild();
-    const facts = await galleryFacts(page);
+    facts = await galleryFacts(page);
     for (const [key, result] of geometryEvidence(spec.rows, facts)) measured.set(key, result);
   }
   if (values.examples) {
@@ -69,7 +74,12 @@ async function report(work) {
       windowsHide: true,
     });
     if (run.error) throw run.error;
-    const pass = run.status === 0 && paired(JSON.parse(read(file)));
+    const examples = run.status === 0 ? JSON.parse(read(file)) : [];
+    const pass = paired(examples);
+    if (pass && values.blender) {
+      const results = await readback(dir, values.blender, spec.rows, facts, examples);
+      for (const [key, evidence] of results) measured.set(key, evidence);
+    }
     measured.set('Node and headless Chrome', {
       pass,
       detail: pass ? '7 of 7 matching shapes, records and GLBs' : 'Examples failed to build or differed',

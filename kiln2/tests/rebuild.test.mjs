@@ -78,3 +78,16 @@ test('coplanar gable braces reach their supports regardless of BVH traversal ord
   assert.deepEqual(issues, []);
   assert.deepEqual(inspectFit(value).faults, []);
 });
+
+test('the capture page stops playback before the first browser frame', async () => {
+  const { freezeAtStart } = await import('../tools/posters.mjs');
+  const page = {};
+  const events = [];
+  freezeAtStart(page);
+  const scene = { renderer: { setAnimationLoop: async (fn) => events.push(fn) } };
+  page.game = scene;
+  events.push('started');
+  await page.readyForPoster;
+  assert.equal(page.game, scene);
+  assert.deepEqual(events, ['started', null]);
+});

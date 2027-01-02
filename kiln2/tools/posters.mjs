@@ -28,9 +28,30 @@ export function servedFile(url) {
     return null;
   return path.slice(1);
 }
+// Only the loopback capture page uses this hook. The normal page starts its
+// animation loop in the same task as it exposes game. Stop at the microtask
+// boundary, before Chrome can advance the scene by a timing-dependent frame.
+export function freezeAtStart(target) {
+  Object.defineProperty(target, 'game', {
+    configurable: true,
+    set(game) {
+      Object.defineProperty(target, 'game', { value: game, writable: true, configurable: true });
+      target.readyForPoster = Promise.resolve().then(() => game.renderer.setAnimationLoop(null));
+    },
+  });
+}
+
 function serve(page) {
   return (req, res) => {
     const file = servedFile(req.url);
+    if (file === 'index.html') {
+      const html = readFileSync(join(page, file), 'utf8');
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+      res.end(
+        html.replace('</head>', '<script>(' + freezeAtStart.toString() + ')(window)</script></head>'),
+      );
+      return;
+    }
     if (file === 'stage.html') {
       res.writeHead(200, { 'content-type': 'text/html' });
       res.end('<!doctype html><body>');
@@ -63,8 +84,9 @@ export async function posters(page) {
     `(async()=>{
  for(let i=0;i<400&&!window.game;i++)await new Promise(done=>setTimeout(done,100));
  if(!window.game)throw Error(document.body.innerText.slice(-300));
+ if(!window.readyForPoster)throw Error('Missing capture hook');
+ await window.readyForPoster;
  const {renderer,draw,step,view}=game;
- await renderer.setAnimationLoop(null);
  view(.095,.1,7.6);
  for(let i=0;i<12;i++)step(1/60);
  draw();
