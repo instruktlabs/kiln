@@ -6,15 +6,20 @@ import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createBuggy } from '../scenes/north-road/buggy/index.js';
 
-const [dir, rider] = process.argv.slice(2);
+import { clothes } from '../scenes/north-road/fast.js';
+import { checkRails } from './driver-rails.mjs';
+
+const [dir, rider = join(dir, 'web/knight-full.glb'), wasm = join(dir, 'pose.wasm')] =
+  process.argv.slice(2);
+const fromScene = process.argv.length === 3;
 globalThis.self = globalThis;
 globalThis.createImageBitmap = async () => ({ width: 1, height: 1, close() {} });
 const load = async (f) =>
   new GLTFLoader()
     .setMeshoptDecoder(MeshoptDecoder)
     .parseAsync(Uint8Array.from(await readFile(f)).buffer, '');
-const model = await load(join(dir, 'buggy-web.glb')),
-  pedals = await load(join(dir, 'pedals.glb'));
+const model = await load(join(dir, fromScene ? 'buggy/buggy-web.glb' : 'buggy-web.glb')),
+  pedals = await load(join(dir, fromScene ? 'web/pedals.glb' : 'pedals.glb'));
 const knight = await load(rider);
 const body = knight.scene;
 const scene = new T.Scene(),
@@ -59,7 +64,21 @@ const head = new T.Quaternion(),
   rim = object('wheel_front_right');
 const coat = body.getObjectByName('coat');
 assert(coat?.isSkinnedMesh);
+const cloth = await clothes(body, undefined, await readFile(wasm));
+const rails = checkRails(body, car, cloth);
+const helpers = body.getObjectByName('upper_half') !== undefined;
+for (const prefix of ['', 'right_'])
+  for (const name of ['upper', 'fore']) {
+    const id = coat.skeleton.bones.indexOf(body.getObjectByName(prefix + name));
+    assert(id !== -1, 'Missing arm joint');
+    const { skinIndex, skinWeight } = coat.geometry.attributes;
+    assert(
+      skinIndex.array.some((bone, i) => bone === id && skinWeight.array[i] > 0),
+      'Sleeve is not bound',
+    );
+  }
 const driving = [];
+let time = 0;
 function run(ticks, ...codes) {
   keys.clear();
   for (const code of codes) keys.add(code);
@@ -67,8 +86,17 @@ function run(ticks, ...codes) {
     car.update(1 / 60);
     rest.stopAllAction();
     stand.reset().play();
+    stand.paused = true;
+    time = (time + 1 / 60) % stand.getClip().duration;
+    stand.time = time;
     rest.update(0);
+    body.updateMatrixWorld(true);
     car.pose(body, 1 / 60);
+    cloth.update(1 / 60, 0, car.folds);
+    car.cloth(cloth);
+    rails.sample(
+      car.transitioning ? (car.riding ? 'entry' : 'exit') : car.riding ? 'seated' : 'standing',
+    );
     if (!car.riding || car.transitioning) continue;
     samples++;
     for (const [s, prefix] of [
@@ -84,14 +112,15 @@ function run(ticks, ...codes) {
         .addScaledVector(dir, -0.086)
         .add(new T.Vector3(0.025 * s, 0, 0).applyQuaternion(car.scene.quaternion));
       wrist = Math.max(wrist, get('palm').getWorldPosition(v).distanceTo(grip));
-      for (const name of ['upper', 'fore', 'palm']) {
-        const half = get(`${name}_half`);
-        assert(coat.skeleton.bones.includes(half), `missing coat helper ${half.name}`);
-        sleeve = Math.max(
-          sleeve,
-          head.identity().slerp(get(name).quaternion, 0.5).angleTo(half.quaternion),
-        );
-      }
+      if (helpers)
+        for (const name of ['upper', 'fore', 'palm']) {
+          const half = get(`${name}_half`);
+          assert(coat.skeleton.bones.includes(half), `missing coat helper ${half.name}`);
+          sleeve = Math.max(
+            sleeve,
+            head.identity().slerp(get(name).quaternion, 0.5).angleTo(half.quaternion),
+          );
+        }
     }
   }
   driving.push({
@@ -102,9 +131,14 @@ function run(ticks, ...codes) {
     spray: car.mud.flecks.count,
   });
 }
+body.position.copy(car.position);
+body.position.x += 1.46;
 car.enter();
 run(90);
 assert(car.riding && !car.transitioning);
+run(28, 'KeyA');
+run(60, 'KeyD');
+run(30);
 run(90, 'KeyW');
 assert(car.speed > 2 && car.mud.flecks.count > 0);
 run(50, 'KeyW', 'KeyA');
@@ -124,6 +158,10 @@ console.log({
   samples,
   ankleMM: ankle * 1000,
   wristMM: wrist * 1000,
-  sleeveHelperRadians: sleeve,
+  sleeveHelperRadians: helpers ? sleeve : null,
+  rails: rails.results,
 });
 assert(ankle < 0.0005 && wrist < 0.0005 && sleeve < 0.00001);
+for (const phase of ['entry', 'seated', 'exit', 'standing'])
+  for (const mode of ['Reference', 'Generated'])
+    assert(rails.results[phase + mode]?.mm > 2, `Insufficient clearance: ${phase}${mode}`);

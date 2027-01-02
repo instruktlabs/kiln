@@ -91,3 +91,34 @@ test('the capture page stops playback before the first browser frame', async () 
   assert.equal(page.game, scene);
   assert.deepEqual(events, ['started', null]);
 });
+
+test('motion kernel compiles from a project-relative path, even from a different working directory', async () => {
+  const { physics } = await import('../tools/rebuild-road.mjs');
+  const { mkdtempSync, rmSync } = await import('node:fs');
+  const { join } = await import('node:path');
+  const { tmpdir } = await import('node:os');
+  const dir = mkdtempSync(join(tmpdir(), 'kiln-physics-'));
+  try {
+    let invocation;
+    physics(dir, (...args) => {
+      invocation = args;
+    });
+    const [compiler, args, options] = invocation;
+    assert.equal(compiler, 'rustc');
+    assert.equal(
+      args.find((arg) => arg.endsWith('.rs')),
+      'scenes/north-road/kernel.rs',
+    );
+    assert.equal(args[args.indexOf('-o') + 1], join(dir, 'pose.wasm'));
+    assert.ok(
+      readFileSync(
+        join(
+          options.cwd,
+          args.find((arg) => arg.endsWith('.rs')),
+        ),
+      ).length > 0,
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

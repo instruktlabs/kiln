@@ -88,7 +88,10 @@ export function driver(ctx, car, rim, gate, pedals) {
     const where = (x, y, z) => new V(x, y, z).applyMatrix4(car.matrixWorld);
     body.position
       .copy(start)
-      .lerp(where(1.11, 0, 0.06), approach)
+      // Stay in front of the gate's moving tip until the opening is clear.
+      // Follow the same path in reverse before the rails swing shut.
+      .lerp(where(1.46, 0, 0.39), smooth(p, 0, 0.16))
+      .lerp(where(1.11, 0, 0.06), smooth(p, 0.22, 0.39))
       .lerp(where(0.244, 0, -0.1), settle);
     body.quaternion.copy(startQ).slerp(car.quaternion, approach);
     hips.position.lerp(new V(0, 0.965, 0), approach);

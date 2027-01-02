@@ -35,6 +35,14 @@ test('the knight exports every action, with a mirrored travelling cycle and rigi
   const mixer = new AnimationMixer(scene),
     get = (n) => scene.getObjectByName(n),
     point = (n) => get(n).getWorldPosition(new Vector3());
+  for (const [name, side] of [
+    ['left_hose', 1],
+    ['right_hose', -1],
+  ]) {
+    const p = get(name).geometry.attributes.position;
+    for (let i = 0; i < p.count; i++)
+      assert.ok(side * p.getX(i) > 0, name + ' crossed the other thigh at vertex ' + i);
+  }
   const sample = (clip, seconds) => {
     mixer.stopAllAction();
     const a = mixer.clipAction(clip);

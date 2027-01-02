@@ -82,7 +82,8 @@ export function walk(phase, style) {
             0.157 * s * cos(t - 0.28);
     const extension = raise + (alive ? 0.22 : 0.21 + 0.12 * sin(t - 0.62));
     joint(a, q(-raise, s * 0.092, s * (alive ? 0.254 : 0.225 + 0.07 * cos(t))), 1);
-    joint(a + 1, q(-extension, -s * 0.11, s * 0.128), a);
+    // Leave room for the moving hem when a villager swings an arm.
+    joint(a + 1, q(-extension, -s * 0.11, s * (alive ? 0.21 : 0.128)), a);
     joint(a + 2, q(-extension + (alive ? 0.035 : 0.44), -s * 0.085, s * (alive ? 0.05 : 0.81)), a + 1);
   }
   return joints;

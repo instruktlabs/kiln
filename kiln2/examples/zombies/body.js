@@ -58,6 +58,8 @@ export function shape(level = 0) {
       triangles.push(start, start + i + 1, start + i, top, top + i, top + i + 1);
     return { start, n, top };
   }
+  /** @type {Course[]} */
+  const legs = [];
   for (const s of [-1, 1]) {
     const h = s < 0 ? 10 : 13,
       k = h + 1,
@@ -104,16 +106,37 @@ export function shape(level = 0) {
         [0.46, 0.059, 0.066, 0.004, 0, k, h, 0.11, 2],
         [0.5, 0.063, 0.074, 0.011, 0, k, h, 0.5, 2],
         [0.565, 0.079, 0.082, 0, 0, h, k, 0.08, 2],
-        ...(level ? [] : []),
-        [0.751, 0.093, 0.102, 0, 0, h, h, 0, 2],
-        [0.88, 0.096, 0.108, 0, 0, h, 0, 0.25, 2],
-        [0.96, 0.079, 0.072, 0, 0, 0, 0, 0, 2],
+        [0.665, 0.084, 0.09, 0, 0, h, h, 0, 2],
       ],
       k,
       3,
       x,
     );
     if (level < 2) fitBoot(s, boot, calf, h, k, f);
+    // Two smaller rings leave four vertices for the change from three
+    // closed pieces to a single branched surface at the same triangle count.
+    const thigh = sections(
+      calf.n - 1,
+      [
+        [0.723, 0.087, 0.094],
+        [0.785, 0.084, 0.091],
+      ],
+      h,
+      2,
+      x,
+    );
+    open(calf.top, calf.n);
+    open(thigh.start, thigh.n);
+    open(thigh.top, thigh.n);
+    bridge(calf.top, calf.n, thigh.start, thigh.n);
+    legs.push(thigh);
+  }
+  /** @param {number} start @param {number} n */
+  function open(start, n) {
+    for (let i = triangles.length - 3; i >= 0; i -= 3) {
+      if (triangles[i] < start || triangles[i] >= start + n) continue;
+      if (triangles.slice(i, i + 3).every((v) => v >= start && v < start + n)) triangles.splice(i, 3);
+    }
   }
   // Take out the overlapping ankle caps, fit the two rims to a shared course,
   // and spend the recovered rows at the kneecap and back of the knee.
@@ -206,6 +229,54 @@ export function shape(level = 0) {
       u[1] = Math.min(0.985, Math.max(0.014, (p[1] - 0.726) / 0.79));
     },
   );
+  // Split the underside at the centre line. Each leg shares its outer
+  // perimeter with the hem and the centre edge with the opposite leg.
+  const { start, n } = tunic;
+  open(start, n);
+  const back = Math.floor(n / 2);
+  for (let i = 0; i < n; i++) {
+    const j = start + i;
+    const angle = i <= back ? (Math.PI * i) / back : Math.PI + (Math.PI * (i - back)) / (n - back);
+    const side = Math.sin(angle);
+    if (level === 2) {
+      positions[j * 3] = 0.224 * side;
+      positions[j * 3 + 2] = 0.157 * Math.cos(angle);
+    }
+    if (i === 0 || i === back) {
+      positions[j * 3] = 0;
+      weights.splice(j * 4, 4, 10, 13, 0.5, 0);
+    } else weights[j * 4 + 2] = 1;
+  }
+  for (const [leg, thigh] of legs.entries()) {
+    const x = leg ? 0.104 : -0.104;
+    const rim = [];
+    for (let i = 0; i <= n; i++) {
+      if (leg ? i > back : i < back) continue;
+      rim.push(start + (i % n));
+    }
+    // Match rim edges in polar order about this leg. Start nearest
+    // the front vertex of the thigh, including a small negative angle.
+    const turn = Math.PI * 2;
+    const angle = (/** @type {number} */ id) =>
+      (Math.atan2(positions[id * 3] - x, positions[id * 3 + 2]) + turn) % turn;
+    rim.sort((a, b) => angle(a) - angle(b));
+    let i = 0,
+      j = 0;
+    const step = turn / thigh.n;
+    const directions = rim.map(angle);
+    if (turn - directions[directions.length - 1] < directions[0]) {
+      rim.unshift(/** @type {number} */ (rim.pop()));
+      directions.unshift(/** @type {number} */ (directions.pop()) - turn);
+    }
+    while (i < thigh.n || j < rim.length) {
+      const a = thigh.top + (i % thigh.n);
+      const b = rim[j % rim.length];
+      const mid = (directions[j] + (directions[j + 1] ?? directions[0] + turn)) * 0.5;
+      if (j === rim.length || (i < thigh.n && (i + 0.5) * step < mid)) {
+        triangles.push(a, thigh.top + (++i % thigh.n), b);
+      } else triangles.push(a, rim[++j % rim.length], b);
+    }
+  }
   if (level < 2) {
     sections(
       size(12, 9, 9),

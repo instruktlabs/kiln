@@ -113,28 +113,14 @@ export function outfit({ level, bodies, order, wardrobe, faces, clothes }) {
     const second = pb.xyz.add(spin(qb, p.sub(attribute('pivotB', 'vec3'))).mul(pb.w));
     normalLocal.assign(mix(spin(qa, n), spin(qb, n), skin.z).normalize());
     const missing = skin.w.abs().equal(1).and(skin.w.equal(leather.w));
-    const hem = skin.x.equal(0).and(skin.y.greaterThan(9));
     const place = mix(first, second, skin.z);
     const hide = skin.w
       .equal(3)
       .and(hair.w.lessThan(0.69))
       .or(skin.w.equal(2).and(hair.w.lessThan(0.014)));
     const pivot = joints.element(id.mul(48).add(select(skin.w.lessThan(0), uint(10), uint(16)))).xyz;
-    return select(
-      missing,
-      pivot,
-      select(hide, pa.xyz, select(hem, vec3(place.x, first.y, place.z), place)),
-    );
+    return select(missing, pivot, select(hide, pa.xyz, place));
   })();
-  // Hide only those hose sections covered by the garment. Height uses the
-  // same dimensions as the rest pattern plus 36 mm for the underlap.
-  const waist = joints.element(id.mul(48));
-  const seam = waist.y.add(waist.w.mul(legs.w.mul(-0.216).sub(hair.w.mul(0.095)).sub(0.074)));
-  const coverage = varying(
-    select(dye.greaterThan(1.5).and(dye.lessThan(2.5)), seam.sub(positionLocal.y), 1),
-  );
-  mat.opacityNode = select(coverage.lessThan(0), 0, 1);
-  mat.alphaTest = 0.5;
   const face = texture(faces, map(head.w, 8)),
     coat = texture(clothes, map(wool.w, 4));
   const a = varying(ink.z);

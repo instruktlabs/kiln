@@ -10,9 +10,9 @@ import { makeRoad } from './road.mjs';
 import { town, vehicle } from './road-art.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-function physics(media) {
+export function physics(media, compile = execFileSync) {
   mkdirSync(media, { recursive: true });
-  execFileSync(
+  compile(
     'rustc',
     [
       '--target',
@@ -24,11 +24,11 @@ function physics(media) {
       'panic=abort',
       '-C',
       'strip=symbols',
-      join(root, 'scenes/north-road/kernel.rs'),
+      'scenes/north-road/kernel.rs',
       '-o',
-      join(media, 'pose.wasm'),
+      resolve(media, 'pose.wasm'),
     ],
-    { windowsHide: true, stdio: 'inherit' },
+    { cwd: root, windowsHide: true, stdio: 'inherit' },
   );
 }
 export async function recipe(steps, media, page) {
