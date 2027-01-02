@@ -84,6 +84,11 @@ async function look(bytes: Uint8Array, stem: string) {
   console.log(renderer + ' inspection at ' + output + ' (' + pose + ' s).');
 }
 export async function main() {
+  if (command === 'view') {
+    const { launchView } = await import('./view.js');
+    console.log(await launchView(name ?? '.'));
+    return;
+  }
   if (command === 'new' || command === 'doctor') {
     const { setup, doctor } = await import('./workspace.js');
     if (command === 'new' && (!name || name.startsWith('--')))
@@ -96,15 +101,26 @@ export async function main() {
     console.log(words(name));
     return;
   }
+  if (command === 'export' && name?.endsWith('.glb')) {
+    const { deliver } = await import('./export.js');
+    return deliver(name, args);
+  }
   if (command === 'look' && name?.endsWith('.glb'))
     return look(readFileSync(name), basename(name, '.glb'));
   if (command === 'weigh' && name?.endsWith('.glb')) {
     if (args.length) throw Error('Sizes apply to programs only.');
     return costs(readFileSync(name), dirname(name));
   }
-  if ((command !== 'save' && command !== 'build' && command !== 'weigh' && command !== 'look') || !name)
+  if (
+    (command !== 'export' &&
+      command !== 'save' &&
+      command !== 'build' &&
+      command !== 'weigh' &&
+      command !== 'look') ||
+    !name
+  )
     throw Error(
-      'Use build file.js, save file.js, look file.js, look file.glb, weigh file.js, weigh file.glb or words [name].',
+      'Use new folder, doctor, view, export file.js, mcp, build file.js, save file.js, look file.js, look file.glb, weigh file.js, weigh file.glb or words [name].',
     );
   const file = find(name),
     base = dirname(file),
@@ -117,7 +133,7 @@ export async function main() {
   const files = Object.fromEntries(
     list(base).map((p) => [relative(sourceRoot, p).replaceAll('\\', '/'), readFileSync(p, 'utf8')]),
   );
-  const options = command === 'look' ? {} : sizes(args);
+  const options = command === 'look' || command === 'export' ? {} : sizes(args);
   const job = { files, entry, sizes: options, draft: command === 'build' || command === 'look' };
   if (command === 'save') {
     const result = await save('.', job);
@@ -148,6 +164,10 @@ export async function main() {
   const record = value as RecordData;
   if (!record?.shapes?.length || !record.things.length)
     throw Error('Return a part with at least one shape.');
+  if (command === 'export') {
+    const { deliver } = await import('./export.js');
+    return deliver(file, args, record);
+  }
   if (command === 'look') return look(await glb(record), stem);
   if (command === 'weigh') return costs(await glb(record));
 }

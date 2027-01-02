@@ -56,6 +56,10 @@ A good first port is a model you know well, with a dimension you can change or a
 
 > Rebuild this asset as an editable Kiln 2 program in a separate folder. Read the old program for dimensions, named parts, materials, and moving joints. Use the Kiln 2 authoring skill and check the available functions with `kiln words`. Preserve the important parameters. Build it, inspect the GLB from the same angles as the original and test any animations and attachment points. Show me both versions and list any differences before replacing anything. Leave my 1.x files untouched.
 
+Place a copy of your old GLB in the new workspace. Run `node kiln.mjs view` and open the printed local address. Switch between the original and your rebuilt revision in the list. Check both from the same angle. The viewer reads self-contained GLBs, follows new builds and shuts down after five minutes without a visitor.
+
+For example, a 1.x post may place its metal cap at a fixed height. In the 2.0 example above, `bottom: wood.top` keeps the cap attached as the wood changes height. A 1.2 m post with a 4 cm cap should measure 1.24 m. Try `--sizes height=1.6` and check for 1.64 m.
+
 Try one edit, like making a gate wider. Check that its hinges still line up and that it opens in your viewer. Once the first asset works there, reuse that process for the others. A rig or custom shader may need individual adjustments.
 
 ### Keep an old project running during migration
@@ -67,3 +71,15 @@ npm install @instruktlabs/kiln@1
 ```
 
 For an existing 1.x MCP connection, pin its launch command to `npx -y @instruktlabs/kiln@1 mcp`. If your client uses separate fields, set the command to `npx` and the arguments to `["-y", "@instruktlabs/kiln@1", "mcp"]`. Restart the connection after changing it.
+
+## Inspect and export
+
+Run these commands in a workspace containing the example above.
+
+```sh
+node kiln.mjs look post.js --from 1,0.5,1
+node kiln.mjs weigh post.js
+node kiln.mjs export post.js --close 2 --levels 4 --small
+```
+
+The four levels target 2, 8, 24 and 80 metres. Simple boxes retain their shape at every level. Inspect the copies in `export/` in your destination. A packed copy can require `EXT_meshopt_compression`. For an existing self-contained GLB with one uncompressed buffer, use `node kiln.mjs export model.glb --small`. This keeps the original intact. Compression savings depend on the contents of the file.
