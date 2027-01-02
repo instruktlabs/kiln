@@ -3,7 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { groves, height } from '../layout.mjs';
 import { canopy, frame } from '../oak-view.mjs';
 import { ENV, skyPicture } from '../outdoors.js';
-export async function capture(inputs) {
+export async function capture(inputs, snapshot = (renderer) => renderer.domElement) {
   const ctx = { trees: groves(), ground: height };
   const renderer = new T.WebGPURenderer({ alpha: true, antialias: true });
   await renderer.init();
@@ -62,11 +62,12 @@ export async function capture(inputs) {
       cam.up.copy(up);
       cam.lookAt(center);
       renderer.render(scene, cam);
-      pen.drawImage(renderer.domElement, (i % 7) * 160, Math.floor(i / 7) * 160);
+      pen.drawImage(await snapshot(renderer), (i % 7) * 160, Math.floor(i / 7) * 160);
     }
     scene.remove(oak);
     const pixels = pen.getImageData(0, 0, 160, 160).data;
-    if (pixels[3] > 0 || !pixels.some((v, j) => j % 4 === 3 && v === 255)) throw Error('alpha missing');
+    if (pixels[3] > 0 || !pixels.some((v, j) => j % 4 === 3 && v === 255))
+      throw Error('alpha missing on tree ' + k + ' corner ' + pixels[3]);
     return atlas.toDataURL('image/webp', 0.9);
   };
   const shadowBake = async () => {
@@ -87,7 +88,7 @@ export async function capture(inputs) {
     atlas.width = atlas.height = 2048;
     pen.imageSmoothingQuality = 'high';
     pen.filter = 'blur(0.86px)';
-    pen.drawImage(renderer.domElement, 0, 0, 2048, 2048);
+    pen.drawImage(await snapshot(renderer), 0, 0, 2048, 2048);
     const data = atlas.toDataURL('image/webp', 0.92);
     renderer.dispose();
     return data;

@@ -154,3 +154,52 @@ export async function inChrome(
       }
   }
 }
+// SwiftShader may expose a working device without a compositor that can copy
+// its swap chain into a 2D canvas. Read that same frame before presentation.
+async function readFrame(renderer) {
+  const { device, context } = renderer.backend;
+  const texture = context.getCurrentTexture();
+  const { width, height, format } = texture;
+  if (!['rgba8unorm', 'bgra8unorm'].includes(format)) throw Error('Unexpected canvas format ' + format);
+  const stride = Math.ceil((width * 4) / 256) * 256;
+  const buffer = device.createBuffer({
+    size: stride * height,
+    usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ,
+  });
+  try {
+    const enc = device.createCommandEncoder();
+    enc.copyTextureToBuffer({ texture }, { buffer, bytesPerRow: stride }, [width, height]);
+    device.queue.submit([enc.finish()]);
+    await buffer.mapAsync(GPUMapMode.READ);
+    const raw = new Uint8Array(buffer.getMappedRange());
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    const image = ctx.createImageData(width, height);
+    const swap = format === 'bgra8unorm' ? 2 : 0;
+    const opaque = context.getConfiguration?.()?.alphaMode === 'opaque';
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const i = y * stride + x * 4,
+          j = (y * width + x) * 4;
+        const a = opaque ? 255 : raw[i + 3],
+          f = a ? 255 / a : 0;
+        image.data[j] = raw[i + swap] * f;
+        image.data[j + 1] = raw[i + 1] * f;
+        image.data[j + 2] = raw[i + 2 - swap] * f;
+        image.data[j + 3] = a;
+      }
+    }
+    ctx.putImageData(image, 0, 0);
+    return canvas;
+  } finally {
+    buffer.destroy();
+  }
+}
+
+export function captureCode(env) {
+  return env.KILN_CHROME_SOFTWARE === '1'
+    ? 'const snapshot = ' + readFrame.toString() + ';\n'
+    : 'const snapshot = renderer => renderer.domElement;\n';
+}

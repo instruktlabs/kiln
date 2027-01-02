@@ -2,7 +2,7 @@ import { createReadStream, readFileSync, statSync, writeFileSync } from 'node:fs
 import { extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild-wasm';
-import { bakeTimeout, inChrome } from './chrome.mjs';
+import { bakeTimeout, captureCode, inChrome } from './chrome.mjs';
 import { packKnight } from './knight-gallery.mjs';
 
 const types = {
@@ -81,7 +81,7 @@ function keep(page, name, url) {
 export async function posters(page) {
   const timeout = bakeTimeout(55000);
   const data = await inChrome(
-    '',
+    captureCode(process.env),
     `(async()=>{
  for(let i=0;i<${(timeout - 15000) / 100}&&!window.game;i++)await new Promise(done=>setTimeout(done,100));
  if(!window.game)throw Error(document.body.innerText.slice(-300));
@@ -91,7 +91,7 @@ export async function posters(page) {
  view(.095,.1,7.6);
  for(let i=0;i<12;i++)step(1/60);
  draw();
- return renderer.domElement.toDataURL('image/webp',.89);
+ return (await snapshot(renderer)).toDataURL('image/webp',.89);
  })()`,
     { serve: serve(page), width: 1600, height: 900, timeout },
   );
