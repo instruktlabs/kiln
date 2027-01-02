@@ -10,5 +10,5 @@
     "dev": "node scripts/serve.mjs"
   },
   "peerDependencies": { "three": "0.187.0" },
-  "devDependencies": { "three": "0.187.0", "acorn": "8.19.0" }
+  "devDependencies": { "three": "0.187.0", "acorn": "8.19.2" }
 }
