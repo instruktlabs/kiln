@@ -9,7 +9,7 @@ import { eyePicture, eyeShapes, tearLine } from './eyes.mjs';
 import { line, mix, step } from './field.mjs';
 import { favour, flatten, trim } from './flatten.mjs';
 import { follow, grow, lashes, scatter } from './hair.mjs';
-import { EYE, PANE, sculpt } from './head.mjs';
+import { EYE, sculpt } from './head.mjs';
 import { blink, SMILE, shift, target } from './moves.mjs';
 import { openness } from './openness.mjs';
 import { personMove } from './persons.mjs';
@@ -266,7 +266,7 @@ export function hairs(
   );
   const edge = [-1, 1].flatMap((s) => [...lashes(head, s, true), ...lashes(head, s, false)]);
   out.lashes = grow(head.field, edge, {
-    long: (p, n, o) => o.long,
+    long: (_p, _n, o) => o.long,
     wide: 0.12,
     parts: 4,
     curl: 0.05,
@@ -290,7 +290,7 @@ export function hairs(
         { count: b.count, gap: 0.55, seed: 5 },
       ).roots,
       {
-        comb: ([X, Y, Z]) => {
+        comb: ([X, Y, _Z]) => {
           const x = Math.abs(X),
             lip = step(-62, -56, Y) * step(-44, -50, Y) + step(-70, -60, Y) * step(36, 28, x),
             chin = step(-84, -98, Y) * step(36, 20, x);
@@ -362,10 +362,7 @@ export function hairs(
   return out;
 }
 /** The scene, in metres. look: what the materials are. */
-export function scene(
-  b,
-  { sheen = 0.08, clear = 'glass', iris, noHair = false, eyePx = 512, moves = [] } = {},
-) {
+export function scene(b, { sheen = 0.08, clear = 'glass', iris, noHair = false, eyePx = 512 } = {}) {
   const root = new THREE.Group();
   root.name = 'head';
   const g = scaled(b.geometry.clone()),

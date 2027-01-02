@@ -1,6 +1,6 @@
 // `clasp: { r, look }` is a round clasp at both ends of the line, `cord: { r, look, sag }` what holds the two together over his chest.
 // gather(along, { wide, long, flare, ... }, look): a cloth that is fastened along a line with more cloth than the line is long, and hangs from it: a cloak, a cape, a curtain.
-import { spot, Thing } from './base.mjs';
+import { Thing } from './base.mjs';
 export class Gather extends Thing {
   constructor(along, o, look) {
     super('gather');

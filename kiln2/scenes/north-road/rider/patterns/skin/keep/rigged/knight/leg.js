@@ -1,5 +1,4 @@
-import { blend, bone, egg, loft, part, strand, wrap } from '../engine/words.mjs';
-import { nail } from './looks.js';
+import { blend, bone, egg, loft, part, strand } from '../engine/words.mjs';
 
 /** A left leg from the hip down to the toes, standing. */
 export function leg({ hip }) {

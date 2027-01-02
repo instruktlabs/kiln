@@ -1,9 +1,9 @@
 // node measure.mjs body|head fine.glb NAME=coarse.glb ... : what a thinner skin lost against the fine one, at rest and in every pose. Millimetres.
-import { readFileSync, writeFileSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
 import sharp from 'sharp';
 import * as THREE from 'three';
 import { MeshBVH } from 'three-mesh-bvh';
-import { groups, list, load, pieces, posed, stand, weld } from './lib.mjs';
+import { groups, load, pieces, posed, stand, weld } from './lib.mjs';
 export const POSES = {
   body: [['rest'], ['stand', 1], ['raise', 2], ['step', 3], ['grip', 4]],
   head: [

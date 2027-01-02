@@ -89,7 +89,7 @@ const ROW = 10,
       w = qx * S[o + 3] + qy * S[o + 4] + qz * S[o + 5];
     let t = w * S[o + 8];
     if (S[o + 7]) t += S[o + 9] * Math.sqrt(Math.max(0, qx * qx + qy * qy + qz * qz - w * t));
-    t = t < 0 ? 0 : t > 1 ? 1 : t;
+    t = t < 0 ? 0 : Math.min(t, 1);
     const ex = qx - S[o + 3] * t,
       ey = qy - S[o + 4] * t,
       ez = qz - S[o + 5] * t;
@@ -279,7 +279,7 @@ function loftOf(rows, n, ends, at) {
       u = q0 * s[0] + q1 * s[1] + q2 * s[2],
       v = q0 * f[0] + q1 * f[1] + q2 * f[2],
       over = t < 0 ? -t : t > long ? t - long : 0,
-      c = t < 0 ? 0 : t > long ? long : t;
+      c = t < 0 ? 0 : Math.min(t, long);
     let i = 0;
     while (i < m - 2 && c > T[i + 1]) i++;
     const l = T[i + 1] - T[i],
@@ -306,7 +306,7 @@ function loftOf(rows, n, ends, at) {
     return Math.max(-small, (k0 - 1) / g);
   };
   const Ms = at ? rows.map(([p], i) => (own[i] ? at(own[i], p.share, p.part) : undefined)) : [],
-    same = !at || Ms.every((M) => M && M.every((v, k) => Math.abs(v - Ms[0][k]) < 1e-9)),
+    same = !at || Ms.every((M) => M?.every((v, k) => Math.abs(v - Ms[0][k]) < 1e-9)),
     B = at ? Ms.map((M) => (M ? undo(M) : undefined)) : [],
     put = (p, i) => (Ms[i] ? apply(Ms[i], p) : p);
   let distance = flat;

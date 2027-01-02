@@ -27,7 +27,7 @@ import {
 } from './base.mjs';
 import { Cover, layCover } from './cover.mjs';
 import { layStrap, Shape, Strap } from './fittings.mjs';
-import { roundOf, surfaceOf } from './forms.mjs';
+import { roundOf } from './forms.mjs';
 import { Gather } from './gather.mjs';
 import { hang } from './hang.mjs';
 import { Layer } from './layer.mjs';
@@ -42,7 +42,7 @@ import { Skin } from './skin.mjs';
 import { Sole } from './sole.mjs';
 import { Solid } from './solids.mjs';
 import { four, twelve } from './stance.mjs';
-import { cut, fit, Hull, Panel } from './steel.mjs';
+import { cut, fit, Panel } from './steel.mjs';
 import { frame, hitsOf, lay, lineOf, raise, Sheet } from './wrap.mjs';
 
 const NAME = process.env.SHOW ?? 'knight',
@@ -63,7 +63,7 @@ export const program = show(),
   skinned = things.find((t) => t instanceof Skin),
   flesh = skinned.form,
   man = program.man;
-const isTwin = (b) => b.called?.startsWith('right '),
+const _isTwin = (b) => b.called?.startsWith('right '),
   box3 = (f, more) => ({ min: f.box.min.map((v) => v - more), max: f.box.max.map((v) => v + more) });
 const quick2 = (f, cell = 0.005) => Object.assign(quick(f, box3(f, 0.03), cell), { box: f.box });
 export const twinJoint = rigged.joints.map((j, i) =>
@@ -778,7 +778,7 @@ function stiffPiece(thing) {
 /** A strap that starts on what bends and ends on a plate goes wholly with the plate from the first place that lies on it: if it changed over all the way along, the plate would rise through it. */
 function changing(thing, c, W, plate) {
   const on = thing.places.map((a) => resolve(a)),
-    k = on.findIndex((q, i) => i && on.slice(i).every((z) => z.joint === plate));
+    k = on.findIndex((_q, i) => i && on.slice(i).every((z) => z.joint === plate));
   if (plate === undefined || k < 1 || on[k - 1].joint !== undefined) return W;
   const run = [0];
   for (let i = 1; i < on.length; i++) run.push(run[i - 1] + len(sub(on[i].p, on[i - 1].p)));

@@ -38,7 +38,7 @@ export function solid() {
     if (c?.kind === 'sole') {
       const m = c.half / 3,
         strip = (c.rows - 1) * c.count * 2,
-        base = [],
+        _base = [],
         from = [],
         I = [],
         flat = [],

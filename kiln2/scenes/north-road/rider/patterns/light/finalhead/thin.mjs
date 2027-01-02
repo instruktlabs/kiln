@@ -1,6 +1,6 @@
 // Leaves points out of a finished skin. What stays keeps its place, normal, place in the picture, weights and bent shapes, because nothing is worked out anew.
 import { MeshoptSimplifier as M } from 'meshoptimizer';
-import { list, only, posed, stand } from './lib.mjs';
+import { only, stand } from './lib.mjs';
 
 await M.ready;
 export const areaOf = (P, I) => {

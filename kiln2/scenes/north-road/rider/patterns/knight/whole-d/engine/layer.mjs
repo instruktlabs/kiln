@@ -591,7 +591,7 @@ export function pattern({ P, I }, Rest, seen, armhole, F) {
         );
       if (two !== undefined) sewn.push(i, j);
     }
-  const near = ringsOf(I, n),
+  const _near = ringsOf(I, n),
     signed = (F) => {
       const G = new Float64Array(n),
         A = new Float64Array(n);

@@ -14,7 +14,7 @@ const q = new THREE.Vector3(),
   C = new THREE.Vector3(),
   W = new THREE.Vector3();
 /** poses: places of all points in poses ([x, y, z, ...]), at most nine. normal: weight of the normals, 1 for skin, 2 for bright metal. lock: 1 for points that must stay. */
-export function moved(g, p, want, { normal = 1, slide = 0.3, poses = [], bent = 1, lock = null } = {}) {
+export function moved(_g, p, want, { normal = 1, slide = 0.3, poses = [], bent = 1, lock = null } = {}) {
   const n = p.P.length / 3,
     area = areaOf(p.P, p.I),
     side = Math.sqrt((6 * area) / want),

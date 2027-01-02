@@ -2,27 +2,14 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import v8 from 'node:v8';
 import '../../../look/page.mjs';
-import { ask, bake, pack } from './bake.mjs';
-import { apply, Bone, cross, dot, everything, pose, STILL, unit } from './base.mjs';
+import { bake, pack } from './bake.mjs';
+import { Bone, cross, dot, everything, pose, unit } from './base.mjs';
 import { halves } from './flat.mjs';
 import { slope3 } from './forms.mjs';
 import { heatWeights } from './heat.mjs';
 import { even, facts, levelSet, quick, sizeBy } from './mesh.mjs';
-import { flip } from './mirror.mjs';
 import { inHand, press } from './press.mjs';
-import {
-  back,
-  bend,
-  letGo,
-  normals,
-  rig,
-  rings,
-  shape,
-  share,
-  stand,
-  turnNormals,
-  welded,
-} from './rig.mjs';
+import { letGo, normals, rig, rings, shape, share, stand, turnNormals, welded } from './rig.mjs';
 import { Skin } from './skin.mjs';
 import { tangents } from './tangent.mjs';
 import { lay, raise, Sheet } from './wrap.mjs';
@@ -50,7 +37,7 @@ export const quick2 = (f, cell = 0.004) => {
   g.box = f.box;
   return g;
 };
-const over = (A) => {
+const _over = (A) => {
     const o = A.slice();
     for (let i = 0; i < o.length; i += 3) o[i] = -o[i];
     return o;
@@ -395,7 +382,7 @@ export const stages = {
     const palm = bones.find((b) => b.children.length > 2 && b.twin && !isTwin(b)),
       fore = palm.parent,
       upper = fore.parent,
-      collar = upper.parent,
+      _collar = upper.parent,
       fingers = palm.children,
       thigh = bones.find((b) => b.called === 'thigh'),
       foot = bones.find((b) => b.called === 'foot'),
@@ -461,7 +448,7 @@ export const stages = {
         chart: f.chart,
         look: skinned.look,
         from: f.from,
-        true: (i, j, k, u, v, out, pos, o) => {
+        true: (_i, _j, _k, _u, _v, out, pos, o) => {
           const x = pos[o * 3],
             y = pos[o * 3 + 1],
             z = pos[o * 3 + 2],

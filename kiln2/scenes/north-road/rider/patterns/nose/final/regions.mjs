@@ -1,5 +1,5 @@
 // Where things are on a face, said once: the brow line, the hairline, the beard, the lips, the eye. Hair, paint and helmet all ask here.
-import { bell, clamp, graph, line, mix, step } from './field.mjs';
+import { bell, graph, line, mix, step } from './field.mjs';
 import { noise } from './sheet.mjs';
 export function regions(head, { receding = 1, browWide = 1, browUp = 0 } = {}) {
   const browLine = line([

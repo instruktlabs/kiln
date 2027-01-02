@@ -1,6 +1,6 @@
 // Fewer and wider strands that hide as much of the skin as before. A strand is a ribbon: pairs of points and one tip.
 import * as THREE from 'three';
-import { only, pieces } from './lib.mjs';
+import { only } from './lib.mjs';
 import { tree } from './measure.mjs';
 
 const hash = (i) => {

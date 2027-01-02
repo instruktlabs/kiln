@@ -343,7 +343,7 @@ export async function file(out = 'knight-full.glb') {
       if (g.bent) {
         shapesOn(
           mesh,
-          poses.slice(1).map((p, k) => {
+          poses.slice(1).map((_p, k) => {
             const Q = unbend(g.P[k + 1], g.W, M[k + 1]),
               R = unturn(g.N[k + 1], g.W, M[k + 1]),
               a = new Float32Array(n * 3),

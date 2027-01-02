@@ -3,7 +3,7 @@
 import { clamp, mix, step } from './field.mjs';
 import { EYE, PANE } from './head.mjs';
 
-const R = (dx, dy, dz) => {
+const R = (_dx, _dy, dz) => {
   const s = 1 - dz * dz,
     t = PANE.r ** 2 - PANE.out ** 2 * s;
   return Math.max(EYE.r, t > 0 ? PANE.out * dz + Math.sqrt(t) : 0);
@@ -248,7 +248,7 @@ export function shift(head, list, { more = [1, 1], wide = false } = {}) {
     ),
     n = pts.length,
     r = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
-  const M = pts.map((p, i) => [...pts.map((q) => r(p, q)), ...p.slice(3)]);
+  const M = pts.map((p, _i) => [...pts.map((q) => r(p, q)), ...p.slice(3)]);
   for (let i = 0; i < n; i++) M[i][i] -= 2; // a little give, so that the sheet does not kink at a place
   for (let c = 0; c < n; c++) {
     let b = c;

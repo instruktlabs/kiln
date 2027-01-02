@@ -37,7 +37,7 @@ export const ball = (at, r, look) => {
   return new Solid(Manifold.sphere(r, r > 0.01 ? 16 : 8).translate(c), look, waits ? at : undefined);
 };
 const hull = (rings) => Manifold.hull(rings.flat());
-function ring(c, d, across, deep, w, h, n) {
+function ring(c, _d, across, deep, w, h, n) {
   return Array.from({ length: n }, (_, i) => {
     const a = (2 * Math.PI * (i + (n === 4 ? 0.5 : 0))) / n,
       k = n === 4 ? Math.SQRT2 : 1;

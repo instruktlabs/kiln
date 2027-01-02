@@ -7,7 +7,7 @@ import { byThree, judge } from './layout.mjs';
 import { relax } from './relax.mjs';
 
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]],
-  dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  _dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 /** Takes away what can never be seen: the cut under the neck and the back of the eye sockets. */
 export function trim(head, { positions: P, normals: N, indices: I }) {
   const n = P.length / 3,
@@ -194,7 +194,7 @@ export function flatten(
   const run = [0];
   for (let i = 1; i <= BINS; i++)
     run.push(run[i - 1] + Math.hypot((v1 - v0) / BINS, rad[i] - rad[i - 1]));
-  const zero = ((0 - v0) / (v1 - v0)) * BINS,
+  const _zero = ((0 - v0) / (v1 - v0)) * BINS,
     on = (T, v) => {
       const f = Math.min(BINS - 1e-9, Math.max(0, ((v - v0) / (v1 - v0)) * BINS)),
         i = Math.floor(f);

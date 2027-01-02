@@ -561,15 +561,15 @@ export function tangles(X, I) {
     if (
       hits.some((h) => {
         const q = h.faceIndex * 3;
-        return (
+        const intersects =
           f[q] !== i &&
           f[q] !== j &&
           f[q + 1] !== i &&
           f[q + 1] !== j &&
           f[q + 2] !== i &&
-          f[q + 2] !== j &&
-          (at.push(i, j, f[q], f[q + 1], f[q + 2]), true)
-        );
+          f[q + 2] !== j;
+        if (intersects) at.push(i, j, f[q], f[q + 1], f[q + 2]);
+        return intersects;
       })
     )
       many++;

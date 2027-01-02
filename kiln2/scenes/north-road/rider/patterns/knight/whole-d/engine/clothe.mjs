@@ -4,20 +4,18 @@
 
 import * as THREE from 'three';
 import { MeshBVH } from 'three-mesh-bvh';
-import { Bone, cross, dot, Place, pose, spot, sub, way } from './base.mjs';
+import { cross, dot, pose, spot, sub } from './base.mjs';
 import { Apart, bary, Curtain, calm, iron, settle, tangles, Under, weave } from './drape.mjs';
 import {
   acts,
   keep,
   kept,
-  MS,
   man,
   note,
   program,
   rigged,
   shaped,
   skin,
-  stance,
   things,
   twinJoint,
   WS,
@@ -472,7 +470,7 @@ function lay(t, name, g, at0, old, list) {
     n = g.cut.length / 3,
     near = o.off + o.thick / 2,
     X0 = g.cut,
-    D0 = carry(g.skinOn, at0.D),
+    _D0 = carry(g.skinOn, at0.D),
     loose = o.soft ?? 4e-6,
     slip = o.slip ?? 0.5;
   // wider than the form from a place on: every level side of a triangle wants to be longer there
@@ -591,7 +589,7 @@ function lay(t, name, g, at0, old, list) {
       rest = unbend(Y, g.W, a0.M),
       restT = unbend(tg, g.W, a0.M);
     let last = Y.slice(),
-      lastT = tg.slice();
+      _lastT = tg.slice();
     under.move([a0.P]);
     const f = settle(Y, W, {
       under,
@@ -618,7 +616,7 @@ function lay(t, name, g, at0, old, list) {
           tg[i] = toT[i];
         }
         last = to;
-        lastT = toT;
+        _lastT = toT;
         under.move([q.P]);
       },
     });
@@ -804,7 +802,7 @@ function lifted(S, g, B, b) {
   return X;
 }
 /** The edge round the neck stays where it is. */
-function ease0(X0, g, o) {
+function ease0(X0, _g, _o) {
   const n = X0.length / 3,
     out = new Float64Array(n);
   let top = -9;
@@ -1442,7 +1440,7 @@ function tube(C, r, closed, n = 8) {
     }
   return { P, I, flat };
 }
-const one = (joint, n) => {
+const _one = (joint, n) => {
   const J = new Uint16Array(n * 4),
     V = new Float32Array(n * 4);
   for (let i = 0; i < n; i++) {
