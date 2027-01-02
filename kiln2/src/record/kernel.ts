@@ -7,6 +7,7 @@ import { sheetMesh } from '../forms/sheet.js';
 import { timber } from '../forms/wood.js';
 import { Key, keyClip, type Options, type Rows, type Turn } from '../moves/keys.js';
 import { anatomy, type Segment } from '../people/anatomy.js';
+import { type Drape, drape, garment } from '../people/cloth.js';
 import {
   eyeLevel,
   type Profile as FaceProfile,
@@ -292,7 +293,7 @@ class Piece {
     return b;
   }
   surface(from: P, way: P | string) {
-    return outermost(this, from, way);
+    return outermost(this, from, way, true);
   }
   get left() {
     return side(this, 0, false);
@@ -565,6 +566,44 @@ function head(profile: FaceProfile = {}) {
 function hair(area: Patch, colour: string, options: Parameters<typeof groom>[1]) {
   return new Piece(groom(area, options), paint(colour, { rough: 0.8, fuzz: 0.22 }));
 }
+const underArm = new WeakMap<Piece, { form: Field; pad: number }>();
+const tailoring = new WeakMap<Field, { bones: Bone[]; links: Segment[]; skin: Piece; torso: Field }>();
+function clothes(f: Field, cut: Parameters<typeof garment>[1], ink: Ink) {
+  const g = garment(f, cut),
+    piece = new Piece(g, ink),
+    rig = tailoring.get(f);
+  if (rig) {
+    piece.binding = { bones: rig.bones, ...bind(g, rig.links) };
+    piece.touches = [rig.skin];
+    underArm.set(piece, { form: rig.torso, pad: (cut.off ?? 0.005) + (cut.thick ?? 0.003) });
+  }
+  return piece;
+}
+function gather(line: P[], options: Drape & { by?: Bone; over?: Piece | Piece[] }, ink: Ink) {
+  const g = drape(line, options),
+    piece = new Piece(g, ink);
+  piece.name = 'cloak';
+  piece.explicit = true;
+  if (options.by) {
+    const n = g.getAttribute('position').count;
+    piece.binding = {
+      bones: [options.by],
+      joints: new Array(n * 4).fill(0),
+      weights: Array.from({ length: n * 4 }, (_, i) => (i % 4 === 0 ? 1 : 0)),
+    };
+  }
+  if (options.over) piece.touches = [options.over].flat();
+  if (options.cord) {
+    const a = vec(line[0]),
+      b = vec(line[line.length - 1]),
+      mid = a.clone().lerp(b, 0.5);
+    mid.y -= options.cord.sag;
+    mid.z += 0.064;
+    const cord = tube([a, mid, b], options.cord.radius, ink);
+    piece.add(cord, { as: 'cord', ...(options.by ? { with: options.by } : {}) });
+  }
+  return piece;
+}
 function body({ age = 36, female = false, build = 1 } = {}) {
   if (!Number.isFinite(age) || age < 0 || !Number.isFinite(build) || build <= 0)
     throw Error('Choose a positive build and a finite age.');
@@ -609,6 +648,18 @@ function body({ age = 36, female = false, build = 1 } = {}) {
       links.map((l, i) => ({ ...l, start: bones[i].start, end: bones[i].end, long: bones[i].long })),
     ),
   };
+  const form = sized(flesh);
+  tailoring.set(form, {
+    bones,
+    skin,
+    torso: sized(torso),
+    links: links.map((l, i) => ({
+      ...l,
+      start: bones[i].start,
+      end: bones[i].end,
+      long: bones[i].long,
+    })),
+  });
   const arm = (prefix: string) => ({
     upper: byName[prefix + 'upper'],
     fore: byName[prefix + 'fore'],
@@ -628,7 +679,7 @@ function body({ age = 36, female = false, build = 1 } = {}) {
     leftLeg: leg(''),
     rightLeg: leg('right_'),
     flesh: skin,
-    form: sized(flesh),
+    form,
     torso: sized(torso),
   });
 }
@@ -665,8 +716,30 @@ function coil(a: Piece | P, b: Piece | P, options: Parameters<typeof spring>[2],
   for (const seat of [a, b]) if (seat instanceof Piece) piece.anchors.push(seat);
   return piece;
 }
-function bar(a: P, b: P, s: { width: number; depth: number; up?: string | V }, ink?: Ink) {
-  return new Line(a, b, (h) => new BoxGeometry(positive(s.width), h, positive(s.depth)), ink, s.up);
+function bar(a: P, b: P, s: { width: Section; depth: Section; up?: string | V }, ink?: Ink) {
+  const w = widths(s.width),
+    d = widths(s.depth);
+  if (typeof s.width === 'number' && typeof s.depth === 'number') {
+    const width = positive(s.width),
+      depth = positive(s.depth);
+    return new Line(a, b, (h) => new BoxGeometry(width, h, depth), ink, s.up);
+  }
+  return new Line(
+    a,
+    b,
+    (h) => {
+      const g = new BoxGeometry(1, h, 1),
+        p = g.getAttribute('position');
+      for (let i = 0; i < p.count; i++) {
+        const end = p.getY(i) > 0 ? 1 : 0;
+        p.setXYZ(i, p.getX(i) * positive(w[end]), p.getY(i), p.getZ(i) * positive(d[end]));
+      }
+      g.computeVertexNormals();
+      return new BufferGeometry().copy(g);
+    },
+    ink,
+    s.up,
+  );
 }
 function rod(a: P, b: P, r: number | Pair, ink?: Ink, { sides = 24 } = {}) {
   if (!Number.isInteger(sides) || sides < 3 || sides > 4096) throw Error('Choose 3 to 4096 sides.');
@@ -678,10 +751,50 @@ function rod(a: P, b: P, r: number | Pair, ink?: Ink, { sides = 24 } = {}) {
 function ring(
   a: P,
   b: P,
-  { inner, outer }: { inner: number; outer: number },
+  { inner, outer }: { inner: Section; outer: Section },
   ink?: Ink,
   { sides = 24 } = {},
 ) {
+  if (typeof inner !== 'number' || typeof outer !== 'number') {
+    const inside = widths(inner),
+      outside = widths(outer);
+    for (const i of [0, 1]) {
+      positive(inside[i]);
+      positive(outside[i] - inside[i]);
+    }
+    if (!Number.isInteger(sides) || sides < 3 || sides > 4096) throw Error('Choose 3 to 4096 sides.');
+    return new Line(
+      a,
+      b,
+      (h) => {
+        const pos: number[] = [],
+          idx: number[] = [];
+        for (let i = 0; i <= sides; i++) {
+          const u = (2 * Math.PI * i) / sides;
+          for (const [r, y] of [
+            [outside, -h / 2],
+            [outside, h / 2],
+            [inside, h / 2],
+            [inside, -h / 2],
+          ] as const)
+            pos.push(r[0] * Math.sin(u), y, r[1] * Math.cos(u));
+          if (i)
+            for (let j = 0; j < 4; j++) {
+              const x = (i - 1) * 4 + j,
+                y = (i - 1) * 4 + ((j + 1) % 4);
+              idx.push(x, x + 4, y, x + 4, y + 4, y);
+            }
+        }
+        const g = new BufferGeometry();
+        g.setIndex(idx);
+        g.setAttribute('position', new Float32BufferAttribute(pos, 3));
+        const flat = g.toNonIndexed();
+        flat.computeVertexNormals();
+        return flat;
+      },
+      ink,
+    );
+  }
   positive(inner);
   positive(outer - inner);
   return new Line(
@@ -939,7 +1052,7 @@ function turned(rows: Pair[], ink?: Ink, { sides = 32 } = {}) {
   return new Piece(flat, ink);
 }
 const mat = new MeshBasicMaterial({ side: DoubleSide });
-function outermost(over: Piece | Piece[], from: P, way: P | string) {
+function outermost(over: Piece | Piece[], from: P, way: P | string, nearest = false) {
   const direction = dir(way),
     ray = new Raycaster(vec(from), direction);
   const meshes: Mesh[] = [];
@@ -960,18 +1073,41 @@ function outermost(over: Piece | Piece[], from: P, way: P | string) {
     for (const child of piece.children) collect(child);
   }
   for (const item of [over].flat()) collect(item);
-  const hit = ray.intersectObjects(meshes, false).at(-1);
-  if (!hit) throw Error('This ray misses the surface. Move the start inside the form.');
+  const hit = ray
+    .intersectObjects(meshes, false)
+    .at(nearest || (over instanceof Piece && over.binding) ? 0 : -1);
+  if (!hit)
+    throw Error(
+      'This ray from ' +
+        vec(from).toArray().join(',') +
+        ' toward ' +
+        direction.toArray().join(',') +
+        ' misses the surface. Move the start inside the form.',
+    );
   const place = new Place(hit.point, direction);
   const owner = owners.get(hit.object as Mesh);
   if (owner) surfaces.set(place.face, [owner]);
   return place;
 }
 function wrap(over: Piece | Piece[], options: Wrap, ink: Ink) {
-  const piece = new Piece(
-    cover(options, (p, d) => outermost(over, p, d)),
-    ink,
-  );
+  const guide = over instanceof Piece ? underArm.get(over) : undefined;
+  // A ray through the shoulder of a sleeved garment can exit at the wrist.
+  // For centre lines inside the trunk, fit to its own cross section.
+  const g = cover(options, (p, d) => {
+    if (guide && guide.form.sample(p.x, p.y, p.z) > 0) {
+      let a = 0,
+        b = guide.form.bounds.getSize(new Vector3()).length();
+      for (let i = 0; i < 17; i++) {
+        const t = (a + b) * 0.5,
+          q = p.clone().addScaledVector(d, t);
+        if (guide.form.sample(q.x, q.y, q.z) > 0) a = t;
+        else b = t;
+      }
+      return new Place(p.clone().addScaledVector(d, b + guide.pad), d);
+    }
+    return outermost(over, p, d);
+  });
+  const piece = new Piece(g, ink);
   piece.touches = [over].flat();
   return piece;
 }
@@ -1197,6 +1333,8 @@ function scatter(
 }
 const kiln = Object.freeze({
   hair,
+  layer: clothes,
+  gather,
   bone: (from: P, to: P) => new Bone(from, to),
   chain,
   sheet: (edge: number[][], ink: Ink, how?: Parameters<typeof sheetMesh>[1]) =>
