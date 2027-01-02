@@ -76,3 +76,25 @@ test('the build-order programs pass an author check', async (t) => {
   );
   assert.equal(run.status, 0, run.stdout + run.stderr);
 });
+
+test('advertised noise packages execute in the isolated engine and repeat from a seed', async () => {
+  const { execute } = await import('../lib/host/node.js');
+  const run = () =>
+    execute({
+      entry: 'stone.js',
+      files: {
+        'stone.js': `import {createNoise2D, createNoise3D, createNoise4D} from 'simplex-noise'
+import FastNoiseLite from 'fastnoise-lite'
+import {part,box,random} from 'kiln'
+export function stone(){
+ const r=random(19), f=new FastNoiseLite(3), p=part()
+ const x=createNoise2D(r)(.3,.4),y=createNoise3D(r)(.1,.2,.3),z=createNoise4D(r)(.2,.3,.4,.5)
+ p.add(box([2+x,2+y,3+z+f.GetNoise(4,5)]),{bottom:0});return p
+}`,
+      },
+    });
+  const a = await run();
+  assert.deepEqual(a.issues, []);
+  assert.ok(a.value.shapes.length);
+  assert.deepEqual(await run(), a);
+});

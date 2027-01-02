@@ -1,3 +1,5 @@
+import FastNoiseLite from 'fastnoise-lite';
+import { createNoise2D, createNoise3D, createNoise4D } from 'simplex-noise';
 import { acceleratedRaycast, MeshBVH } from 'three-mesh-bvh';
 import { branch } from '../forms/branch.js';
 import { spreadCards } from '../forms/cards.js';
@@ -1438,6 +1440,8 @@ export const engine = {
     'kiln/looks': looks,
     'kiln/people': Object.freeze({ body, head, hair }),
     three: Object.freeze({ ...available }),
+    'fastnoise-lite': Object.freeze({ default: FastNoiseLite }),
+    'simplex-noise': Object.freeze({ createNoise2D, createNoise3D, createNoise4D }),
   }),
   finish,
 };

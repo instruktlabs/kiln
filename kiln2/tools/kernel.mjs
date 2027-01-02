@@ -1,8 +1,16 @@
 import { cpSync, readFileSync, writeFileSync } from 'node:fs';
 import { build } from 'esbuild-wasm';
+import { modules } from './notices.mjs';
 
 cpSync('src/words', 'lib/words', { recursive: true });
-const options = { bundle: true, platform: 'browser', target: 'es2022', format: 'iife', write: false };
+const options = {
+  metafile: true,
+  bundle: true,
+  platform: 'browser',
+  target: 'es2022',
+  format: 'iife',
+  write: false,
+};
 const result = await build({ ...options, entryPoints: ['src/record/kernel.ts'], globalName: 'core' });
 const loader = await build({
   ...options,
@@ -29,4 +37,9 @@ const kernel = `(()=>{let n=17;const Math=Object.create(globalThis.Math,{random:
 writeFileSync(
   'lib/host/packed.js',
   `export const kernel=${JSON.stringify(kernel)};\nexport const initSolid=${JSON.stringify(initSolid)};\n`,
+);
+
+writeFileSync(
+  'lib/embedded.json',
+  JSON.stringify([...modules(result.metafile), ...modules(loader.metafile)]),
 );

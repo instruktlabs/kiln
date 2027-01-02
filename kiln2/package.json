@@ -26,6 +26,7 @@
     "THIRD_PARTY_NOTICES.md"
   ],
   "scripts": {
+    "test:install": "node tools/install.mjs",
     "test": "bun run bundle && node --test --test-concurrency=2 tests/*.test.mjs",
     "build:road": "bun run bundle && node tools/rebuild-road.mjs",
     "proof": "node proof/run.mjs",
