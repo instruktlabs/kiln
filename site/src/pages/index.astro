@@ -11,9 +11,7 @@ import { galleryCards } from "../lib/gallery";
 import { Image } from "astro:assets";
 import sheepdogGameShot from "../assets/live-games/sheepdog-sim.webp";
 import objektGameShot from "../assets/live-games/objekt62.webp";
-import skiQuarterpipeShot from "../assets/live-games/ski-sim-quarterpipe.webp";
-import skiBigAirPoster from "../assets/live-games/ski-sim-big-air-tripod.webp";
-import { PACKS_ENABLED, REPO } from "../lib/config";
+import { GREENWARE_SITE, PACKS_ENABLED, REPO } from "../lib/config";
 import AssetToScene from "../components/AssetToScene.astro";
 import { PUBLIC_EXAMPLES } from "../../scripts/collection.mjs";
 const poster = stagedMedia("road.webp");
@@ -76,14 +74,11 @@ const CARD_SIZES = "(max-width: 767px) calc(100vw - 32px), (max-width: 1279px) c
   <section id="live-games" class="container section-space" aria-labelledby="live-games-heading">
     <div class="grid gap-6 border-t border-ink pt-8 lg:grid-cols-2 lg:gap-12">
       <div>
-        <p class="mb-3 font-mono text-code text-dim">Kiln in live games</p>
-        <h2 id="live-games-heading">I use Kiln in my own games.</h2>
+        <p class="mb-3 font-mono text-code text-dim">Browser games</p>
+        <h2 id="live-games-heading">Where I use Kiln</h2>
       </div>
       <p class="max-w-reading text-dim">
-        I build Kiln, Sheepdog Sim, OBJEKT-62 and ski sim. These games use Kiln-authored
-        assets, adapted to their own rendering and gameplay. Working on them
-        lets me test the whole path from editable source to an asset players
-        actually encounter.
+        Sheepdog Sim and OBJEKT-62 both use models I made with Kiln. Each game handles materials, lighting and interactions in its own way.
       </p>
     </div>
     <div class="mt-8 grid gap-8 md:grid-cols-2">
@@ -127,32 +122,10 @@ const CARD_SIZES = "(max-width: 767px) calc(100vw - 32px), (max-width: 1279px) c
           Play OBJEKT-62 <span aria-hidden="true">↗</span>
         </a>
       </article>
-      <article id="ski-sim" class="border-y border-rule py-6 md:col-span-2">
-        <div class="grid gap-8 md:grid-cols-2">
-          <figure>
-            <Image src={skiQuarterpipeShot} alt="A skier grabs a crossed orange ski in midair above the quarterpipe, with spectators in the floodlit grandstand below." widths={[480, 800, 1280]} sizes={CARD_SIZES} format="webp" loading="lazy" class="w-full" />
-            <figcaption class="mt-2 font-mono text-code text-dim">A left triple cork 1440 with a Seatbelt grab above the Superpipe trail’s final quarterpipe.</figcaption>
-          </figure>
-          <figure>
-            <video controls loop muted playsinline preload="none" poster={skiBigAirPoster.src} width={skiBigAirPoster.width} height={skiBigAirPoster.height} class="w-full" aria-label="A rear view follows a skier into a backflip. A fixed camera beside the landing shows the skier coming downhill, crashing and losing both skis.">
-              <source src="/live-games/ski-sim-big-air-tripod.mp4" type="video/mp4" />
-              <a href="/live-games/ski-sim-big-air-tripod.mp4">Watch the Big Air jump</a>
-            </video>
-            <figcaption class="mt-2 font-mono text-code text-dim">The rider holds the grab too long on Big Air’s K3 jump and tumbles down the landing. <a class="text-link" href="/live-games/ski-sim-big-air-tripod.gif" download>Download GIF</a></figcaption>
-          </figure>
-        </div>
-        <h3 class="mt-5">ski sim</h3>
-        <p class="mt-3 max-w-reading text-dim">
-          A freestyle skiing game for desktop and phone browsers. I use Kiln
-          for its skier and outfit variants, pines, rocks, modular village
-          buildings, trail lights, sign frames and terrain-park equipment.
-          The game adds procedural animation, Jolt ragdolls, snow and lighting.
-        </p>
-        <a class="text-link mt-5" href="https://skisim.app/">
-          Play ski sim <span aria-hidden="true">↗</span>
-        </a>
-      </article>
     </div>
+    <p id="ski-sim" class="mt-5 text-dim">
+      <a class="text-link" href="https://skisim.app/">Ski Sim</a> now uses <a class="text-link" href={GREENWARE_SITE}>Greenware</a>, Kiln’s successor.
+    </p>
   </section>
   {PACKS_ENABLED && <AssetToScene />}
   <section class="container section-space" aria-labelledby="made-heading">

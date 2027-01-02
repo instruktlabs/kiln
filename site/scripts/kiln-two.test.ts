@@ -156,3 +156,11 @@ test('Archive pages stay tied to the recorded 1.x release when latest changes', 
 test('the compatibility prompt keeps a word separator when Astro collapses tag whitespace', () => {
   expect(source('components/Compatibility.astro')).toContain("</strong>{' '}");
 });
+
+test('the live game examples distinguish the two Kiln browser games from Ski Sim', () => {
+  const games = source('pages/index.astro').split('<section id="live-games"')[1]!.split('</section>')[0]!;
+  expect(games.match(/<article\b/g)).toHaveLength(2);
+  expect(games).toContain('Sheepdog Sim');
+  expect(games).toContain('OBJEKT-62');
+  expect(games).toMatch(/Ski Sim<\/a> now uses .*Greenware/);
+});
