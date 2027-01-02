@@ -1,3 +1,4 @@
+import { sourceDocument } from './source-document.mjs';
 import { createHash } from 'node:crypto';
 import { parse } from 'parse5';
 import foundryFloor from '../src/data/foundry-floor.json' with { type: 'json' };
@@ -482,7 +483,15 @@ export function headersErrors({ text, inlineScripts = [], files = [], sealedFile
   const noindexed = (path) => /noindex/i.test(headersFor(rules, path)['x-robots-tag'] ?? '');
   for (const path of RAW_NOINDEX_SAMPLES) if (!noindexed(path)) errors.push(`${path} must be served X-Robots-Tag: noindex`);
   for (const path of KEEP_INDEXABLE_SAMPLES) if (noindexed(path)) errors.push(`${path} must not be served X-Robots-Tag: noindex`);
-  for (const file of files) if (/\.html$/.test(file) && !isGameDocument(routeForFile(file)) && noindexed(`/${file}`)) errors.push(`The page /${file} must not be served X-Robots-Tag: noindex`);
+  for (const file of files) {
+    const path = '/' + file;
+    if (sourceDocument(path)) {
+      const type = headersFor(rules, path)['content-type'];
+      if (type !== 'text/plain; charset=utf-8' || !noindexed(path)) errors.push(path + ' must be served as plain text with noindex');
+    } else if (file.endsWith('.html') && !isGameDocument(routeForFile(file)) && noindexed(path)) {
+      errors.push('The page ' + path + ' must not be served X-Robots-Tag: noindex');
+    }
+  }
   for (const path of sitemapPaths) if (noindexed(path)) errors.push(`The sitemap URL ${path} must not be served X-Robots-Tag: noindex`);
   for (const host of PAGES_DEV_HOSTS) {
     for (const path of ['/', '/docs/', '/robots.txt']) {

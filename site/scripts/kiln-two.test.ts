@@ -135,3 +135,10 @@ test('Card links use their visible words and downloads have a section heading',(
   for(const page of ['packs','scenes'])expect(source('pages/'+page+'/index.astro')).not.toMatch(/<a [^>]*aria-label=/);
   expect(source('pages/gallery/foundry-floor/[slug].astro')).toMatch(/<h2[^>]*>Download the assets<\/h2>\s*<AssetDownloads/);
 });
+
+test('Migration guide offers one-click copying of just the agent prompt', () => {
+  const guide = source('layouts/DocsLayout.astro');
+  expect(guide.includes('#bring-an-asset-to-kiln-2 + p + blockquote')).toBe(true);
+  expect(guide.includes('Copy rebuild prompt')).toBe(true);
+  expect(guide.includes('code.textContent?.trim()')).toBe(true);
+});
