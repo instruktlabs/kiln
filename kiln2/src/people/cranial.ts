@@ -1,5 +1,5 @@
 // Forms as plain numbers: each is a function of a place that is below 0 inside. Millimetres in here, because a face is written in millimetres.
-export const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
+export const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 export const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 export const step = (a: number, b: number, v: number) => {
   const t = clamp((v - a) / (b - a), 0, 1);
@@ -9,7 +9,7 @@ export const bell = (d: number, w: number) => Math.exp(-((d / w) ** 2));
 /** Two forms that flow into each other over `k`; the cubic one, so that a highlight does not show where the blend starts. */
 export const smin = (a: number, b: number, k: number) => {
   const h = k - Math.abs(a - b),
-    m = a < b ? a : b;
+    m = Math.min(a, b);
   if (h <= 0) return m;
   const t = h / k;
   return m - (t * t * t * k) / 6;
@@ -143,7 +143,7 @@ export function tube(points: number[][], { n = 5, bent = false } = {}) {
         dy = A[o + 5],
         dz = A[o + 6];
       let t = (qx * dx + qy * dy + qz * dz) * A[o + 8];
-      t = t < 0 ? 0 : t > 1 ? 1 : t;
+      t = clamp(t, 0, 1);
       const ex = qx - dx * t,
         ey = qy - dy * t,
         ez = qz - dz * t,

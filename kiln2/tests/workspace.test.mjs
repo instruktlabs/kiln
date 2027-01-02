@@ -83,3 +83,25 @@ test('scene styles belong to its explicit document head', () => {
   assert.ok(page.includes('<head>') && page.includes('<body>') && page.includes('</body>'));
   assert.ok(page.lastIndexOf('</style>') < page.indexOf('</head>'));
 });
+
+test('every installed author chapter is available to a workspace through words', (t) => {
+  const dir = sandbox(t);
+  for (const name of [
+    'bodywork',
+    'buildings',
+    'clothes',
+    'delivery',
+    'looking',
+    'moving',
+    'people',
+    'photos',
+    'plants',
+    'sizes',
+    'soft',
+    'solid',
+    'surfaces',
+  ]) {
+    const text = readFileSync('skills/kiln-author/references/' + name + '.md', 'utf8');
+    assert.equal(run(dir, 'words', name).trim().endsWith(text.trim()), true, name);
+  }
+});

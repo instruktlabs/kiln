@@ -72,7 +72,7 @@ export function finishSurface(
   const options = repeats.get(ink);
   if (options && g?.hasAttribute('uv') && g.hasAttribute('thick')) {
     const dims = typeof options.every === 'number' ? [options.every, options.every] : options.every;
-    if (!dims || dims.length !== 2 || !dims.every((v) => v > 0 && Number.isFinite(v)))
+    if (dims?.length !== 2 || !dims.every((v) => v > 0 && Number.isFinite(v)))
       throw Error('Choose positive distances to repeat the paint.');
     const w = draft ? 128 : 512,
       h = Math.max(1, Math.min(1024, Math.round((w * dims[1]) / dims[0])));

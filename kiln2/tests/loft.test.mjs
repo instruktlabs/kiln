@@ -39,25 +39,25 @@ return panel(without(roof,hole),'#ccc',{thick:.01,lip:0,edge:0})`);
   const s = a.shapes[0],
     r = all(s, (x, y) => Math.hypot(x, y - 0.5));
   assert(Math.abs(Math.min(...r) - 0.21) < 0.001);
-  assert.deepEqual(new Set(all(s, (x, y, z) => Math.round(z * 1000))), new Set([0, -10]));
+  assert.deepEqual(new Set(all(s, (_x, _y, z) => Math.round(z * 1000))), new Set([0, -10]));
 });
 test('radial loft keeps only the pierced ring and a folded return behind it', async () => {
   const a = await make(`const dish=loft([[0,0],[.3,0],[.5,0]],{turned:true});
 return panel(without(within(dish,circle([0,0,0],.45,{from:'+y'})),[circle([0,0,0],.13,{from:'+y'})]),'#bbb',{thick:.003,edge:.005,lip:.02})`);
   const s = a.shapes[0],
-    r = all(s, (x, y, z) => Math.hypot(x, z));
+    r = all(s, (x, _y, z) => Math.hypot(x, z));
   assert(Math.min(...r) > 0.128 && Math.max(...r) < 0.452);
-  assert(Math.min(...all(s, (x, y) => y)) <= -0.0199);
+  assert(Math.min(...all(s, (_x, y) => y)) <= -0.0199);
 });
 test('raised tread wraps around its parent profile with a narrower face above the shoulder', async () => {
   const r =
     await make(`const p=part(),a=p.add(turned([[.2,-.2],[.3,-.15],[.35,0],[.3,.15],[.2,.2],[.2,-.2]],'#452'));
 p.add(emboss(a,[[[-.04,-.06],[.04,-.06],[.04,.06],[-.04,.06]]],{high:.02,rounding:.002,slope:6}));return p;`);
   const s = r.shapes[1];
-  const radial = all(s, (x, y, z) => Math.hypot(x, z));
+  const radial = all(s, (x, _y, z) => Math.hypot(x, z));
   assert(Math.abs(Math.max(...radial) - 0.37) < 0.001);
   assert(Math.min(...radial) < 0.34);
-  assert(Math.max(...all(s, (x, y, z) => (Math.hypot(x, z) > 0.365 ? Math.abs(x) : 0))) < 0.04);
+  assert(Math.max(...all(s, (x, _y, z) => (Math.hypot(x, z) > 0.365 ? Math.abs(x) : 0))) < 0.04);
 });
 
 async function buggyPiece(name) {
@@ -92,7 +92,7 @@ test('small brake holes and tread detail scale to the wheel, with the tread at t
   assert(brake.indices.length / 3 < 11000);
   const tread = r.shapes[r.things.find((t) => t.source.line === 73 && t.shape !== undefined).shape];
   assert(tread.indices.length / 3 < 1800);
-  const distances = all(tread, (x, y, z) => Math.hypot(x, z));
+  const distances = all(tread, (x, _y, z) => Math.hypot(x, z));
   assert(Math.abs(Math.max(...distances) - 0.36) < 0.001);
   const stats = await normals(Buffer.from(await glb(r)));
   assert.equal(stats.degenerate, 0);

@@ -1,5 +1,6 @@
 import type { Manifold, ManifoldToplevel } from 'manifold-3d/manifold';
 import { BufferGeometry, Float32BufferAttribute, Vector3 } from 'three';
+import { need } from '../need.js';
 
 let lib: ManifoldToplevel;
 export function install(m: ManifoldToplevel) {
@@ -63,7 +64,7 @@ function geometry(solid: Manifold) {
       }
       g.setAttribute('position', new Float32BufferAttribute(positions, 3));
       g.setAttribute('normal', new Float32BufferAttribute(normals, 3));
-      g.setIndex(index.map((i) => remap.get(i)!));
+      g.setIndex(index.map((i) => need(remap.get(i), 'solid vertex')));
     } else g.setIndex(index);
     return g;
   } finally {

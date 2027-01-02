@@ -1,3 +1,4 @@
+import { need } from '../need.js';
 // One closed skin over limbs that fork. Every limb is a net of columns (lengthways) and rows (round it). Where a limb leaves
 // another, a window is left open in the net of the one that carries it, and the new net grows out of the edge of that window.
 // Then the net round every fork is relaxed and pulled onto the blended form, so that the fork is round and not creased.
@@ -102,7 +103,8 @@ export function skin(
     // --- how many columns where: halved when the limb has become thin enough, never inside a window
     const N = seat ? seat.loop.length : around;
     const F0 = frames(line, [Math.max(0, s1)], seat?.u)[0];
-    const turnAt = (s: number) => frames(line, steps(Math.max(0, s1), s, 0.15), F0.u).at(-1)!; // axes that do not spin, all the way from the start
+    const turnAt = (s: number) =>
+      need(frames(line, steps(Math.max(0, s1), s, 0.15), F0.u).at(-1), 'last limb frame'); // axes that do not spin, all the way from the start
     const taken: typeof kids = [];
     for (const w of kids) {
       const f = turnAt(w.s),
@@ -315,7 +317,10 @@ export function skin(
 
     function seatLimb(c: Joint, id: number, loop: Face, m: number, sgn: number, perCol: number) {
       const L = c.line,
-        w = kids.find((o) => o.k === id)!,
+        w = need(
+          kids.find((o) => o.k === id),
+          'fork branch',
+        ),
         E = w.p,
         way = L.way(w.sc),
         n = loop.length;
@@ -351,7 +356,7 @@ export function skin(
       // rows that start as the window and end as a ring square to the limb
       const mean = along.reduce((a, b) => a + b, 0) / n,
         q = clamp(Math.round((s1 - mean) / ((1.6 * TAU * w.rc) / n)), 2, 5);
-      const fs = frames(L, steps(w.sc, s1, 0.1), f0.u).at(-1)!;
+      const fs = need(frames(L, steps(w.sc, s1, 0.1), f0.u).at(-1), 'last child frame');
       let before = loop.map((o, i) => [o[0], U2[i], v0[i]]),
         ring: Numbers = [];
       for (let j = 1; j <= q; j++) {
@@ -407,7 +412,7 @@ export function skin(
         }
     wave = next;
   }
-  const inSkin = limbs.map((l, i) => nets[i] !== undefined),
+  const inSkin = limbs.map((_l, i) => nets[i] !== undefined),
     kin = limbs.map((l, i) =>
       limbs.flatMap((o, k) =>
         inSkin[k] &&
@@ -667,7 +672,7 @@ function finish(
         out.s.push(own[v].s);
         out.point.push(v);
       }
-      out.indices.push(id.get(key)!);
+      out.indices.push(need(id.get(key), 'fork vertex'));
     }
   // is it one closed skin?
   const edges = new Map<string, number>();

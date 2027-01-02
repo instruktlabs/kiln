@@ -1,5 +1,6 @@
 import { Euler, Matrix4, Quaternion, Vector3 } from 'three';
 import { dir, type Point, vec } from '../forms/cover.js';
+import { need } from '../need.js';
 import type { RecordData } from '../record/data.js';
 import type { Key, Options, Rows, Turn } from './keys.js';
 
@@ -103,7 +104,7 @@ export function poseClip<T extends Frame>(
       times.add(time);
       if (key.action) {
         events.push({ t: time, key });
-        if (key.action !== 'closes') items.add(key.item!);
+        if (key.action !== 'closes') items.add(need(key.item, 'held item'));
         continue;
       }
       if ([ids.palm, ids.right_palm, ids.foot, ids.right_foot].includes(i) && isPoint(key.value)) {
@@ -156,7 +157,7 @@ export function poseClip<T extends Frame>(
   }
   for (const [i, list] of samples) {
     list.sort((a, b) => a.t - b.t);
-    if (options.repeats && list.at(-1)!.t < period)
+    if (options.repeats && need(list.at(-1), 'last pose').t < period)
       add(i, {
         ...list[0],
         p: list[0].p.clone().addScaledVector(stride, i === hips ? 1 : 0),
@@ -219,7 +220,7 @@ export function poseClip<T extends Frame>(
         });
       }
       list.sort((a, b) => a.t - b.t);
-      if (options.repeats && list.length && list.at(-1)!.t < period)
+      if (options.repeats && list.length && need(list.at(-1), 'last pose').t < period)
         list.push({ ...list[0], t: period, p: list[0].p.clone().add(stride) });
       const target = between(list, time, foot);
       if (walk) {
@@ -249,7 +250,7 @@ export function poseClip<T extends Frame>(
       ['', 1],
     ] as const) {
       const k = ids[prefix + 'foot'],
-        target = destinations.get(k)!;
+        target = need(destinations.get(k), 'pose destination');
       solve(
         ids[prefix + 'thigh'],
         ids[prefix + 'shin'],
@@ -282,7 +283,7 @@ export function poseClip<T extends Frame>(
       if (arm.length && arm[0].t > 0) arm.unshift({ t: 0, p: restHand, q: new Q() });
       if (
         arm.length &&
-        arm.at(-1)!.t < period &&
+        need(arm.at(-1), 'last arm pose').t < period &&
         !held &&
         !options.repeats &&
         steps.some((e) => e.key.action === 'letsGo')
