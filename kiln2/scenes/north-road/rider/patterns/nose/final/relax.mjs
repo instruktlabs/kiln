@@ -1,6 +1,4 @@
-// Takes a layout that does not overlap and lets every triangle pull towards its true shape (as rigid as possible), a few rounds.
-import * as THREE from 'three';
-export function relax(geometry, flat, chart, { rounds = 8, steps = 40, spare = 0, hold } = {}) {
+export function relax(geometry, flat, _chart, { rounds = 8, steps = 40, spare = 0, hold } = {}) {
   const P = geometry.attributes.position.array,
     I = geometry.index.array,
     n = flat.length / 2,

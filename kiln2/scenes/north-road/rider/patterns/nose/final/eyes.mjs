@@ -15,7 +15,7 @@ function turned(profile, seg, reach) {
       const a = (k / seg) * 2 * Math.PI;
       p.push(r * Math.cos(a), r * Math.sin(a), z);
     }
-  const R = profile.map(([r, z], i) => {
+  const R = profile.map(([_r, _z], i) => {
     let s = 0;
     for (let j = 1; j <= i; j++)
       s += Math.hypot(profile[j][0] - profile[j - 1][0], profile[j][1] - profile[j - 1][1]);
@@ -73,7 +73,7 @@ export function eyeShapes({ seg = 64, pupil = 2 } = {}) {
 export function eyePicture(
   size,
   side,
-  { lids, iris = '#3d4340', ring = '#101313', near = '#533f24', pupil = 2, reach = 24, R },
+  { lids, iris = '#3d4340', ring = '#101313', near = '#533f24', reach = 24, R },
 ) {
   const color = new Uint8Array(size * size * 4),
     orm = new Uint8Array(size * size * 4),

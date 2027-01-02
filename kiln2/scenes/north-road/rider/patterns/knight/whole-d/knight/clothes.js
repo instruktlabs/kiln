@@ -5,7 +5,7 @@ import { boot, brass, hoseWool, leather, linen, soleLeather, wool } from './look
 export const PAD = 0.014;
 
 /** What he wears under his steel: hose, boots and the quilted coat. Each is one piece with its seams where a tailor has them. */
-export function clothes({ torso, hips, chest, left, right, leg, other }) {
+export function clothes({ torso, hips, chest, left, right, leg }) {
   const clothes = part();
   const cm = (x, y, z) => [x / 100, y / 100, z / 100]; // to his left, up from the floor, to the front
 

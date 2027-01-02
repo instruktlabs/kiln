@@ -1,5 +1,5 @@
 // sole(form, { from, to, ... }, look): what a shoe stands on. Its outline is the outline of the form at one height, a little wider; its underside is flat on the ground, with the arch raised.
-import { Place, spot, Thing } from './base.mjs';
+import { spot, Thing } from './base.mjs';
 export class Sole extends Thing {
   constructor(form, o, look) {
     super('sole');

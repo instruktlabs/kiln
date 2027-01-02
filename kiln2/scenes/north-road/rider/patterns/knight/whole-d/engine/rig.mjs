@@ -1,7 +1,7 @@
 // From the bones of a program to the joints of a file, and how much each point follows which joint.
 import * as THREE from 'three';
 import { MeshBVH } from 'three-mesh-bvh';
-import { about, apply, dot, len, STILL, sub, times } from './base.mjs';
+import { about, apply, STILL, times } from './base.mjs';
 import { slope3 } from './forms.mjs';
 import { heatWeights, largest } from './heat.mjs';
 import { standBy } from './stance.mjs';

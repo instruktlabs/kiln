@@ -160,7 +160,7 @@ export function save(g, file) {
   const J = structuredClone(g.json),
     parts = [],
     views = [],
-    where = new Map();
+    _where = new Map();
   let at = 0;
   const lay = (b, o = {}) => {
     const pad = (4 - (at % 4)) % 4;

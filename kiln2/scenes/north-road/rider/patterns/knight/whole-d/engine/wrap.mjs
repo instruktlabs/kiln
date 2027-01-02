@@ -1,7 +1,7 @@
 // wrap(over, { along, round, off, thick, rim, loose, corner }, look): cloth or plate round a line of places, over whatever is there.
 import * as THREE from 'three';
 import { MeshBVH } from 'three-mesh-bvh';
-import { add, Bone, cross, dot, facing, len, Place, spot, sub, Thing, unit } from './base.mjs';
+import { add, cross, dot, facing, len, spot, sub, Thing, unit } from './base.mjs';
 import { surfaceOf } from './forms.mjs';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -313,7 +313,7 @@ export function raise(sheet, grid, { deep = 0.035 } = {}) {
             chart: 1 - side,
           });
         }
-    const b = (rows + 1) * C;
+    const _b = (rows + 1) * C;
     for (let i = 0; i < rows; i++)
       for (let j = 0; j < cols; j++)
         quad(I, i * C + j, i * C + j + 1, (i + 1) * C + j + 1, (i + 1) * C + j, grid.hand, (i + j) % 2);

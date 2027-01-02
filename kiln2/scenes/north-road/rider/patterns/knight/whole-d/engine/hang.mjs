@@ -119,7 +119,7 @@ export function hang({
     b = Int32Array.from(B),
     l0 = Float64Array.from(L),
     soft = Float64Array.from(S, (s) => s / (h * h));
-  let asked = 0,
+  let _asked = 0,
     moved = 0;
   const e = 1e-4;
   const close = [];
@@ -130,14 +130,14 @@ export function hang({
     for (let i = 0; i < n; i++) {
       const [X, Y, Z] = [x[3 * i], x[3 * i + 1], x[3 * i + 2]],
         d = body(X, Y, Z);
-      asked++;
+      _asked++;
       if (d > 0.05) {
         plane[4 * i + 3] = -1e9;
         continue;
       }
       const g = [body(X + e, Y, Z) - d, body(X, Y + e, Z) - d, body(X, Y, Z + e) - d],
         k = Math.hypot(...g) || 1;
-      asked += 3;
+      _asked += 3;
       plane.set([g[0] / k, g[1] / k, g[2] / k, (g[0] * X + g[1] * Y + g[2] * Z) / k - d + gap], 4 * i);
     }
     t1 += performance.now() - t;

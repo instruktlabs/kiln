@@ -1,8 +1,8 @@
 // An open helmet with its padding, and a mail collar. Every number comes from a place on the head or is the armour's own (gap, steel, rings).
 import * as THREE from 'three';
-import { bell, clamp, graph, mix, smin, step, through } from './field.mjs';
+import { bell, clamp, graph, mix, step, through } from './field.mjs';
 import { surface } from './places.mjs';
-import { dots, hash, noise, sheet } from './sheet.mjs';
+import { dots, noise, sheet } from './sheet.mjs';
 import { hex } from './skinpaint.mjs';
 
 const sub = (a, b) => a.map((v, i) => v - b[i]),

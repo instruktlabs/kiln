@@ -95,7 +95,7 @@ export function even(
       z = a[2] + b[2] + c[2];
     return (m[0] * x + m[1] * y + m[2] * z) / (Math.sqrt(x * x + y * y + z * z) || 1);
   };
-  const guard = (was, wn) => {
+  const guard = (was, _wn) => {
     for (let pass = 0; pass < 8; pass++) {
       let n = 0;
       for (let t = 0; t < T.length; t += 3) {
@@ -158,7 +158,7 @@ export function even(
       b,
     );
   }
-  const edges = () => {
+  const _edges = () => {
     let s = 0;
     for (let t = 0; t < T.length; t += 3) {
       const m = normal(P[T[t]], P[T[t + 1]], P[T[t + 2]]);
@@ -407,7 +407,7 @@ export function even(
       if (c === d || side.has(id(c, d))) continue;
       const n1 = normal(P[a], P[d], P[c]),
         n2 = normal(P[d], P[b], P[c]),
-        m = [0, 1, 2].map((i) => N[a][i] + N[b][i] + N[c][i] + N[d][i]);
+        _m = [0, 1, 2].map((i) => N[a][i] + N[b][i] + N[c][i] + N[d][i]);
       if (n1[3] < 1e-5 || n2[3] < 1e-5) continue;
       const turnBy = 1 - dot(N[a], N[b]),
         turnTo = 1 - dot(N[c], N[d]);

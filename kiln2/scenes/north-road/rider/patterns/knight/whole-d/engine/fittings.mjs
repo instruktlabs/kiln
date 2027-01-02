@@ -336,7 +336,7 @@ export function layStrap(strap, where, high) {
       Math.max(...[-0.42, 0, 0.42].map((k) => high(add(q.p, side[i], k * o.wide), q.n)), 0),
     ),
     ds = L.map((q, i) => len(sub(L[next(i, 1)].p, q.p)) || 0.0075),
-    bent = L.map((q, i) => {
+    bent = L.map((_q, i) => {
       const a = L[next(i, -1)].n,
         b = L[next(i, 1)].n;
       return Math.acos(clamp(dot(a, b), -1, 1)) / (ds[i] + ds[next(i, -1)]);

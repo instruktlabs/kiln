@@ -92,7 +92,7 @@ export function solve(man, plan, { turnThigh = true, giveWay = true, heelFirst =
   };
   sides.forEach(([L], s) => {
     const more = spread(
-      times.map((t, i) => {
+      times.map((_t, i) => {
         const f = feet[s][i],
           root = rootAt(H[i]);
         let { d, F, j } = short(L, f, root, f.pitch),
@@ -116,7 +116,7 @@ export function solve(man, plan, { turnThigh = true, giveWay = true, heelFirst =
   });
   // a foot in the air may pull the hips down by a centimetre at most
   const need = spread(
-    times.map((t, i) =>
+    times.map((_t, i) =>
       Math.max(
         0,
         ...sides.map(([L], s) => {
@@ -423,8 +423,8 @@ export function solve(man, plan, { turnThigh = true, giveWay = true, heelFirst =
         parts = [];
       let goal,
         needs = 0,
-        clear = 9,
-        high = 0;
+        _clear = 9,
+        _high = 0;
       const shoulder = (way) => {
         const up = way[1] > 0 ? 24 * way[1] : 5 * way[1],
           on = way[2] > 0 ? 15 * way[2] : 8 * way[2];
@@ -542,8 +542,8 @@ export function solve(man, plan, { turnThigh = true, giveWay = true, heelFirst =
                 ),
               );
             };
-          clear = free(gives?.get(A)[i] ?? 0);
-          high = plus(S, carry(r.turn, A.limb.t))[1] - S[1];
+          _clear = free(gives?.get(A)[i] ?? 0);
+          _high = plus(S, carry(r.turn, A.limb.t))[1] - S[1];
           if (!gives) {
             // only what the elbow can change counts: a wrist that lies close to him stays there however the elbow turns, and no turn would ever be enough. Of those that do as well the smallest is taken, or the choice jumps from frame to frame.
             const F = Array.from({ length: 34 }, (_, k) => free(3 * k, false)),
@@ -668,7 +668,7 @@ function inRoom({ v, on }, C, held, pose, worn) {
   return o;
 }
 /** The bones of an arm by name. Its collar bone hangs on the trunk, the rest hang in a row. */
-function bonesOf(A, man) {
+function bonesOf(A, _man) {
   const { upper, fore, hand } = A.arm,
     collar = upper.parent;
   return { collar, upper, fore, hand };
