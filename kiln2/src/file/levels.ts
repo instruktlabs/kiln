@@ -105,6 +105,13 @@ export async function thin(shape: Shape, distance: number): Promise<Shape> {
     positions: compact(shape.positions, 3),
     normals: compact(shape.normals, 3),
     indices: Array.from(indices),
+    ...(shape.targets
+      ? {
+          targets: Object.fromEntries(
+            Object.entries(shape.targets).map(([name, array]) => [name, compact(array, 3)]),
+          ),
+        }
+      : {}),
     ...(shape.colors ? { colors: compact(shape.colors, 3) } : {}),
     ...(shape.wind ? { wind: compact(shape.wind, 4) } : {}),
     ...(shape.skin

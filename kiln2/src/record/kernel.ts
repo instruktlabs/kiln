@@ -7,6 +7,13 @@ import { sheetMesh } from '../forms/sheet.js';
 import { timber } from '../forms/wood.js';
 import { Key, keyClip, type Options, type Rows, type Turn } from '../moves/keys.js';
 import { anatomy, type Segment } from '../people/anatomy.js';
+import {
+  eyeLevel,
+  type Profile as FaceProfile,
+  features,
+  groom,
+  type Patch,
+} from '../people/features.js';
 import { bind, surface as skinBody } from '../people/surface.js';
 import { relief } from '../shapes/emboss.js';
 import { Loft, loft, pressed, region } from '../shapes/loft.js';
@@ -127,7 +134,18 @@ class Control {
     return this;
   }
 }
+type Expression = { kind: 'expression'; piece: Piece; offset: number[] };
 class Piece {
+  expressions?: Record<string, number[]>;
+  shows(expressions: Record<string, Expression>) {
+    for (const [name, expression] of Object.entries(expressions)) {
+      if (expression.kind !== 'expression' || !name) throw Error('Choose a name and expression.');
+      const { piece, offset } = expression;
+      piece.expressions ??= Object.create(null) as Record<string, number[]>;
+      piece.expressions[name] = offset;
+    }
+    return this;
+  }
   follows?: Piece;
   binding?: { bones: Bone[]; joints: number[]; weights: number[] };
   keys: { name: string; rows: Rows<Piece>; options: Options }[] = [];
@@ -506,6 +524,47 @@ function chain(
   }
   return result;
 }
+function head(profile: FaceProfile = {}) {
+  const root = new Piece(),
+    { g, ...moves } = features(profile);
+  const face = root.add(new Piece(g, paint(profile.tone ?? '#bb896e', { rough: 0.59 })), { as: 'face' });
+  for (const s of [-1, 1]) {
+    const side = s === 1 ? 'left_' : 'right_';
+    const x = s * 0.0315;
+    const eye = root.add(ball([x, eyeLevel, 0.073], 0.012, '#d1c1ae'), { as: side + 'eye', into: face });
+    const lens = root.add(
+      ball([x, eyeLevel, 0.0783], 0.0078, paint(profile.iris ?? '#597153', { rough: 0.22 })),
+      { as: side + 'iris', into: eye },
+    );
+    const pupil = root.add(ball([x, eyeLevel, 0.08325], 0.0031, paint('#130f0d', { rough: 0.16 })), {
+      as: side + 'pupil',
+      into: lens,
+    });
+    root.add(ball([x - 0.0015, eyeLevel + 0.002, 0.0856], 0.0007, '#eeece5'), {
+      as: side + 'glint',
+      into: pupil,
+    });
+  }
+  const patch = (zone: Patch['zone']): Patch => ({ zone, g, kind: 'area' });
+  const expression = (offset: number[]): Expression => ({ piece: face, offset, kind: 'expression' });
+  return Object.assign(root, {
+    looks: {
+      blink: expression(moves.blink),
+      smile: expression(moves.smile),
+      stern: expression(moves.stern),
+    },
+    scalp: patch('scalp'),
+    brows: patch('brows'),
+    lashes: patch('lashes'),
+    beard: patch('beard'),
+    chin: new Place(new Vector3(0, 0.007, 0.085)),
+    forehead: new Place(new Vector3(0, 0.174, 0.093)),
+    nape: new Place(new Vector3(0, 0.056, -0.07)),
+  });
+}
+function hair(area: Patch, colour: string, options: Parameters<typeof groom>[1]) {
+  return new Piece(groom(area, options), paint(colour, { rough: 0.8, fuzz: 0.22 }));
+}
 function body({ age = 36, female = false, build = 1 } = {}) {
   if (!Number.isFinite(age) || age < 0 || !Number.isFinite(build) || build <= 0)
     throw Error('Choose a positive build and a finite age.');
@@ -704,6 +763,9 @@ function finish(root: unknown, draft: boolean) {
     const t = { name, parent, source: p.source, matrix: p.matrix.toArray() };
     if (p.geometry) {
       const data = shape(p.geometry);
+      if (p.expressions) data.targets = p.expressions;
+      if (p.geometry.hasAttribute('color'))
+        data.colors = Array.from(p.geometry.getAttribute('color').array);
       if (p.binding)
         data.skin = {
           joints: p.binding.joints,
@@ -1134,6 +1196,7 @@ function scatter(
   return piece;
 }
 const kiln = Object.freeze({
+  hair,
   bone: (from: P, to: P) => new Bone(from, to),
   chain,
   sheet: (edge: number[][], ink: Ink, how?: Parameters<typeof sheetMesh>[1]) =>
@@ -1203,7 +1266,7 @@ export const engine = {
   packages: Object.assign(Object.create(null), {
     kiln,
     'kiln/looks': looks,
-    'kiln/people': Object.freeze({ body }),
+    'kiln/people': Object.freeze({ body, head, hair }),
     three: Object.freeze({ ...available }),
   }),
   finish,

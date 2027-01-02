@@ -288,6 +288,20 @@ export async function picture(
           } else for (let ch = 0; ch < 3; ch++) color[k * 3 + ch] = (read(sheet.data, ch) * l) / 255;
           return;
         }
+        if (tint && !view.clay) {
+          for (let ch = 0; ch < 3; ch++) {
+            const factor = Math.sqrt(
+              Math.max(
+                0,
+                tint.getComponent(ia, ch) * u +
+                  tint.getComponent(ib, ch) * v +
+                  tint.getComponent(ic, ch) * t,
+              ),
+            );
+            color[k * 3 + ch] = (ch === 0 ? ink.r : ch === 1 ? ink.g : ink.b) * l * factor;
+          }
+          return;
+        }
         color[k * 3] = ink.r * l;
         color[k * 3 + 1] = ink.g * l;
         color[k * 3 + 2] = ink.b * l;

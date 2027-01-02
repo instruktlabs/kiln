@@ -1,6 +1,7 @@
 export type V = [number, number, number];
 export type Pair = [number, number];
 export interface Shape {
+  targets?: Record<string, number[]>;
   skin?: { joints: number[]; weights: number[]; bones: number[] };
   colors?: number[];
   wind?: number[];

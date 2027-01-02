@@ -4,7 +4,7 @@ import type { Segment } from './anatomy.js';
 
 // Surface nets use one vertex per crossed cell. Work in narrow slabs and
 // skip blocks entirely outside the body. Fingers use the same welded grid.
-export function surface(f: Field, step: number) {
+export function surface(f: Field, step: number, fine?: Array<(x: number) => boolean>) {
   const box = f.bounds.clone().expandByScalar(step * 2),
     origin = box.min;
   const grid = (lo: number, hi: number, fine: (v: number) => boolean) => {
@@ -15,9 +15,9 @@ export function surface(f: Field, step: number) {
     }
     return a;
   };
-  const X = grid(origin.x, box.max.x, (v) => Math.abs(v) > 0.735),
-    Y = grid(origin.y, box.max.y, (v) => v > 1.32 && v < 1.48),
-    Z = grid(origin.z, box.max.z, (v) => Math.abs(v) < 0.09);
+  const X = grid(origin.x, box.max.x, fine?.[0] ?? ((v) => Math.abs(v) > 0.735)),
+    Y = grid(origin.y, box.max.y, fine?.[1] ?? ((v) => v > 1.32 && v < 1.48)),
+    Z = grid(origin.z, box.max.z, fine?.[2] ?? ((v) => Math.abs(v) < 0.09));
   const nx = X.length,
     ny = Y.length,
     nz = Z.length;

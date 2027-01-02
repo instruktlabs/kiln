@@ -1,4 +1,4 @@
-import { Matrix4 } from 'three';
+import { Matrix4, Quaternion, Vector3 } from 'three';
 import { mechanismClips } from '../moves/clips.js';
 import { png } from '../picture/png.js';
 import type { Finish, RecordData } from '../record/data.js';
@@ -59,6 +59,7 @@ interface Node {
   mesh?: number;
   translation?: number[];
   rotation?: number[];
+  scale?: number[];
 }
 const aligned = (n: number) => 4 * Math.ceil(n / 4);
 export async function glb(record: RecordData) {
@@ -116,6 +117,13 @@ export async function glb(record: RecordData) {
     )
       throw Error('An index or normal is missing from this mesh.');
     return {
+      ...(s.targets
+        ? {
+            targets: Object.values(s.targets).map((data) => ({
+              POSITION: attribute(data, 3, 34962, true),
+            })),
+          }
+        : {}),
       attributes: {
         ...(s.tangents ? { TANGENT: attribute(s.tangents, 4, 34962) } : {}),
         ...(s.skin
@@ -141,7 +149,12 @@ export async function glb(record: RecordData) {
       const key = `${t.shape}/${t.surface}`;
       let id = pairs.get(key);
       if (id === undefined) {
-        id = meshes.push({ primitives: [{ ...shapes[t.shape], material: t.surface }] }) - 1;
+        const targets = record.shapes[t.shape].targets;
+        id =
+          meshes.push({
+            ...(targets ? { extras: { targetNames: Object.keys(targets) } } : {}),
+            primitives: [{ ...shapes[t.shape], material: t.surface }],
+          }) - 1;
         pairs.set(key, id);
       }
       node.mesh = id;
@@ -187,9 +200,16 @@ export async function glb(record: RecordData) {
       channels: object[] = [];
     for (const { id, translations, rotations } of clip.tracks) {
       const node = nodes[id];
-      delete node.matrix;
-      node.translation = translations.slice(0, 3);
-      node.rotation = rotations.slice(0, 4);
+      if (node.matrix) {
+        const p = new Vector3(),
+          q = new Quaternion(),
+          scale = new Vector3();
+        new Matrix4().fromArray(node.matrix).decompose(p, q, scale);
+        node.translation = p.toArray();
+        node.rotation = q.normalize().toArray();
+        node.scale = scale.toArray();
+        delete node.matrix;
+      }
       for (const [path, data, width] of [
         ['translation', translations, 3],
         ['rotation', rotations, 4],
