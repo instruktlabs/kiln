@@ -1,0 +1,55 @@
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { build } from 'esbuild-wasm';
+
+const root = fileURLToPath(new URL('../', import.meta.url));
+const read = (file) => readFile(join(root, file), 'utf8');
+
+/** Package the public browser SDK and an editable copy of the gate as a standalone page. */
+export async function editorPage() {
+  const files = {};
+  for (const file of ['gate.js', 'post.js', 'materials.js']) {
+    files[file] = await read(`examples/gate/${file}`);
+  }
+  const result = await build({
+    absWorkingDir: root,
+    stdin: {
+      contents: `import {build,look} from './dist/page.js';
+        import {mount} from './tools/editor/client.js';
+        mount({build,look},${JSON.stringify(files)});`,
+      resolveDir: root,
+    },
+    bundle: true,
+    minify: true,
+    platform: 'browser',
+    format: 'iife',
+    target: 'es2022',
+    supported: { 'inline-script': true },
+    legalComments: 'inline',
+    write: false,
+  });
+  // The parser's regex includes the HTML comment opener. A literal script
+  // opener later in the SDK's frame string would put HTML in double-escaped mode.
+  // Spell the kernel's synthetic loader base and the glTF validator's URI
+  // prefix as JS escapes. These are the only two URL constants allowed here.
+  // The validator tests for U+FFFD as a sentinel, not as displayed text.
+  const script = result.outputFiles[0].text
+    .replace(/<(?=script\b)/gi, '\\x3c')
+    .replaceAll('"file:\x2f//engine/"', '"file:\\x2f//engine/"')
+    .replaceAll('"file:\x2f//"', '"file:\\x2f//"')
+    .replaceAll('.indexOf("\\uFFFD")', '.indexOf(String.fromCodePoint(65533))');
+  if (/<\/script/i.test(script)) throw Error('Unsafe inline script boundary');
+  const html = await read('tools/editor/shell.html');
+  return html.replace('<!--engine-->', () => `<script>${script}</script>`);
+}
+
+export async function writeEditor(file = join(root, '.kiln/site/north-road/editor.html')) {
+  const html = await editorPage();
+  await mkdir(dirname(file), { recursive: true });
+  await writeFile(file, html);
+}
+
+if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
+  await writeEditor(process.argv[2]);
+}

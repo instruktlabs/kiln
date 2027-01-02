@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; worker-src blob:; img-src blob: data:; frame-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="description" content="Edit a gate in JavaScript, inspect the fit and download the GLB built locally by Kiln 2.">
+  <title>Farm gate editor · Kiln 2.0</title>
+  <link rel="icon" href="data:,">
+  <style>
+    *{box-sizing:border-box}
+    :root{color-scheme:light;--paper:#f7f3eb;--rule:#c9c2b5;--ink:#292d29;--dim:#625e55;--ember:#a44024;--mono:Consolas,"Courier New",monospace}
+    body{margin:0;color:var(--ink);background:var(--paper);font:16px/1.42 system-ui,sans-serif}
+    main{max-width:98rem;margin:auto;padding:clamp(.75rem,2vw,2rem)}
+    header,.bar,.actions,.pose{display:flex;align-items:center;flex-wrap:wrap;gap:.65rem 1rem}
+    header,.bar{justify-content:space-between}
+    h1,p{margin:0}
+    h1{font-size:clamp(1.35rem,2.6vw,2rem);line-height:1.25;font-weight:660;letter-spacing:-.04em}
+    h1 span{font:600 .8rem var(--mono);color:var(--ember);letter-spacing:.04em;display:block;margin-bottom:.3rem}
+    .hint{color:var(--dim);margin:.45rem 0 1rem}
+    code{font-family:var(--mono);font-weight:bold}
+    button,select,a{display:inline-flex;align-items:center;justify-content:center;border-radius:2px;min-height:2.75rem;border:1px solid var(--rule);padding:.45rem .85rem;color:inherit;background:transparent;font:600 .925rem system-ui,sans-serif;cursor:pointer;text-decoration:none}
+    button:hover,select:hover,a[href]:hover{background:#e9e2d6}
+    select{padding-inline:.5rem;max-width:100%}
+    #build{color:var(--paper);background:var(--ember);border-color:var(--ember);gap:.65rem}
+    #build:hover{background:#7d2f19}
+    #build:disabled{cursor:progress;opacity:.7}
+    #download{border-color:var(--ink)}
+    #download[href]:hover{color:white;background:var(--ink)}
+    #download:not([href]){opacity:.5;cursor:default}
+    :focus-visible{outline:3px solid #1f6466;outline-offset:3px}
+    .work{display:grid;grid-template-columns:1fr 1.12fr;gap:1.2rem}
+    .panel{display:flex;flex-direction:column;min-width:0}
+    .bar{margin-bottom:.7rem;gap:.35rem;font-size:.875rem;font-weight:600}
+    #file{font:600 .9rem var(--mono)}
+    textarea{flex:1;width:100%;min-height:18rem;resize:vertical;color:#fcf5e5;background:#252a26;border:0;border-radius:2px;padding:1rem;font:14px/1.58 var(--mono);tab-size:2;white-space:pre-wrap;overflow-wrap:anywhere;caret-color:#ffa76e}
+    textarea::selection{background:#94512f;color:white}
+    .image{position:relative;display:grid;place-items:center;flex:1;background:#e3ded3;aspect-ratio:16/9;min-height:0;overflow:hidden}
+    #preview{display:block;width:100%;height:100%;position:absolute;inset:0;object-fit:contain}
+    #preview:not([src]){display:none}
+    #preview[src]+span{display:none}
+    .pose{padding:.4rem 0;font-size:.875rem}
+    #pose{margin:0;flex:1;min-width:5rem;accent-color:var(--ember);height:2.5rem}
+    output{font:600 .875rem var(--mono);min-width:3.5rem;text-align:right}
+    #diagnostics{padding:.75rem 1rem;min-height:3.2rem;background:#ebe5da;white-space:pre-line;font-size:.94rem;overflow-wrap:anywhere;border-left:4px solid var(--dim)}
+    #diagnostics[data-state=ok]{background:#dfebe4;border-color:#1f6466;color:#204834}
+    #diagnostics[data-state=error]{background:#f7e2d5;border-color:var(--ember);color:#732810}
+    button:disabled,select:disabled{cursor:default}
+    [hidden]{display:none!important}
+    @media(max-width:750px){
+      .work{grid-template-columns:1fr;gap:.9rem}
+      .actions{gap:.4rem;flex-wrap:wrap}
+      header{gap:.6rem}
+      textarea{min-height:10.5rem;max-height:54vh;flex:none;height:13rem;font-size:16px}
+      .hint{font-size:.925rem}
+      .bar{margin-bottom:.4rem}
+    }
+    @media(max-width:400px){button,select,a{padding-inline:.6rem}.bar{font-size:.8rem}}
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1><span>KILN 2.0 / JAVASCRIPT</span>Farm gate</h1>
+      <div class="actions">
+        <button type="button" id="build" aria-keyshortcuts="Control+Enter Meta+Enter">Build <span aria-hidden="true">▶</span></button>
+        <span id="download" aria-disabled="true">Download GLB</span>
+      </div>
+    </header>
+    <p class="hint">Change <code>width = 3.2</code> to <code>width = 1.6</code> in gate.js and build again. All dimensions are in metres.</p>
+    <div class="work">
+      <section class="panel" aria-label="JavaScript files">
+        <div class="bar">
+          <select id="file" aria-label="Program file"></select>
+          <button type="button" id="reset">Reset all files</button>
+        </div>
+        <textarea id="code" aria-label="JavaScript source" autocapitalize="off" autocomplete="off" spellcheck="false"></textarea>
+      </section>
+      <section class="panel" aria-label="Rendered model">
+        <div class="bar">
+          <label for="view">Preview</label>
+          <select id="view" disabled>
+            <option value="perspective">Perspective</option>
+            <option value="front">Front</option>
+            <option value="overhead">From above</option>
+          </select>
+        </div>
+        <div class="image">
+
+          <span id="placeholder">Building the gate…</span>
+        </div>
+        <div class="pose">
+          <label for="pose">Hinge</label>
+          <input id="pose" type="range" min="0" max="100" value="0" step="5" disabled>
+          <output for="pose" id="amount">0%</output>
+        </div>
+        <p id="diagnostics" role="status" data-state="busy">Building locally…</p>
+      </section>
+    </div>
+    <noscript>Enable JavaScript to use the editor.</noscript>
+  </main>
+  <!--engine-->
+</body>
+</html>

@@ -2,14 +2,14 @@
 
 Build an editable 3D model with your coding agent. Describe the asset, inspect it from several angles, then change its JavaScript program and regenerate the GLB.
 
-**Coming from 1.x?** [Bring your first asset to Kiln 2 with your agent](#bring-an-asset-to-kiln-2). Your exported GLBs still work in their viewers. Kiln 2 uses a new authoring API, so 1.x programs need to be rewritten before you can edit and rebuild them here.
+**Coming from 1.x?** Keep using your exported GLBs. To edit an asset in Kiln 2, [give your agent the original program and this rebuild prompt](#bring-an-asset-to-kiln-2). Kiln 2 uses a new authoring API and cannot run 1.x source directly.
 
 ## Start with Kiln 2
 
-In a new folder, install Kiln 2 and explore its shapes and materials. The `@2` selector keeps this project on the 2.x line.
+In a new folder, install Kiln and explore its shapes and materials. Kiln 2 is the default release. To pin the major version explicitly, use `npm install @instruktlabs/kiln@2`.
 
 ```sh
-npm install @instruktlabs/kiln@2
+npm install @instruktlabs/kiln
 npx kiln words
 ```
 

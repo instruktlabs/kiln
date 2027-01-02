@@ -4,6 +4,9 @@ import type { RecordData } from '../record/data.js';
 
 export interface Turn {
   turn?: number;
+  heel?: number;
+  thumb?: Point | string;
+  with?: Frame;
   lean?: number;
   tilt?: number;
 }
@@ -14,6 +17,13 @@ interface Frame {
 export class Key<T extends Frame> {
   delay = 0;
   strike = false;
+  action?: 'holds' | 'letsGo' | 'closes';
+  item?: T;
+  contact(action: 'holds' | 'letsGo' | 'closes', item: T) {
+    this.action = action;
+    this.item = item;
+    return this;
+  }
   constructor(
     readonly mover: T,
     readonly value: number | Turn | Point,

@@ -6,6 +6,7 @@ import { blend, egg, type Field, grow, limb, strand, without } from '../forms/fi
 import { sheetMesh } from '../forms/sheet.js';
 import { timber } from '../forms/wood.js';
 import { Key, keyClip, type Options, type Rows, type Turn } from '../moves/keys.js';
+import { poseClip } from '../moves/pose.js';
 import { anatomy, type Segment } from '../people/anatomy.js';
 import { type Drape, drape, garment } from '../people/cloth.js';
 import {
@@ -137,6 +138,17 @@ class Control {
 }
 type Expression = { kind: 'expression'; piece: Piece; offset: number[] };
 class Piece {
+  axis?: Vector3;
+  rig?: Record<string, Piece>;
+  holds(item: Piece) {
+    return this.to(0).contact('holds', item);
+  }
+  letsGo(item: Piece) {
+    return this.to(0).contact('letsGo', item);
+  }
+  closes(item: Piece) {
+    return this.to(0).contact('closes', item);
+  }
   expressions?: Record<string, number[]>;
   shows(expressions: Record<string, Expression>) {
     for (const [name, expression] of Object.entries(expressions)) {
@@ -158,7 +170,7 @@ class Piece {
   }
   clip(name: string, rows: Rows<Piece>, options: Options = {}) {
     if (!name || this.keys.some((c) => c.name === name)) throw Error('Give each clip its own name.');
-    if (options.mirrored) throw Error('Mirrored motion needs paired joints.');
+
     this.keys.push({ name, rows, options });
     return this;
   }
@@ -411,8 +423,20 @@ class Piece {
     }
     return this;
   }
-  hinge(piece: Piece, { on, opens, toward }: { on: Line | Line[]; opens: number; toward?: string }) {
-    const pins = [on].flat(),
+  hinge(
+    piece: Piece,
+    { on, opens, toward }: { on: Line | Line[] | P; opens: Section; toward?: string },
+  ) {
+    if (on instanceof Vector3 || (Array.isArray(on) && typeof on[0] === 'number')) {
+      if (vec(on as P).distanceTo(new Vector3().setFromMatrixPosition(piece.world)) > 1e-6)
+        throw Error('Place the moving part at the pivot first.');
+      piece.axis = direction(toward ?? '+x');
+      range(opens);
+      return piece;
+    }
+    if (typeof opens !== 'number') throw Error('Give a pin hinge its maximum angle.');
+    const rods = on as Line | Line[];
+    const pins = [rods].flat(),
       pivot = pins[0].start;
     const axis = pins[0].end.sub(pivot).normalize();
     for (const pin of pins)
@@ -640,6 +664,7 @@ function body({ age = 36, female = false, build = 1 } = {}) {
     bones.push(b);
     map.set(link, b);
   }
+  for (const b of bones) b.rig = byName;
   const skin = root.add(new Piece(shape, '#ac7659'), { as: 'flesh' });
   skin.binding = {
     bones,
@@ -933,7 +958,14 @@ function finish(root: unknown, draft: boolean) {
   for (const p of ids.keys())
     for (const c of p.keys) {
       record.clips ??= [];
-      record.clips.push(keyClip(c.name, c.rows, c.options, record, index));
+      const keys = c.rows.flatMap(([, ...keys]) => keys);
+      const rig = keys.find((k) => k.mover?.rig && (k.action || typeof k.value !== 'number'))?.mover.rig;
+      if (c.options.mirrored && !rig) throw Error('Mirrored motion needs paired joints.');
+      record.clips.push(
+        rig
+          ? poseClip(c.name, c.rows, c.options, record, index, rig)
+          : keyClip(c.name, c.rows, c.options, record, index),
+      );
     }
   const templates = new Set<Piece>();
   for (const piece of ids.keys()) {
