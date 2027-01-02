@@ -118,3 +118,5 @@ test('A production build regenerates the scene and refuses incomplete media befo
     rmSync(root, {recursive:true, force:true});
   }
 });
+
+test('North Road opens at a real pose while archive viewers start at rest',async()=>{const {openingClip}=await import('../src/components/viewer-draws');for(const name of ['knight','buggy','zombies'])expect(openingClip('/north-road/'+name+'.glb')).toBe(0);for(const url of ['/north-road/oak.glb','/north-road/castle.glb','/archive/knight.glb'])expect(openingClip(url)).toBe(-1);});

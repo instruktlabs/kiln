@@ -24,7 +24,7 @@ import {
 import { clearingOnError } from './viewer-retry';
 import { createVehiclePaint, PAINT_SWATCHES } from './vehicle-paint';
 import { OrbitControls, clearModel, useModel } from './viewer-controls';
-import { restoreCulling, viewerFrameloop } from './viewer-draws';
+import { openingClip, restoreCulling, viewerFrameloop } from './viewer-draws';
 import { BakedContactShadow, GroundGrid } from './viewer-ground';
 import { compileAhead, releaseViewerRenderer, viewerRendererFactory } from './viewer-renderer';
 
@@ -186,7 +186,10 @@ function Model({
   useEffect(() => {
     mixer.stopAllAction();
     const clip = animations[clipIndex];
-    if (clip) mixer.clipAction(clip).reset().play();
+    if (clip) {
+      mixer.clipAction(clip).reset().play();
+      mixer.update(0);
+    }
     invalidate();
     return () => {
       mixer.stopAllAction();
@@ -389,8 +392,13 @@ function Viewer({ name, modelUrl, onError, paintAssetId, views, forceWebGL }: Vi
   const [radius, setRadius] = useState(4);
   const [ready, setReady] = useState(false);
   const [clips, setClips] = useState<{ id: string; name: string }[]>([]);
-  const [clipIndex, setClipIndex] = useState(-1);
-  const [paused, setPaused] = useState(false);
+  const [clipIndex, setClipIndex] = useState(() => openingClip(modelUrl));
+  const [paused, setPaused] = useState(
+    () =>
+      openingClip(modelUrl) >= 0 &&
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+  );
   const [toneMapping, setToneMapping] = useState<ToneMappingId>(DEFAULT_TONE_MAPPING);
   const [command, setCommand] = useState<CameraCommand>();
   const [paintColour, setPaintColour] = useState<string | null>(null);

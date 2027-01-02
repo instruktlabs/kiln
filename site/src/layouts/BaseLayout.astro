@@ -205,18 +205,7 @@ const structured = [
         <a class:list={["btn min-h-11 px-4 py-2", Astro.url.pathname === "/" && "btn-secondary"]} href="/docs/kiln-2/">Get Kiln 2</a>
       </div>
     </header>
-    <aside class="border-b border-rule bg-sheet" aria-label="Kiln successor">
-      <div class="container flex flex-wrap items-center gap-x-4 py-1 text-caption">
-        <p>For new projects, try <a class="text-ember underline" href={GREENWARE_SITE}>Greenware</a>. Greenware is Kiln’s successor, a Python package. Kiln still gets updates.</p>
-        <details><summary class="py-2">About Greenware</summary>
-          <p>I’ll still maintain Kiln, and most of my development time now goes to Greenware.</p>
-          <nav class="flex flex-wrap gap-x-8" aria-label="Greenware">
-            <a class="text-link" href={GREENWARE_REPO}>GitHub ↗</a>
-            <a class="text-link" href={GREENWARE_PYPI}>PyPI ↗</a>
-          </nav>
-        </details>
-      </div>
-    </aside>
+
     <script is:inline>
       {
         const desktop = matchMedia("(min-width: 72rem)").matches;
@@ -249,6 +238,18 @@ const structured = [
     <main id="main" tabindex="-1">
       <slot />
     </main>
+    <aside class="mt-16 border-y border-rule bg-sheet" aria-label="Kiln successor">
+      <div class="container flex flex-wrap items-center gap-x-4 py-1 text-caption">
+        <p>For new projects, try <a class="text-ember underline" href={GREENWARE_SITE}>Greenware</a>. Greenware is Kiln’s successor, a Python package. Kiln still gets updates.</p>
+        <details><summary class="py-2">About Greenware</summary>
+          <p>I’ll still maintain Kiln, and most of my development time now goes to Greenware.</p>
+          <nav class="flex flex-wrap gap-x-8" aria-label="Greenware">
+            <a class="text-link" href={GREENWARE_REPO}>GitHub ↗</a>
+            <a class="text-link" href={GREENWARE_PYPI}>PyPI ↗</a>
+          </nav>
+        </details>
+      </div>
+    </aside>
     <footer class="mt-24 border-t border-ink py-12 md:mt-32">
       <div class="container">
         <div class="grid gap-8 md:grid-cols-2 lg:grid-cols-3">
