@@ -3,6 +3,7 @@ import { extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild-wasm';
 import { inChrome } from './chrome.mjs';
+import { packKnight } from './knight-gallery.mjs';
 
 const types = {
   '.html': 'text/html',
@@ -80,8 +81,8 @@ export async function gallery(media, page, meshes) {
   const subjects = ['knight', 'oak', 'castle', 'buggy', 'zombies'];
   const files = ['knight-full.glb', 'oaks/0-0.glb', 'castle/rookhaven.glb', 'buggy/buggy-web.glb'];
   for (const [i, subject] of subjects.entries()) {
-    const bytes =
-      i < files.length ? readFileSync(join(media, files[i])) : await company(media, meshes[0]);
+    let bytes = i < files.length ? readFileSync(join(media, files[i])) : await company(media, meshes[0]);
+    if (subject === 'knight') bytes = await packKnight(bytes);
     if (!bytes.length || bytes.length > 15000000) throw Error('Gallery size limit for ' + subject);
     writeFileSync(join(page, subject + '.glb'), bytes);
   }

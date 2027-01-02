@@ -290,20 +290,27 @@ function batch(groups, root, asset, moving) {
   }
 }
 
-// This scene has two rigid nodes. Each finish becomes one indexed primitive.
+// Keep each finish in one draw, with separate vertex budgets for the
+// building and furnishings. The moving hardware stays with its deck.
+export function finishGroup(node, name) {
+  return node === 'stonework' && (name === 'cloth' || name === 'hardware') ? 'furnishings' : node;
+}
+
 // Keep images embedded and align every buffer view to a four-byte boundary.
 function encode(groups, tiles, axle) {
   const json = {
     asset: { version: '2.0', generator: 'Kiln 2 castle assembly' },
     scene: 0,
-    scenes: [{ name: 'Rookhaven', nodes: [0, 1] }],
+    scenes: [{ name: 'Rookhaven', nodes: [0, 1, 2] }],
     nodes: [
       { name: 'stonework', mesh: 0 },
       { name: 'leaf', mesh: 1, translation: axle },
+      { name: 'furnishings', mesh: 2 },
     ],
     meshes: [
       { name: 'stonework', primitives: [] },
       { name: 'leaf', primitives: [] },
+      { name: 'furnishings', primitives: [] },
     ],
     materials: [],
     textures: [],
@@ -394,7 +401,7 @@ function encode(groups, tiles, axle) {
       attributes.TANGENT = accessor(g.attributes.tangent, 'VEC4');
     }
     json.meshes
-      .find((m) => m.name === node)
+      .find((m) => m.name === finishGroup(node, name))
       .primitives.push({
         attributes,
         indices: accessor(g.index, 'SCALAR'),

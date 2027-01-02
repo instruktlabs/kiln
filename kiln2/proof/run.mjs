@@ -3,10 +3,15 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { packageFacts, paired } from './evidence.mjs';
+import { galleryFacts, geometryEvidence } from './geometry.mjs';
+import { inspectReview, spoilReview } from './integrity.mjs';
 import { measure, sha } from './measure.mjs';
 
 const { values } = parseArgs({
   options: {
+    road: { type: 'boolean' },
+    inventory: { type: 'string' },
+    spoil: { type: 'boolean' },
     plan: { type: 'string' },
     examples: { type: 'boolean' },
     archive: { type: 'string' },
@@ -51,6 +56,12 @@ async function report(work) {
     console.log('bar equals plan');
   }
   const measured = new Map();
+  if (values.road) {
+    const { rebuild } = await import('../tools/rebuild-road.mjs');
+    const page = await rebuild();
+    const facts = await galleryFacts(page);
+    for (const [key, result] of geometryEvidence(spec.rows, facts)) measured.set(key, result);
+  }
   if (values.examples) {
     const file = join(dir, 'examples.json');
     const run = spawnSync(process.execPath, ['proof/examples.mjs', file], {
@@ -80,7 +91,7 @@ async function report(work) {
     reports = 0;
   for (const { scope, what, kind } of spec.rows) {
     const mark = kind.startsWith('mark');
-    const evidence = measured.get(what);
+    const evidence = measured.get(scope + '/' + what) ?? measured.get(what);
     if (evidence) {
       console.log(
         scope +
@@ -102,12 +113,31 @@ async function report(work) {
   console.log('NOT COMPLETE');
   process.exitCode = 1;
 }
-if (values.glb || values.record) {
-  if (!values.glb || !values.record) throw Error('Pass both --glb and --record');
-  console.log(await measure(readFileSync(values.glb), readFileSync(values.record), values.fingerprint));
-} else if (values.work && existsSync(resolve(values.work, 'showcase', 'seal.json'))) {
-  await report(resolve(values.work));
-} else {
-  console.log('NOT COMPLETE. Supply the review folder with --work.');
-  process.exitCode = 1;
+if (values.spoil || values.inventory) {
+  if (!values.work || !values.inventory)
+    throw Error('Provide --work and --inventory with the separately recorded SHA-256');
+  const review = inspectReview(resolve(values.work), values.inventory);
+  if (values.spoil) {
+    const rejected = spoilReview(review);
+    for (const name of rejected) console.log('Rejected changed ' + name);
+    console.log(
+      rejected.length +
+        ' of ' +
+        Object.keys(review.files).length +
+        ' alterations rejected. Integrity check only.',
+    );
+  }
+}
+if (!values.spoil) {
+  if (values.glb || values.record) {
+    if (!values.glb || !values.record) throw Error('Pass both --glb and --record');
+    console.log(
+      await measure(readFileSync(values.glb), readFileSync(values.record), values.fingerprint),
+    );
+  } else if (values.work && existsSync(resolve(values.work, 'showcase', 'seal.json'))) {
+    await report(resolve(values.work));
+  } else {
+    console.log('NOT COMPLETE. Supply the review folder with --work.');
+    process.exitCode = 1;
+  }
 }

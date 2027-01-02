@@ -67,3 +67,10 @@ test('discard vertices orphaned by removal of an internal cap, preserving colour
     ix: [1, 0, 1],
   });
 });
+
+test('castle decor uses a separate static mesh and the moving deck stays on its hinge', () => {
+  assert.equal(castle.finishGroup('stonework', 'cloth'), 'furnishings');
+  assert.equal(castle.finishGroup('stonework', 'hardware'), 'furnishings');
+  assert.equal(castle.finishGroup('stonework', 'ashlar'), 'stonework');
+  assert.equal(castle.finishGroup('leaf', 'hardware'), 'leaf');
+});
