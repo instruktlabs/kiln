@@ -62,6 +62,7 @@ test('an author can create a wearable sole, a hull, and an eye with an expressio
   const { issues, value } = await execute(job);
   assert.deepEqual(issues, []);
   assert.ok(value.shapes.some((s) => s.targets?.smile?.some((x) => x !== 0)));
+  for (const s of value.shapes) for (const v of s.targets?.smile ?? []) assert.equal(v, Math.fround(v));
 });
 test('body helpers expose articulated joints and three usable clips', async () => {
   const { issues, value } = await execute({
@@ -78,6 +79,9 @@ test('body helpers expose articulated joints and three usable clips', async () =
     value.clips.map((c) => c.name),
     ['idle', 'walk', 'run'],
   );
+  for (const clip of value.clips)
+    for (const t of clip.tracks)
+      for (const v of [...t.rotations, ...t.translations]) assert.equal(v, Math.fround(v));
   const { arm, foot, hand } = engine.packages['kiln/people'];
   assert.ok(arm().fore.long > 0);
   assert.ok(foot().long > 0);

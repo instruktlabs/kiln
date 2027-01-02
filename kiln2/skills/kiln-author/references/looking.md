@@ -20,3 +20,7 @@ Use `--clay` to separate shape from paint, `--light stripes` to follow changes o
 ## Estimate cost
 
 Set the intended nearest distance with `use` on the root part. Compare `weigh gate.js` to `weigh .kiln/gate/gate.glb`. The former builds the program with final settings and the latter measures the chosen file. Check whether the distances match. File size, texture memory, triangles and draws answer different questions. Texture memory assumes four bytes per pixel with the sampler's mip levels. The triangle area estimate uses the initial pose viewed face on. A small triangle can still matter at the silhouette or in a bending joint. Compare the outlines, surface and layers at every planned distance before adopting a lighter version.
+
+## Compare two models
+
+Use `look model.js --against original.glb` to compare a rebuild with a self-contained reference. The CPU views share the same framing. Read `compare.png` in the inspection folder, with the reference on the left. Use `--against last` for the newest saved revision or give a revision number. Compare the same pose from another direction before attributing a change to the geometry. Check the material separately under the destination lighting.

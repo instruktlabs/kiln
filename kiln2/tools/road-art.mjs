@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildArtifact } from '../lib/host/artifact.js';
+import { build } from '../dist/host/sdk.js';
 import { buildBuggy } from '../scenes/north-road/buggy/build-buggy.mjs';
 import { buildCastle } from '../scenes/north-road/castle/build-castle.mjs';
 import { settlement } from '../scenes/north-road/castle/settlement.mjs';
@@ -16,13 +16,18 @@ export async function model(subject, name, sizes = {}, root = examples) {
       .sort()
       .map((f) => [f, readFileSync(join(dir, f), 'utf8')]),
   );
-  const artifact = await buildArtifact({ files, entry: `${name}.js`, sizes, draft: false });
+  const { glb: fileBytes, ...artifact } = await build({
+    files,
+    entry: `${name}.js`,
+    sizes,
+    draft: false,
+  });
   const { fit } = artifact.report;
   if (fit.faults.length)
     throw Error(
       `${subject}/${name} has ${fit.faults.length} fit faults. ${JSON.stringify(fit.faults[0])}`,
     );
-  return artifact;
+  return { fileBytes, ...artifact };
 }
 export async function crowdMeshes() {
   const meshes = [];

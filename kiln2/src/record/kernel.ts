@@ -83,7 +83,9 @@ type Where = {
   into?: Piece | Piece[];
 } & Partial<Record<'left' | 'right' | 'top' | 'bottom' | 'front' | 'back' | 'x' | 'y' | 'z', number>>;
 const at = vec;
-const xyz = (p: Vector3): V => [p.x, p.y, p.z];
+// Remove residuals from rotations at the record boundary, retaining picometre precision.
+const component = (x: number) => Math.round(x * 1e12) / 1e12;
+const xyz = (p: Vector3): V => [component(p.x), component(p.y), component(p.z)];
 const rad = Math.PI / 180;
 const centred = (width: number, middle = 0) => [middle - width / 2, middle + width / 2] as Pair;
 const spread = (count: number, from: number, to: number) =>
@@ -891,7 +893,7 @@ function shape(g: BufferGeometry): Shape {
     ? Array.from(g.index.array)
     : Array.from({ length: positions.length / 3 }, (_, i) => i);
   if (!g.hasAttribute('normal')) g.computeVertexNormals();
-  const normals = Array.from(g.getAttribute('normal').array);
+  const normals = Array.from(g.getAttribute('normal').array, (v) => (Math.abs(v) < 1e-14 ? 0 : v));
   if (!positions.every(Number.isFinite) || !normals.every(Number.isFinite))
     throw Error('The mesh contains an invalid point or normal.');
   const data: Shape = { positions, indices, normals, box: g instanceof BoxGeometry };
@@ -941,7 +943,11 @@ function finish(root: unknown, draft: boolean) {
     const t = { name, parent, source: p.source, matrix: p.matrix.toArray() };
     if (p.geometry) {
       const data = shape(p.geometry);
-      if (p.expressions) data.targets = p.expressions;
+      // Morph displacements and joint samples are float32 attributes in the delivered file.
+      if (p.expressions)
+        data.targets = Object.fromEntries(
+          Object.entries(p.expressions).map(([name, offsets]) => [name, offsets.map(Math.fround)]),
+        );
       if (p.geometry.hasAttribute('color'))
         data.colors = Array.from(p.geometry.getAttribute('color').array);
       if (p.binding)
@@ -972,6 +978,7 @@ function finish(root: unknown, draft: boolean) {
             p.geometry,
             draft,
           );
+      if (data.colors) data.colors = data.colors.map(Math.fround);
       if (!coat.sheet) delete data.ball;
       record.things.push({
         ...t,
@@ -1001,11 +1008,14 @@ function finish(root: unknown, draft: boolean) {
       const keys = c.rows.flatMap(([, ...keys]) => keys);
       const rig = keys.find((k) => k.mover?.rig && (k.action || typeof k.value !== 'number'))?.mover.rig;
       if (c.options.mirrored && !rig) throw Error('Mirrored motion needs paired joints.');
-      record.clips.push(
-        rig
-          ? poseClip(c.name, c.rows, c.options, record, index, rig)
-          : keyClip(c.name, c.rows, c.options, record, index),
-      );
+      const clip = rig
+        ? poseClip(c.name, c.rows, c.options, record, index, rig)
+        : keyClip(c.name, c.rows, c.options, record, index);
+      for (const track of clip.tracks) {
+        track.translations = track.translations.map(Math.fround);
+        track.rotations = track.rotations.map((v) => (Math.abs(v) < 1e-14 ? 0 : Math.fround(v)));
+      }
+      record.clips.push(clip);
     }
   const templates = new Set<Piece>();
   for (const piece of ids.keys()) {
@@ -1077,6 +1087,7 @@ function finish(root: unknown, draft: boolean) {
   }
   if (mechanism.joints.length || mechanism.spins.length || mechanism.drives.length)
     record.mechanism = mechanism;
+  for (const thing of record.things) thing.matrix = thing.matrix.map(component);
   return record;
 }
 for (const cls of [Piece, Line, Control]) {

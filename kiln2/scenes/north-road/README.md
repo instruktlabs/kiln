@@ -31,7 +31,7 @@ bun install --frozen-lockfile
 bun run build:road
 ```
 
-Serve `.kiln/site` on localhost and open `/north-road/`. The browser editor is at `/north-road/editor.html`. To stage the site, copy the generated `north-road` directory into `site/public/` before the Astro build.
+Serve `.kiln/site` on localhost and open `/north-road/`. The browser editor is at `/north-road/editor.html`. The website build on the announcement branch runs this recipe and stages its outputs automatically.
 
 Each build starts with an empty directory. It compiles the cloth solver, runs the five sets of example programs through Kiln 2 and checks the resulting models. It bakes three oak variants, crowd skinning data and material maps. The portrait and clothing sheets use the four checked-in picture inputs under `pictures/inputs/`. No image generation service or downloaded model is needed to rebuild the scene.
 

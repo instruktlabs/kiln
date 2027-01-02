@@ -43,7 +43,7 @@ export function writeInspection(root: string, stem: string, artifact: Artifact) 
   }
   return dir;
 }
-function verify(dir: string, hashes: Record<string, string>) {
+export function verify(dir: string, hashes: Record<string, string>) {
   if (!Object.keys(hashes).length) throw Error('Missing revision fingerprints.');
   for (const [key, expected] of Object.entries(hashes)) {
     let file = dir;

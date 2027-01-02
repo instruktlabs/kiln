@@ -621,7 +621,9 @@ function finish(
       if (f.length === 3) tri.push(f);
       else {
         const [a, b, c, d] = f;
-        if (len(sub(V[a[0]], V[c[0]])) <= len(sub(V[b[0]], V[d[0]]))) tri.push([a, b, c], [a, c, d]);
+        // Resolve equal diagonals at the precision of the vertex buffer before accumulating normals.
+        if (Math.fround(len(sub(V[a[0]], V[c[0]]))) <= Math.fround(len(sub(V[b[0]], V[d[0]]))))
+          tri.push([a, b, c], [a, c, d]);
         else tri.push([a, b, d], [b, c, d]);
       }
     };
