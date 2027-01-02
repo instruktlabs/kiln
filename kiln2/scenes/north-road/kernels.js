@@ -1,4 +1,11 @@
 import * as T from 'three';
+// Only the nonzero prefix is relevant to pose. Preserve interior zeroes:
+// their indices still correspond to source morph targets.
+export function activeMorphs(weights) {
+  let end = weights.length;
+  while (end && weights[end - 1] === 0) end--;
+  return end;
+}
 // Import the local wasm32 numeric kernel, no web services or worker required.
 export async function solver(coat, cloak, coarse, links, weights, detail, wasm) {
   const bytes = wasm ?? (await (await fetch(new URL('pose.wasm', import.meta.url))).arrayBuffer());
@@ -83,7 +90,7 @@ export async function solver(coat, cloak, coarse, links, weights, detail, wasm) 
           bonesData.byteOffset,
           nb,
           morph.byteOffset,
-          m.length,
+          activeMorphs(morph),
           out.byteOffset,
         );
       },

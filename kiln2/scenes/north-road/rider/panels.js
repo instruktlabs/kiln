@@ -21,14 +21,17 @@ export function coatPanels(coat, J, body) {
     const depth = z + 0.016,
       front = 0.15 * (1 - MathUtils.smoothstep(Math.abs(x), 0.04, 0.16));
     const a = Math.atan2(x / 0.225, (depth > 0 ? Math.max(depth, front) : depth) / 0.162);
-    lower.push({
-      i: 3 * i,
-      y,
-      f,
-      dx: Math.sin(a),
-      dz: Math.cos(a),
-      excess: MathUtils.clamp(Math.hypot(x / 0.225, (z + 0.016) / 0.162) - 1, -0.65, 0.09),
-    });
+    // The polar section belongs to the rest pattern. Only the projected
+    // support of the two moving legs changes from frame to frame.
+    const h = 0.96 - y,
+      hem = MathUtils.smoothstep(h, -0.055, 0.28);
+    const dx = Math.sin(a),
+      dz = Math.cos(a);
+    const slack = MathUtils.clamp(Math.hypot(x / 0.225, depth / 0.162) - 1, -0.65, 0.09) * 0.019;
+    const x0 = (0.206 + 0.049 * hem + slack) * dx,
+      z0 = (0.15 + 0.042 * hem + slack) * dz;
+    const base = Math.sqrt(x0 * x0 + z0 * z0);
+    lower.push({ i: 3 * i, h, hem, f, dx, dz, slack, base, nx: x0 / base, nz: z0 / base });
   }
   const q = body.getObjectByName('hips').quaternion;
   return (out) => {
@@ -38,11 +41,9 @@ export function coatPanels(coat, J, body) {
     const hip = J.hips,
       legs = [J.thigh, J.right_thigh],
       knees = [J.shin, J.right_shin];
-    for (const { i, y, f, dx, dz, excess } of lower) {
+    for (const { i, h, hem, f, dx, dz, slack, base, nx, nz } of lower) {
       const side = dx * c + dz * s,
-        front = dz * c - dx * s,
-        h = 0.96 - y;
-      const hem = MathUtils.smoothstep(h, -0.055, 0.28);
+        front = dz * c - dx * s;
       let lift = 0;
       for (let j = 0; j < 2; j++) {
         const k = knees[j],
@@ -54,18 +55,6 @@ export function coatPanels(coat, J, body) {
         );
       }
       const Y = hip.y - h + lift;
-      const slack = excess * 0.019;
-      const X = 0.206 + 0.049 * hem + slack,
-        Z = 0.15 + 0.042 * hem + slack;
-      // A single continuous polar section round the hip. The horizontal
-      // support distance of a thigh circle along a ray is its projected
-      // centre plus its radius. This also covers the grazing side of
-      // the leading leg without jumping from a front to a back panel.
-      const x0 = X * dx,
-        z0 = Z * dz,
-        base = Math.sqrt(x0 * x0 + z0 * z0);
-      const nx = x0 / base,
-        nz = z0 / base;
       let extent = base;
       for (let j = 0; j < 2; j++) {
         const k = knees[j],

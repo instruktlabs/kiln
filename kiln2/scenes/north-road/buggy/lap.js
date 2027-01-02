@@ -24,7 +24,20 @@ export function lap(body, coat) {
     const flare = M.smoothstep(h, 0, 0.24);
     const w = M.smoothstep(h, -0.08, -0.012);
     const fold = 0.006 * Math.sin(17 * angle + 3 * h) * flare;
-    seams.push({ i, h, w, side, front, fold, flare });
+    const length = Math.max(0, h) * 0.89;
+    seams.push({
+      i,
+      w,
+      length,
+      leg: Number(side > 0),
+      mix: M.smoothstep(side, -0.27, 0.27),
+      panel: M.smoothstep(front, -0.21, 0.49),
+      radius: (0.157 + fold) * M.smoothstep(Math.abs(front), 0, 0.6),
+      base: (0.254 + 0.013 * flare + fold) * side,
+      reach: M.smoothstep(Math.abs(side), 0.02, 0.56),
+      low: -Math.min(h, 0.08) + fold,
+      depth: (0.142 + fold) * front,
+    });
   }
   return (strength) => {
     for (const { hip, knee, start, axis, up } of legs) {
@@ -34,25 +47,19 @@ export function lap(body, coat) {
       up.set(0, axis.z, -axis.y).normalize();
     }
     const C = coat.P;
-    for (const { i, w, h, side, front, fold, flare } of seams) {
-      const { start, axis } = legs[Number(side > 0)];
-      const mix = M.smoothstep(side, -0.27, 0.27);
-      const [r, l] = legs;
-      const panel = M.smoothstep(front, -0.21, 0.49);
-      const radius = (0.157 + fold) * M.smoothstep(Math.abs(front), 0, 0.6);
-      const length = Math.max(0, h) * 0.89;
-      const x =
-        (0.254 + 0.013 * flare + fold) * side +
-        length * axis.x * M.smoothstep(Math.abs(side), 0.02, 0.56);
+    const [r, l] = legs;
+    for (const { i, w, length, leg, mix, panel, radius, base, reach, low, depth } of seams) {
+      const { start, axis } = legs[leg];
+      const x = base + length * axis.x * reach;
       const y =
         start.y +
         M.lerp(
-          -Math.min(h, 0.08) + fold,
+          low,
           M.lerp(r.axis.y, l.axis.y, mix) * length + M.lerp(r.up.y, l.up.y, mix) * radius,
           panel,
         );
       const z = M.lerp(
-        (0.142 + fold) * front,
+        depth,
         M.lerp(r.axis.z, l.axis.z, mix) * length + M.lerp(r.up.z, l.up.z, mix) * radius,
         panel,
       );

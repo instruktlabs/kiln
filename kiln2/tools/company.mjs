@@ -7,17 +7,20 @@ import { cut } from '../examples/zombies/builds.js';
 import { frames, walk } from '../examples/zombies/walk.js';
 import { glb } from '../lib/file/glb.js';
 import { storePixels } from '../lib/surface/pixels.js';
+import { comb, skinRGB, strands } from '../scenes/north-road/pictures/finish.mjs';
+
+const faces = [0, 9, 3];
 
 // Export three of the road's body and gait variants. The crowd shader stores
 // rotations in world space, so the GLB uses sibling joints in each figure.
-export function ensemble(mesh, atlas) {
+export function ensemble(mesh, atlas, shades) {
   const src = shape(0);
   if (
     mesh.indices.length !== src.triangles.length ||
     mesh.indices.some((v, i) => src.triangles[i] !== v)
   )
     throw Error('Crowd topology changed');
-  const g = cut({ ...src, positions: mesh.positions.slice() });
+  const g = comb(cut({ ...src, positions: mesh.positions.slice(), normals: mesh.normals.slice() }));
   const things = [],
     shapes = [],
     tracks = [];
@@ -42,12 +45,14 @@ export function ensemble(mesh, atlas) {
       });
       return id;
     });
+    const face = faces[k];
+    const shade = shades?.[face];
     const palette = [
       '88916d',
       ['644038', '3e5364', '84744a'][k],
       '423a34',
       '332420',
-      ['34281e', '503628', '241c19'][k],
+      shade?.hair ?? ['34281e', '503628', '241c19'][k],
       '99642c',
     ].map((c) => new Color('#' + c).toArray());
     const colors = [],
@@ -55,7 +60,12 @@ export function ensemble(mesh, atlas) {
       joints = [],
       weights = [],
       positions = [];
-    const face = [0, 9, 3][k];
+    if (shade)
+      palette[0] = new Color(...skinRGB(shade.skin, false).map((n) => n / 255))
+        .convertSRGBToLinear()
+        .toArray();
+    if (atlas) palette[0] = palette[0].map((c) => Math.min(1, c * 2));
+    if (atlas) palette[4] = palette[4].map((c) => Math.min(1, c * 2));
     for (let i = 0; i < mesh.positions.length / 3; i++) {
       const [a, b, w] = g.weights.slice(i * 4, i * 4 + 3);
       const [u, v, z, dye] = g.ink.slice(i * 4, i * 4 + 4);
@@ -71,16 +81,29 @@ export function ensemble(mesh, atlas) {
       const portrait = z > 0.01 || (a === 3 && dye === 0),
         coat = z < -0.01 || dye === 1;
       colors.push(...(atlas && portrait ? [1, 1, 1] : (palette[Math.round(dye)] ?? palette[0])));
-      const slot = portrait ? face : k;
+      const hair = dye === 4,
+        skin = dye < 0.5 && !portrait;
+      const slot = portrait ? face : hair ? 0 : k;
       const clamp = (n) => Math.min(0.985, Math.max(0.015, n));
+      // The crowd shader counts from the bottom of each sheet, glTF from the top.
+      // Keep the back of the head on the skin margin above the hairline.
+      const faceV = z > 0 ? clamp(v) : 0.985;
       uv.push(
-        portrait || coat ? ((slot % 4) + clamp(u)) / 4 : 0.5,
-        portrait ? (Math.floor(slot / 4) + clamp(v)) / 16 : coat ? (8 + clamp(v)) / 16 : 0.99,
+        portrait || coat || hair || skin ? ((slot % 4) + clamp(u)) / 4 : 0.5,
+        portrait
+          ? (8 - Math.floor(slot / 4) - faceV) / 16
+          : coat
+            ? (12 - clamp(v)) / 16
+            : hair
+              ? (13 - clamp(v)) / 16
+              : skin
+                ? (14 - clamp(v)) / 16
+                : 0.99,
       );
     }
     shapes.push({
       positions,
-      normals: mesh.normals,
+      normals: g.normals,
       indices: mesh.indices,
       colors,
       ...(atlas ? { uv } : {}),
@@ -105,17 +128,56 @@ export function ensemble(mesh, atlas) {
 export async function company(media, mesh) {
   const { default: sharp } = await import('sharp');
   const input = (name) => readFileSync(join(media, 'crowd/pictures', name + '.png'));
-  const face = await sharp(input('portraits')).flatten({ background: '#849177' }).png().toBuffer();
-  const tile = await sharp(input('tunics')).resize(896, 960).removeAlpha().linear(1.42).png().toBuffer();
+  const shades = JSON.parse(readFileSync(join(media, 'crowd/pictures/shades.json'), 'utf8'));
+  const face = input('portraits');
+  const cloth = input('tunics');
+  const tile = await sharp(cloth)
+    .extractChannel('red')
+    .resize(896, 960, { fit: 'fill' })
+    .linear(1.42)
+    .png()
+    .toBuffer();
+  const hair = Buffer.alloc(224 * 240);
+  for (let y = 0; y < 240; y++)
+    for (let x = 0; x < 224; x++) {
+      const linear = strands(x / 223, 1 - y / 239) / 2;
+      hair[y * 224 + x] = Math.round(255 * (1.055 * linear ** (1 / 2.4) - 0.055));
+    }
+  const fibres = await sharp(hair, { raw: { width: 224, height: 240, channels: 1 } })
+    .png()
+    .toBuffer();
+  // The scene packs individual skin detail into the blue channel. A standard
+  // glTF base colour map needs the same factor in all three sRGB channels.
+  const patches = await Promise.all(
+    faces.map(async (id, k) => {
+      const data = await sharp(cloth)
+        .extract({ left: (id % 4) * 224, top: (3 - Math.floor(id / 4)) * 352, width: 224, height: 352 })
+        .resize(224, 240, { fit: 'fill' })
+        .extractChannel('blue')
+        .raw()
+        .toBuffer();
+      for (let i = 0; i < data.length; i++)
+        data[i] = Math.round(255 * (1.055 * (data[i] / 255) ** (1 / 2.4) - 0.055));
+      return {
+        input: await sharp(data, { raw: { width: 224, height: 240, channels: 1 } })
+          .png()
+          .toBuffer(),
+        left: k * 224,
+        top: 3120,
+      };
+    }),
+  );
   const image = await sharp({ create: { width: 896, height: 3840, channels: 3, background: 'white' } })
     .composite([
       { input: face, left: 0, top: 0 },
       { input: tile, left: 0, top: 1920 },
+      { input: fibres, left: 0, top: 2880 },
+      ...patches,
     ])
     .removeAlpha()
     .raw()
     .toBuffer();
-  const file = await glb(ensemble(mesh, { size: 896, height: 3840, rgb: storePixels(image) }));
+  const file = await glb(ensemble(mesh, { size: 896, height: 3840, rgb: storePixels(image) }, shades));
   const { issues } = await validateBytes(file);
   if (issues.numErrors + issues.numWarnings) throw Error(JSON.stringify(issues.messages.slice(0, 4)));
   return file;

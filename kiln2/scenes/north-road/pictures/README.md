@@ -16,6 +16,10 @@ The argument is a directory path or file URL. The function creates it if absent 
 - The torn garments in `clothes.png` and the original image-tool edit `villagers.png` supply eight damaged and eight intact garments in `tunics.png` (896 × 1408). Each chest narrows at the waist and neck. Grey is retained for runtime tinting.
 - `cards.png` (1280 × 3712) comes from posed triangles. `silhouette.mjs`, `builds.mjs` and `walk.mjs` keep the approved distant shape, two body profiles, hair and four stride cycles. `cards.mjs` evaluates the skin and rasterizes eight directions and eight phases per cycle into light, dye and coverage channels. The approved silhouette predates the welded shoulders and ankles on the close models. Changing its source changes this sheet. No pre-rendered cards, mesh files, animation arrays or colour tables are read from the live scene.
 
+## Scene and gallery textures
+
+The raw picture build above remains the reference for the artwork. The road builder passes `{ fitted: true }` to prepare the delivery textures. Each face blends into its own body swatch using detail sampled below the eye. The linear garment sheet carries cloth in red, hair strands in the first green tile and skin detail in blue. The road shader uses the same two texture reads for skin, hair and fabric. The glTF exporter unpacks these channels into separate sRGB tiles and converts the vertical coordinate within each sheet. Check the exported file from the back as well as the front.
+
 ## Dependencies and verification
 
 Use Node 22.13 or newer and the scene's `three` package. The optional `sharp` 0.35.5 encoder reproduces the original file bytes in the tested environment. Without it, the bundled PNG writer uses Node zlib and preserves the exact RGBA values with different compression. Both paths use the same RGB reader.

@@ -15,13 +15,21 @@ import {
   vec4,
 } from 'three/tsl';
 import { distant, oakCoverage } from './impostor.js';
-import { branchDepth, canopy, facePairs, oakBlend, trunkVisibility, useLevels } from './oak-view.mjs';
+import {
+  branchDepth,
+  branchFade,
+  canopy,
+  facePairs,
+  oakBlend,
+  trunkVisibility,
+  useLevels,
+} from './oak-view.mjs';
 import { breeze } from './terrain.js';
 
 export async function forest(ctx) {
   const { trees, scene, camera, terrain } = ctx,
     clock = terrain.clock;
-  const distance = uniform(7);
+  const fade = uniform(new T.Vector2());
   const levels = useLevels(location.search);
   const placements = trees.map(([x, z, size, yaw], i) => {
     const at = new T.Vector3(x, ctx.ground(x, z) - 0.048, z);
@@ -85,10 +93,10 @@ export async function forest(ctx) {
         m.outputNode = Fn(() => {
           const coverage = oakCoverage();
           if (lod > 1) return vec4(output.rgb, coverage);
-          const viewDepth = positionView.z.negate();
-          const full = smoothstep(distance.sub(0.42), distance, viewDepth);
-          const edge = smoothstep(0.44, 0.91, positionView.xy.length().div(viewDepth));
-          const visible = full.max(edge);
+          // A screen-space radial gradient produces discrete rings under MSAA.
+          // Clear nearby twigs with their leaves. The separate trunk test also
+          // removes an obstructing stem when the camera looks steeply down.
+          const visible = smoothstep(fade.x, fade.y, positionView.z.negate());
           const mask = material.alphaTest ? visible : visible.min(attribute('trunkAlpha', 'float'));
           return vec4(output.rgb, coverage.mul(mask));
         })();
@@ -124,7 +132,7 @@ export async function forest(ctx) {
     ranges = [14, 32, 70, 169];
   let overlap = 0;
   function update() {
-    distance.value = ctx.exploring ? 0 : branchDepth(camera.position, ctx.body.position);
+    fade.value.set(...branchFade(ctx.exploring ? 0 : branchDepth(camera.position, ctx.body.position)));
     frustum.setFromProjectionMatrix(
       pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
       camera.coordinateSystem,
