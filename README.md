@@ -3,7 +3,7 @@
 [![CI](https://github.com/instruktlabs/kiln/actions/workflows/ci.yml/badge.svg)](https://github.com/instruktlabs/kiln/actions/workflows/ci.yml)
 [![npm](https://img.shields.io/npm/v/@instruktlabs/kiln)](https://www.npmjs.com/package/@instruktlabs/kiln)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Discord](https://img.shields.io/badge/Discord-Join%20the%20community-5865F2?logo=discord&logoColor=white)](https://discord.gg/fSWVbMdQXK)
+[![Discord](https://img.shields.io/badge/Discord-Join%20the%20community-5865F2?logo=discord&logoColor=white)](https://instruktlabs.com/discord/kiln)
 
 **Build and revise 3D assets with your coding agent.** Kiln runs your JavaScript locally, checks how the parts fit and exports a GLB. Keep the program to change the model later.
 
@@ -100,13 +100,9 @@ vegetation, village buildings and park equipment.
 
 ## Community and hosted access
 
-[Join the Kiln Discord](https://discord.gg/fSWVbMdQXK) to share assets, get help,
-and request hosted access. [Hosted Kiln](https://kiln.instruktlabs.com/) is open
-as a free, invite-only introductory service, with ten accounts sharing an
-allowance of 200 native requests per month. Ask in `#request-access` or message
-`matt_941`; individual Kiln codes are sent privately as capacity allows.
-Joining Discord does not automatically grant hosted access. Local Kiln remains
-free, open source and account-free.
+[Join #kiln on the Instrukt Labs Discord](https://instruktlabs.com/discord/kiln) to share assets and get help.
+[Hosted Kiln](https://kiln.instruktlabs.com/) is invite-only. Local Kiln is free,
+open source and account-free.
 
 ## Install Kiln 1.x
 

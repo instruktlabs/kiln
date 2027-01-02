@@ -298,7 +298,6 @@ function assemble(root, paints, palette) {
   bucket('buggy_coated', 1);
   bucket('buggy_glass', 2);
   bucket('buggy_glow', 3);
-  bucket('driver_rails', 0);
   const steering = named(root, 'steer', 'steering');
   const chassis = named(root, 'chassis', 'frame');
   if (!steering || !chassis) throw Error('Expected buggy.js with steering and chassis');
@@ -356,12 +355,11 @@ function assemble(root, paints, palette) {
     bucket(key, 0, top);
     springs.set(key, world(shaft).sub(world(damper)));
   }
-  let rails = 0;
   function collect(o, label) {
     label = labels.get(o) ?? label;
     if (o.isMesh) {
       const color = `#${o.material.color.getHexString()}`;
-      let name =
+      const name =
         label ??
         {
           '#a83a12': 'buggy_coated',
@@ -369,29 +367,11 @@ function assemble(root, paints, palette) {
           '#ffe9bd': 'buggy_glow',
         }[color] ??
         'buggy_frame,';
-      // Identify each whole source tube before batching. The indices of the
-      // tessellated cylinder sides and its caps may change between builds.
-      if (name === 'buggy_frame,' && color === '#26282b') {
-        const b = new T.Box3().setFromObject(o, true);
-        const c = b.getCenter(new V());
-        if (
-          c.x > 0.53 &&
-          c.x < 0.58 &&
-          (Math.abs(c.y - 0.62) < 0.003 || Math.abs(c.y - 0.84) < 0.003) &&
-          b.min.z < -0.3 &&
-          b.max.z > 0.46 &&
-          b.max.y - b.min.y < 0.04
-        ) {
-          name = 'driver_rails';
-          rails++;
-        }
-      }
       bundles.get(name).pieces.push(o);
     }
     for (const child of o.children) collect(child, label);
   }
   collect(root);
-  if (rails !== 2) throw Error(`Expected both driver side rails in frame.js, found ${rails}`);
   const materials = new Map();
   for (const [name, { parent, pieces, material }] of bundles) {
     if (!pieces.length) throw Error(`Empty buggy group ${name}`);

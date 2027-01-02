@@ -5,7 +5,7 @@ export function attachPedals(car, rack) {
     brake = rack.getObjectByName('rack_brake_turns');
   const skin = joinMoving(rack, true);
   skin.name = 'pedal_box';
-  rack.position.set(0.133, 0.208, 0.632);
+  rack.position.set(0.0, 0.208, 0.596);
   car.add(rack);
   const input = { throttle: 0, braking: 0 };
   function press(dt, throttle, stop) {

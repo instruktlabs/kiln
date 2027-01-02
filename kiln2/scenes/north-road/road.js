@@ -91,10 +91,16 @@ const get = (n) => body.getObjectByName(n),
 import { clothes } from './fast.js';
 import { footing } from './feet.js';
 import { carrier } from './garments.js';
+import { clothes as fitCloth } from './rider/fast.js';
+import { motion, travelDirection } from './rider/playback.js';
 
-const fitCarrier = carrier(body);
-const feet = footing(body);
-const cloth = await clothes(body);
+const playback = body.getObjectByName('soles')?.isSkinnedMesh
+  ? motion(body, animations, clocks, bladeOnRig)
+  : null;
+const fitCarrier = playback ? null : carrier(body);
+const feet = playback ? null : footing(body);
+const cloth = await (playback ? fitCloth : clothes)(body);
+let restart = false;
 function sample(name, time) {
   mixer.stopAllAction();
   const a = mixer.clipAction(clips.get(name));
@@ -104,11 +110,11 @@ function sample(name, time) {
   mixer.update(0);
   body.updateMatrixWorld(true);
 }
-sample('stand', 0);
+if (!playback) sample('stand', 0);
 
-import { bladePoints, world } from './world.js';
+import { bladeOnRig, bladePoints, world } from './world.js';
 
-const endpoints = bladePoints(blade);
+const endpoints = playback?.endpoints ?? bladePoints(blade);
 let yaw = 0.012,
   pitch = 0.085,
   radius = 7.35,
@@ -124,7 +130,7 @@ const keys = new Set(),
 state.textContent = 'Opening the gate';
 window.loading('Placing the town and the crowd', 86);
 const env = await world(
-  { models, scene, camera, renderer, body, keys, oakMaps: oakTextures, sun },
+  { models, scene, camera, renderer, body, animations, keys, oakMaps: oakTextures, sun, direction },
   field,
 );
 const { castle, buggy, crowd } = env;
@@ -262,11 +268,11 @@ addEventListener('keyup', (e) => {
 
 const down = (...codes) => +codes.some((k) => keys.has(k));
 const vec = new T.Vector3(),
-  target = new T.Vector3(),
-  up = new T.Vector3(0, 1, 0);
+  target = new T.Vector3();
 const joints = [];
 body.traverse((b) => {
-  if (b.isBone && b !== blade) joints.push({ b, q: new T.Quaternion(), p: new T.Vector3() });
+  if (!playback && b.isBone && b !== blade)
+    joints.push({ b, q: new T.Quaternion(), p: new T.Vector3() });
 });
 let fade = 0;
 function start(name, lock = false) {
@@ -276,6 +282,7 @@ function start(name, lock = false) {
       j.p.copy(j.b.position);
     }
     fade = 0.19;
+    restart = lock;
     clip = name;
     time = 0;
     busy = lock;
@@ -329,54 +336,67 @@ function step(dt) {
   const clock = clocks[clip],
     duration = clips.get(clip).duration;
   let travel = 0;
-  if (moving) {
-    vec.set(x, 0, z).normalize().applyAxisAngle(up, yaw);
-    const angle = Math.atan2(vec.x, vec.z) - body.rotation.y;
-    body.rotation.y += T.MathUtils.clamp(Math.atan2(Math.sin(angle), Math.cos(angle)), -8 * dt, 8 * dt);
-    const stride = run ? 2.31 : 1.431;
-    const before = phase;
-    const s = phase * (clock.seconds.length - 1),
-      i = Math.floor(s);
-    time = T.MathUtils.lerp(clock.seconds[i], clock.seconds[i + 1], s - i);
-    const lap = (time + dt) / duration;
-    time = (time + dt) % duration;
-    const index = Math.max(
-      0,
-      clock.seconds.findLastIndex((t) => t <= time),
+  if (moving) travelDirection(vec, body, x, z, yaw, dt);
+  if (playback) {
+    const frameMotion = playback(
+      dt,
+      clip,
+      env.travel,
+      riding ? buggy.pose : null,
+      restart,
+      moving ? vec : null,
     );
-    phase =
-      (index + (time - clock.seconds[index]) / (clock.seconds[index + 1] - clock.seconds[index])) /
-      (clock.seconds.length - 1);
-    travel = stride * phase;
-    const covered = stride * (phase - before + Math.floor(lap));
-    const to = env.travel(body.position, body.position.clone().addScaledVector(vec, covered));
-    const actual = Math.hypot(to.x - body.position.x, to.z - body.position.z);
-    if (actual < covered && covered > 1e-7) {
-      phase = (before + actual / stride) % 1;
-      const f = phase * (clock.seconds.length - 1),
-        j = Math.floor(f);
-      time = T.MathUtils.lerp(clock.seconds[j], clock.seconds[j + 1], f - j);
+    restart = false;
+    time = frameMotion.time;
+    distance += frameMotion.actual;
+    cloth.update(dt, frameMotion.speed, riding && buggy.folds);
+  } else {
+    if (moving) {
+      const stride = run ? 2.31 : 1.431;
+      const before = phase;
+      const s = phase * (clock.seconds.length - 1),
+        i = Math.floor(s);
+      time = T.MathUtils.lerp(clock.seconds[i], clock.seconds[i + 1], s - i);
+      const lap = (time + dt) / duration;
+      time = (time + dt) % duration;
+      const index = Math.max(
+        0,
+        clock.seconds.findLastIndex((t) => t <= time),
+      );
+      phase =
+        (index + (time - clock.seconds[index]) / (clock.seconds[index + 1] - clock.seconds[index])) /
+        (clock.seconds.length - 1);
       travel = stride * phase;
+      const covered = stride * (phase - before + Math.floor(lap));
+      const to = env.travel(body.position, body.position.clone().addScaledVector(vec, covered));
+      const actual = Math.hypot(to.x - body.position.x, to.z - body.position.z);
+      if (actual < covered && covered > 1e-7) {
+        phase = (before + actual / stride) % 1;
+        const f = phase * (clock.seconds.length - 1),
+          j = Math.floor(f);
+        time = T.MathUtils.lerp(clock.seconds[j], clock.seconds[j + 1], f - j);
+        travel = stride * phase;
+      }
+      distance += actual;
+      body.position.copy(to);
+    } else time = busy ? Math.min(duration, time + dt) : (time + dt) % duration;
+    feet.reset();
+    sample(clip, time);
+    hips.position.z -= travel;
+    if (fade > 0) {
+      fade = Math.max(0, fade - dt);
+      const w = T.MathUtils.smoothstep(fade, 0, 0.19);
+      for (const j of joints) {
+        j.b.quaternion.slerp(j.q, w);
+        if (j.b === hips) hips.position.lerp(j.p, w);
+      }
     }
-    distance += actual;
-    body.position.copy(to);
-  } else time = busy ? Math.min(duration, time + dt) : (time + dt) % duration;
-  feet.reset();
-  sample(clip, time);
-  hips.position.z -= travel;
-  if (fade > 0) {
-    fade = Math.max(0, fade - dt);
-    const w = T.MathUtils.smoothstep(fade, 0, 0.19);
-    for (const j of joints) {
-      j.b.quaternion.slerp(j.q, w);
-      if (j.b === hips) hips.position.lerp(j.p, w);
-    }
+    body.updateMatrixWorld(true);
+    if (riding) buggy.pose(body, dt);
+    else fitCarrier(clip, time, 1 - T.MathUtils.smoothstep(fade, 0, 0.19));
+    if (!riding) feet.fix(dt || 1 / 60);
+    cloth.update(dt, moving ? (run ? 2.97 : 1.35) : 0, riding && buggy.folds);
   }
-  body.updateMatrixWorld(true);
-  if (riding) buggy.pose(body, dt);
-  else fitCarrier(clip, time, 1 - T.MathUtils.smoothstep(fade, 0, 0.19));
-  if (!riding) feet.fix(dt || 1 / 60);
-  cloth.update(dt, moving ? (run ? 2.97 : 1.35) : 0, riding && buggy.folds);
   if (riding) buggy.cloth?.(cloth);
   if (riding && !mouse.aiming) {
     const a = buggy.yaw - yaw;
@@ -407,7 +427,7 @@ function step(dt) {
     return;
   }
   help.textContent = riding
-    ? 'W  Gas    ·    S  Reverse    ·    A/D  Steer    ·    Space  Brake    ·    F  Recover    ·    E  Stop and exit'
+    ? 'W  Gas    ·    S  Reverse    ·    A/D  Steer    ·    Shift  Drift    ·    Space  Brake    ·    F  Recover    ·    E  Stop and exit'
     : env.near()
       ? 'E   Drive buggy'
       : env.crossing()
@@ -457,7 +477,7 @@ function aim() {
   }
   camera.lookAt(target);
   camera.updateMatrixWorld();
-  sun.target.position.copy(body.position);
+  sun.target.position.copy(target);
   sun.position.copy(target).addScaledVector(direction, 45);
 }
 

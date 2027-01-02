@@ -2,6 +2,7 @@ export type V = [number, number, number];
 export type Pair = [number, number];
 export interface Shape {
   targets?: Record<string, number[]>;
+  normalTargets?: Record<string, number[]>;
   skin?: { joints: number[]; weights: number[]; bones: number[] };
   colors?: number[];
   wind?: number[];
@@ -58,6 +59,12 @@ export interface RecordData {
     name: string;
     times: number[];
     tracks: { id: number; translations: number[]; rotations: number[] }[];
+    samples?: {
+      id: number;
+      path: 'translation' | 'rotation' | 'weights';
+      times: number[];
+      values: number[];
+    }[];
     options: object;
   }[];
   sway?: { top: number; boughs: number; leaves: number };

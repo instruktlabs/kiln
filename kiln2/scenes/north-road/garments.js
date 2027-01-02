@@ -61,6 +61,7 @@ import { orient, reach } from './buggy/driver.js';
 // Put the suspension on the outside of the padded hip. Ease back onto the
 // authored trajectory before the right hand takes the sword.
 export function carrier(body) {
+  const clearance = armClearance(body);
   const get = (n) => body.getObjectByName(n);
   const hook = get('hook'),
     upper = get('upper'),
@@ -75,6 +76,7 @@ export function carrier(body) {
   const pivot = new Vector3(),
     pole = new Vector3();
   return function fit(clip, time, blend = 1) {
+    clearance();
     const t = carrierWeight(clip, time);
     offset.set(0.048, 0.003, 0.039).multiplyScalar(t);
     hook.position.copy(origin).add(offset);
@@ -136,4 +138,38 @@ export function restGrip(hand, wrist, elbow, contact, weight) {
   turn.slerp(new Quaternion(), 1 - 0.57 * weight);
   wrist.sub(contact).applyQuaternion(turn).add(contact);
   hand.premultiply(turn);
+}
+
+// Guide high reaches in the chest frame. Preserve the posed wrist and the
+// hand's orientation, so a two-handed weapon does not move with the elbow.
+function armClearance(body) {
+  const chest = body.getObjectByName('chest'),
+    q = new Quaternion();
+  const shoulder = new Vector3(),
+    elbow = new Vector3(),
+    wrist = new Vector3(),
+    pole = new Vector3(),
+    local = new Vector3();
+  const arms = ['', 'right_'].map((s, i) => ({
+    a: body.getObjectByName(s + 'upper'),
+    b: body.getObjectByName(s + 'fore'),
+    c: body.getObjectByName(s + 'palm'),
+    side: i ? -1 : 1,
+  }));
+  return () => {
+    for (const { a, b, c, side } of arms) {
+      a.getWorldPosition(shoulder);
+      b.getWorldPosition(elbow);
+      c.getWorldPosition(wrist);
+      local.copy(wrist).sub(shoulder);
+      const height = local.dot(pole.setFromMatrixColumn(chest.matrixWorld, 1).normalize());
+      const w = MathUtils.smoothstep(height, -0.26, -0.06);
+      if (!w) continue;
+      c.getWorldQuaternion(q);
+      pole.set(side * 0.75, -0.84, 1.2).transformDirection(chest.matrixWorld);
+      elbow.sub(shoulder).normalize().lerp(pole, w);
+      reach(a, b, c, wrist, elbow);
+      orient(c, q);
+    }
+  };
 }

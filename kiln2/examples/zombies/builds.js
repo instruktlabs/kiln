@@ -7,7 +7,7 @@ export function cut(g) {
     cut = [];
   for (let j = 0, i = 0; j < positions.length; j += 3, i += 4) {
     const [x, y, z] = positions.slice(j, j + 3);
-    const [a, , , m] = weights.slice(i, i + 4);
+    const [a, b, f, m] = weights.slice(i, i + 4);
     const s = Math.sign(x);
     let dx = 0,
       dy = 0,
@@ -15,10 +15,21 @@ export function cut(g) {
       u = 0,
       v = 0,
       w = 0;
-    if (a >= 10) {
+    if (a >= 10 && g.ink[i + 3] !== 1) {
       dx = -(x - s * 0.104) * (y < 0.2 ? 0.16 : 0.105);
       dz = -0.1 * z;
-    } else if (a >= 4) {
+      if (g.ink[i + 3] === 2) {
+        // Fit the hose to the longest cut without folding the back of the
+        // knee. Reserve 114 mm for the shin-to-thigh rotation and 31 mm
+        // for the remaining courses above the 360 mm gaiter.
+        const t = Math.max(0, (y - 0.36) / 0.425);
+        const h = a === 10 || a === 13;
+        const lift = h ? 1 - f : b === 10 || b === 13 ? f : 0;
+        const slack = Math.max(0, y - (0.36 + 0.031 * t + 0.114 * lift));
+        dy = -0.7 * slack;
+        v = -0.3 * slack;
+      }
+    } else if (a >= 4 && a < 10) {
       dx = -(x - s * 0.207) * 0.26;
       if (y > 1.29) dx -= s * 0.031 * Math.min(1, (y - 1.29) / 0.11);
       if (y < 0.836) dy = (0.836 - y) * 0.089;
@@ -56,7 +67,8 @@ export function cut(g) {
         v = -0.095 * k;
         w = z * 0.08 * k;
         u = x * 0.018 * k;
-        dy = -0.216 * k;
+        // Raise the back edge gradually where the calf swings through.
+        dy = (-0.216 + 0.026 * Math.max(0, 1 - z / 0.16)) * k;
         dx += x * 0.078 * k;
         dz += z * 0.22 * k;
       }

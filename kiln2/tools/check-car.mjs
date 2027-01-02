@@ -66,7 +66,7 @@ const { scene } = model;
 const { apply, wheels, rim } = rig(scene);
 assert(rim.position.distanceTo(new Vector3(0.26, 0.83, 0.37)) < 0.0001);
 const get = (n) => scene.getObjectByName(n);
-assert(get('driver_rails')?.isMesh);
+assert(!get('driver_rails'));
 let worst = 0,
   wire = 0,
   travelError = 0;
@@ -116,7 +116,7 @@ const keys = new Set(['KeyW']);
 const ctx = { scene: new Group(), keys, ground: () => 0, surface: () => 'mud' };
 const car = await createBuggy(ctx, await parse(a), pedalModel);
 const gate = car.scene.getObjectByName('driver_gate');
-assert(gate?.isMesh && gate.position.distanceTo(new Vector3(0.556, 0.676, -0.36)) < 1e-6);
+assert(!gate);
 assert(car.scene.getObjectByName('stiff_assembly')?.isSkinnedMesh);
 assert(car.pedals.gas.position.distanceTo(new Vector3(-0.069, 0.023, 0)) < 1e-6);
 assert(car.pedals.brake.position.distanceTo(new Vector3(0.162, 0.023, 0)) < 1e-6);

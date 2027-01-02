@@ -1,51 +1,53 @@
 import * as T from 'three';
 
 // Tailor the first handspan of the cloak over the mail and the rounded plates.
-// One half from the brooch to the spine. Distances in mm in the chest frame.
+// One half from the nape to the spine. Distances in mm in the chest frame.
+// Turn behind the shoulder caps before flaring toward the hem. The arms
+// need the outside of both caps to rotate during an overhead cut.
 const profiles = [
   [
-    [98, 22, 61],
-    [92, 45, 33],
-    [88, 57, -6],
-    [77, 59, -52],
+    [84, 56, -32],
+    [82, 58, -42],
+    [78, 60, -49],
+    [70, 59, -64],
     [56, 58, -80],
     [28, 55, -94],
     [0, 54, -98],
   ],
   [
-    [133, 15, 55],
-    [137, 36, 30],
-    [137, 44, -5],
-    [125, 45, -54],
-    [95, 33, -93],
-    [50, 23, -106],
-    [0, 16, -111],
+    [98, 52, -54],
+    [95, 51, -64],
+    [88, 47, -73],
+    [80, 43, -82],
+    [64, 34, -101],
+    [34, 23, -120],
+    [0, 16, -129],
   ],
   [
-    [180, 6, 57],
-    [190, 28, 29],
-    [192, 39, -5],
-    [180, 33, -62],
-    [133, 9, -108],
-    [69, -20, -134],
-    [0, -46, -145],
+    [121, 35, -74],
+    [115, 32, -81],
+    [108, 25, -83],
+    [96, 9, -107],
+    [71, -17, -141],
+    [38, -38, -151],
+    [0, -46, -155],
   ],
   [
-    [227, -19, 56],
-    [239, 9, 26],
-    [242, 22, -9],
-    [227, 17, -64],
-    [181, -20, -117],
-    [101, -62, -159],
+    [147, 15, -85],
+    [140, 2, -109],
+    [124, -19, -131],
+    [105, -48, -154],
+    [74, -80, -168],
+    [39, -101, -177],
     [0, -108, -180],
   ],
   [
-    [275, -64, 32],
-    [285, -37, 11],
-    [287, -26, -17],
-    [271, -25, -75],
-    [216, -67, -139],
-    [121, -113, -188],
+    [195, -49, -165],
+    [176, -66, -176],
+    [147, -93, -186],
+    [114, -121, -196],
+    [78, -142, -205],
+    [40, -153, -211],
     [0, -157, -213],
   ],
 ].map((row) => new T.CatmullRomCurve3(row.map((x) => new T.Vector3(...x).multiplyScalar(0.001))));
@@ -81,7 +83,7 @@ export function tailor(body, cloak, map, nx) {
       t = row / 3.5 - j;
     const p = profiles[j].getPoint(f).lerp(profiles[j + 1].getPoint(f), t);
     if (u > 0) p.x = -p.x;
-    // Ease fabric over the raised strap and out past the rim of the pauldron.
+    // Ease fabric down the back of each shoulder.
     const shoulder = smooth(Math.abs(p.x), 0.105, 0.2);
     p.x += Math.sign(p.x) * 0.028 * smooth(Math.abs(p.x), 0.17, 0.27);
     p.y += 0.014 * smooth(Math.abs(p.x), 0.09, 0.135) * (1 - smooth(row, 10, 17));

@@ -13,7 +13,10 @@ export async function projects() {
     chest: ['Sea chest', 'Try a wider chest and open the lid.'],
     pony: ['Pony', 'Change the coat colour or move the ears.'],
     house: ['Town house', 'Edit the quilt colour and inspect the interior from above.'],
-    knight: ['Knight', 'Change the age or sword dimensions. Detailed models may take a minute.'],
+    knight: [
+      'Knight study',
+      'Change the age or sword dimensions. The playable North Road rider has a separate rig and build.',
+    ],
     buggy: ['Dune buggy', 'Change the track width and check the wheel clearance.'],
     oak: ['Oak', 'Try another seed and compare the shape of the crown.'],
   };

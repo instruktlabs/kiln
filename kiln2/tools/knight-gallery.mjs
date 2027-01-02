@@ -1,11 +1,17 @@
 import { createHash } from 'node:crypto';
 import sharp from 'sharp';
-import { Matrix3, Matrix4, Vector3 } from 'three';
+import { BufferAttribute, BufferGeometry, MathUtils, Matrix3, Matrix4, Vector3 } from 'three';
+import { compress } from '../lib/file/pack.js';
+import { stitch } from '../scenes/north-road/stitch.mjs';
+import { panel } from '../scenes/north-road/yoke.js';
+import { addMissingTangents } from './rider-tangents.mjs';
 
 // Gallery-only derivative. Keep the source rig, all animation samplers and
 // expression targets. Rigid armour follows its original joint with one weight.
 // Animated non-bone parents (face, scabbard and sword) retain their own draws.
 export async function packKnight(source) {
+  const original = source;
+  source = addMissingTangents(source);
   const end = 20 + source.readUInt32LE(12);
   const doc = JSON.parse(source.subarray(20, end));
   const data = source.subarray(end + 8);
@@ -13,12 +19,17 @@ export async function packKnight(source) {
     data.subarray(v.byteOffset ?? 0, (v.byteOffset ?? 0) + v.byteLength),
   );
   const hash = doc.asset.extras.recordSHA256;
-  if (!hash || !doc.skins?.[0] || doc.images || doc.bufferViews.some((v) => v.byteStride))
+  if (!hash || !doc.skins?.[0] || doc.bufferViews.some((v) => v.byteStride || v.buffer !== 0))
     throw Error('Expected an uncompressed Kiln knight');
   doc.asset.extras = {
     sourceRecordSHA256: hash,
-    sourceGLBSHA256: createHash('sha256').update(source).digest('hex'),
+    sourceGLBSHA256: createHash('sha256').update(original).digest('hex'),
   };
+  if (doc.images?.length) {
+    omitUndercloth(doc);
+    galleryPose(doc, read, attribute);
+    return packTextured(doc, parts);
+  }
   function read(id) {
     const a = doc.accessors[id],
       b = parts[a.bufferView];
@@ -229,4 +240,178 @@ function compact(doc, parts) {
   bin.writeUInt32LE(offset);
   bin.write('BIN', 4);
   return Buffer.concat([header, json, bin, ...segments]);
+}
+
+// The textured build already batches the armour and face. Preserve each
+// vertex, joint, clip and material reference. Meshopt works best on dense
+// differences, including the zero runs between sparse expression deltas.
+async function packTextured(doc, parts) {
+  const visited = new Set();
+  function reduce(id, step) {
+    if (visited.has(id)) return;
+    visited.add(id);
+    const a = doc.accessors[id];
+    if (a.componentType !== 5126 || a.byteOffset) throw Error('Expected contiguous Kiln floats');
+    const width = { VEC2: 2, VEC3: 3, VEC4: 4 }[a.type];
+    const values = new Float32Array(a.count * width);
+    if (a.bufferView !== undefined) {
+      const b = parts[a.bufferView];
+      values.set(new Float32Array(b.buffer, b.byteOffset, b.length / 4));
+    }
+    if (a.sparse) {
+      const { indices, values: changes, count } = a.sparse,
+        b = parts[indices.bufferView],
+        v = parts[changes.bufferView];
+      const Type = { 5121: Uint8Array, 5123: Uint16Array, 5125: Uint32Array }[indices.componentType];
+      const rows = new Type(b.buffer, b.byteOffset + (indices.byteOffset ?? 0), count);
+      const deltas = new Float32Array(v.buffer, v.byteOffset + (changes.byteOffset ?? 0), count * width);
+      for (const [i, k] of rows.entries())
+        values.set(deltas.subarray(i * width, (i + 1) * width), k * width);
+      delete a.sparse;
+    }
+    const rounded = (n) => (step ? Math.round(n * step) / step : n);
+    for (let i = 0; i < values.length; i++) values[i] = rounded(values[i]);
+    if (a.min) a.min = a.min.map(rounded);
+    if (a.max) a.max = a.max.map(rounded);
+    a.bufferView = parts.push(Buffer.from(values.buffer)) - 1;
+    doc.bufferViews.push({ buffer: 0, byteLength: values.byteLength, target: 34962 });
+  }
+  for (const m of doc.meshes)
+    for (const p of m.primitives) {
+      for (const [key, id] of Object.entries(p.attributes)) {
+        const step = { NORMAL: 16384, TANGENT: 16384 }[key];
+        if (step) reduce(id, step);
+      }
+      for (const t of p.targets ?? [])
+        for (const [key, id] of Object.entries(t)) reduce(id, key === 'POSITION' ? 0 : 4096);
+    }
+  for (const image of doc.images) {
+    const i = image.bufferView;
+    const texture = sharp(parts[i]);
+    const { width, height, hasAlpha } = await texture.metadata();
+    if (Math.max(width, height) <= 512) continue;
+    const resized = texture.resize(1024, 1024, { fit: 'inside', withoutEnlargement: true });
+    const bytes = await (hasAlpha
+      ? resized.png()
+      : resized.jpeg({ quality: 85, chromaSubsampling: '4:4:4' })
+    ).toBuffer();
+    if (bytes.length >= parts[i].length) continue;
+    image.mimeType = hasAlpha ? 'image/png' : 'image/jpeg';
+    parts[i] = bytes;
+    doc.bufferViews[i].byteLength = bytes.length;
+  }
+  // Outer and under-cloth skin share many identical attributes.
+  const shared = new Map();
+  for (const m of doc.meshes)
+    for (const p of m.primitives)
+      for (const attrs of [p.attributes, ...(p.targets ?? [])]) {
+        for (const [key, id] of Object.entries(attrs)) {
+          const { bufferView, ...metadata } = doc.accessors[id];
+          const hash = createHash('sha256').update(parts[bufferView]).digest('hex');
+          const match = [key, JSON.stringify(metadata), hash].join(':');
+          if (shared.has(match)) attrs[key] = shared.get(match);
+          else shared.set(match, id);
+        }
+      }
+  return compress(compact(doc, parts));
+}
+
+// The independent viewer has no world cloth simulation. Use the same
+// tailoring pattern in the rest pose. Keep the neck fastenings and the
+// thickness of the facing. Original skin weights and animation remain.
+function galleryPose(doc, read, attribute) {
+  const node = doc.nodes.find((n) => n.name === 'cloak' && n.skin !== undefined);
+  if (!node) return;
+  const skin = doc.skins[node.skin],
+    neck = skin.joints.findIndex((i) => doc.nodes[i].name === 'neck');
+  const origin = new Vector3().setFromMatrixPosition(
+    new Matrix4().fromArray(read(skin.inverseBindMatrices), neck * 16).invert(),
+  );
+  const p = doc.meshes[node.mesh].primitives[0],
+    a = p.attributes;
+  const pos = read(a.POSITION).slice(),
+    indices = read(p.indices);
+  const { map, nx, ny } = stitch(indices, pos.length / 3);
+  const centres = Array.from({ length: nx * ny }, () => new Vector3()),
+    count = new Uint16Array(nx * ny);
+  const v = new Vector3();
+  for (const [i, k] of map.entries()) {
+    centres[k].add(v.fromArray(pos, i * 3));
+    count[k]++;
+  }
+  for (const [k, c] of centres.entries()) c.divideScalar(count[k]);
+  for (const [i, k] of map.entries()) {
+    const y = Math.floor(k / nx);
+    const target = panel((k % nx) / (nx - 1), y / (ny - 1)).add(origin);
+    target.z -= 0.205 * MathUtils.smoothstep(y, 15, 72);
+    v.fromArray(pos, i * 3)
+      .addScaledVector(target.sub(centres[k]), MathUtils.smoothstep(y, 1, 14))
+      .toArray(pos, i * 3);
+  }
+  const g = new BufferGeometry();
+  g.setIndex(new BufferAttribute(indices, 1));
+  g.setAttribute('position', new BufferAttribute(pos, 3));
+  g.setAttribute('uv', new BufferAttribute(read(a.TEXCOORD_0), 2));
+  g.computeVertexNormals();
+  g.computeTangents();
+  a.POSITION = attribute(pos, 3, false, true);
+  a.NORMAL = attribute(g.attributes.normal.array, 3);
+  a.TANGENT = attribute(g.attributes.tangent.array, 4);
+  // These shapes record cloth travel during the draw. Average over the
+  // row to retain the swing and keep the new loose drape free of pinches.
+  for (const t of p.targets) {
+    const motion = read(t.POSITION),
+      rows = Array.from({ length: ny }, () => new Vector3());
+    for (const [i, k] of map.entries())
+      rows[Math.floor(k / nx)].addScaledVector(v.fromArray(motion, i * 3), 0.32 / (nx * count[k]));
+    const delta = motion.slice();
+    for (const [i, k] of map.entries()) {
+      const row = Math.floor(k / nx);
+      v.copy(rows[row])
+        .multiplyScalar(MathUtils.smoothstep(row, 9, 38))
+        .toArray(delta, i * 3);
+    }
+    t.POSITION = attribute(delta, 3, false, true);
+    const posed = new BufferGeometry();
+    posed.setIndex(g.index);
+    posed.setAttribute(
+      'position',
+      new BufferAttribute(
+        pos.map((x, i) => x + delta[i]),
+        3,
+      ),
+    );
+    posed.computeVertexNormals();
+    t.NORMAL = attribute(
+      posed.attributes.normal.array.map((x, i) => x - g.attributes.normal.array[i]),
+      3,
+    );
+  }
+}
+
+// Leave node numbers stable. Discard the hidden duplicate body's geometry,
+// its private skin and the duplicate weight channel on each clip.
+function omitUndercloth(doc) {
+  const id = doc.nodes.findIndex((n) => n.name === 'flesh under cloth');
+  if (id < 0) return;
+  const hidden = doc.nodes[id];
+  for (const [key, list] of [
+    ['mesh', doc.meshes],
+    ['skin', doc.skins],
+  ]) {
+    const index = hidden[key];
+    delete hidden[key];
+    if (index === undefined || doc.nodes.some((n) => n[key] === index)) continue;
+    list.splice(index, 1);
+    for (const n of doc.nodes) if (n[key] > index) n[key]--;
+  }
+  for (const animation of doc.animations) {
+    animation.channels = animation.channels.filter((c) => c.target.node !== id);
+    const old = animation.samplers;
+    animation.samplers = animation.channels.map((c, i) => {
+      const s = old[c.sampler];
+      c.sampler = i;
+      return s;
+    });
+  }
 }

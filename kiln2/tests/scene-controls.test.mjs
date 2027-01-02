@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import * as T from 'three';
 import { traction } from '../scenes/north-road/buggy/traction.mjs';
-import { capture } from '../scenes/north-road/mouse.mjs';
+import { capture, mouseLook } from '../scenes/north-road/mouse.mjs';
 import { canopy, frame, views } from '../scenes/north-road/oak-view.mjs';
 import { choose } from '../scenes/north-road/quality.mjs';
 import { stickKeys, touchDevice } from '../scenes/north-road/touch.mjs';
@@ -116,6 +116,7 @@ test('North Road oct', async () => {
   canopy(g);
   const a = new T.Vector3().fromBufferAttribute(g.attributes.normal, 0),
     b = new T.Vector3().fromBufferAttribute(g.attributes.normal, 1);
+  assert(a.distanceTo(b) < 1e-6, 'the same leaf should be lit identically from both sides');
   assert(a.dot(b) > 0.72 && a.y > 0.38 && b.y > 0.38);
 });
 test('North Road traction', async () => {
@@ -219,4 +220,72 @@ test('the resting hand turns around its contact on the scabbard without stretchi
   restGrip(hand, wrist, elbow, hold, 1);
   assert(angle() < 0.4);
   assert(local.applyQuaternion(hand).add(wrist).distanceTo(hold) < 1e-6);
+});
+
+test('travel follows the camera while the knight is still turning', async () => {
+  const { travelDirection } = await import('../scenes/north-road/rider/playback.js');
+  const v = new T.Vector3(),
+    body = new T.Group();
+  for (const angle of [Math.PI / 2, Math.PI, -1.2]) {
+    const forward = new T.Vector3(Math.sin(angle), 0, Math.cos(angle));
+    const left = new T.Vector3(Math.cos(angle), 0, -Math.sin(angle));
+    for (const [x, z] of [
+      [0, 1],
+      [1, 0],
+      [-1, 1],
+      [0, -1],
+    ]) {
+      body.rotation.y = 0;
+      const expected = forward.clone().multiplyScalar(z).addScaledVector(left, x).normalize();
+      travelDirection(v, body, x, z, angle, 1 / 60);
+      assert(v.distanceTo(expected) < 1e-6);
+      assert(Math.abs(body.rotation.y) <= 8 / 60 + 1e-6);
+    }
+  }
+});
+test('the original knight cape hangs close behind the hips, with a free moving hem', async () => {
+  const { panel, fall } = await import('../scenes/north-road/rider/yoke.js');
+  const rest = panel(0.5, 1),
+    update = fall([{ i: 0, v: 1, rest }]),
+    out = new Float32Array(3),
+    p = new T.Vector3();
+  let min = 0,
+    max = -1;
+  for (let i = 0; i < 180; i++) {
+    update.tick(1 / 60, 0);
+    update(out, p, p);
+    min = Math.min(min, out[2]);
+    max = Math.max(max, out[2]);
+  }
+  assert(min > -0.315 && max < -0.185, [min, max].join(' '));
+  assert(max - min > 0.025);
+});
+
+test('capturing the mouse preserves held movement, leaving capture clears it', () => {
+  const doc = new EventTarget(),
+    canvas = new EventTarget(),
+    button = new EventTarget();
+  canvas.ownerDocument = doc;
+  button.setAttribute = () => {};
+  const old = globalThis.window;
+  globalThis.window = new EventTarget();
+  let clears = 0;
+  try {
+    mouseLook(
+      canvas,
+      button,
+      () => {},
+      () => {},
+      () => clears++,
+    );
+    doc.pointerLockElement = canvas;
+    doc.dispatchEvent(new Event('pointerlockchange'));
+    assert.equal(clears, 0);
+    doc.pointerLockElement = null;
+    doc.dispatchEvent(new Event('pointerlockchange'));
+    assert.equal(clears, 1);
+  } finally {
+    if (old === undefined) delete globalThis.window;
+    else globalThis.window = old;
+  }
 });

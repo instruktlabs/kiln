@@ -1,10 +1,36 @@
 import * as T from 'three';
-import { attribute, Fn, float, texture, uv, vec2, vec4 } from 'three/tsl';
+import {
+  attribute,
+  Fn,
+  float,
+  output,
+  positionLocal,
+  sin,
+  smoothstep,
+  texture,
+  uv,
+  vec2,
+  vec4,
+} from 'three/tsl';
 import { frame, tile, views } from './oak-view.mjs';
+
+// MSAA has four coverage levels. Vary the timing over each branch so a
+// whole crown never changes samples on the same frame. The field follows
+// the wood through camera motion and disappears completely at both ends.
+export function oakCoverage() {
+  const opacity = attribute('oakCoverage', 'float');
+  const p = positionLocal;
+  const phase = sin(p.x.mul(1.7).add(p.y.mul(2.1)).add(p.z))
+    .mul(0.52)
+    .add(sin(p.y.mul(4.2).sub(p.x.mul(2.7))).mul(0.35));
+  return output.a.mul(opacity.add(phase.mul(opacity).mul(opacity.oneMinus())));
+}
 
 const frames = Array.from({ length: 49 }, (_, i) => frame(i));
 export async function distant(scene, k, count, map) {
   const geometry = new T.PlaneGeometry(18, 18);
+  const coverage = new T.InstancedBufferAttribute(new Float32Array(count), 1);
+  geometry.setAttribute('oakCoverage', coverage.setUsage(T.DynamicDrawUsage));
   const attrs = Array.from({ length: 3 }, (_, i) => {
     const a = new T.InstancedBufferAttribute(new Float32Array(count * 4), 4);
     a.setUsage(T.DynamicDrawUsage);
@@ -12,7 +38,13 @@ export async function distant(scene, k, count, map) {
     return a;
   });
   map.colorSpace = T.SRGBColorSpace;
-  const material = new T.MeshBasicNodeMaterial({ alphaTest: 0.32, toneMapped: false });
+  // Resolve the atlas edge against the sky with ordinary blending. Writing
+  // depth for covered fragments prevents farther batches showing through.
+  const material = new T.MeshBasicNodeMaterial({
+    alphaTest: 0.01,
+    transparent: true,
+    toneMapped: false,
+  });
   // Rotate each frame about its centre into the current view, including
   // when looking down through the highest row. Weight colours by coverage.
   const pixel = Fn(() => {
@@ -26,9 +58,10 @@ export async function distant(scene, k, count, map) {
       const value = texture(map, coord);
       sum.addAssign(vec4(value.rgb, 1).mul(value.a).mul(a.y));
     }
-    return vec4(sum.rgb.div(sum.a.max(0.001)), sum.a);
+    return vec4(sum.rgb.div(sum.a.max(0.001)), smoothstep(0.15, 0.52, sum.a));
   })();
   material.colorNode = pixel;
+  material.opacityNode = attribute('oakCoverage', 'float');
   const mesh = new T.InstancedMesh(geometry, material, count);
   mesh.frustumCulled = false;
   mesh.name = `oak ${k} distant`;
@@ -43,7 +76,8 @@ export async function distant(scene, k, count, map) {
     meshes: [mesh],
     n: 0,
     triangles: 2,
-    add(i, a, camera) {
+    add(i, a, camera, fade) {
+      coverage.setX(i, fade);
       center.copy(a.at);
       center.y += 5 * a.size;
       dir.subVectors(camera.position, center).normalize();
@@ -67,6 +101,7 @@ export async function distant(scene, k, count, map) {
       }
     },
     submit() {
+      coverage.needsUpdate = true;
       for (const a of attrs) a.needsUpdate = true;
     },
   };

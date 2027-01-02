@@ -1,12 +1,11 @@
 import * as T from 'three';
 import { driver } from './driver.js';
-import { sideGate } from './gate.js';
 import { joinFrame, joinMoving } from './join.js';
 import { mudKit } from './mud.js';
 import { attachPedals } from './pedals.js';
 
 import { rig } from './rig.js';
-import { traction } from './traction.mjs';
+import { sideForce, traction } from './traction.mjs';
 
 const V = T.Vector3,
   { clamp } = T.MathUtils;
@@ -22,7 +21,6 @@ export async function createBuggy(ctx, model, pedalModel) {
     }
   });
   joinFrame(scene);
-  const gate = sideGate(scene);
   const mud = mudKit(scene);
   const pedalAsset = pedalModel;
   const pedals = attachPedals(scene, pedalAsset.scene);
@@ -30,10 +28,11 @@ export async function createBuggy(ctx, model, pedalModel) {
   const { apply, wheels, rim } = rig(scene);
   const position = scene.position;
   ctx.scene.add(scene);
-  const seat = driver(ctx, scene, rim, gate, pedals);
+  const seat = driver(ctx, scene, rim, pedals);
   let yaw = 0,
     speed = 0,
     side = 0,
+    drift = 0,
     turn = 0,
     steer = 0,
     pitch = 0,
@@ -44,7 +43,7 @@ export async function createBuggy(ctx, model, pedalModel) {
     riding = false,
     recovering = false;
   function recover() {
-    speed = side = turn = steer = pitch = roll = vy = dp = dr = yaw = 0;
+    speed = drift = side = turn = steer = pitch = roll = vy = dp = dr = yaw = 0;
     position.set(-3.4, ground(ctx, -3.4, 4), 4);
     for (const w of wheels) w.travel = 0;
     scene.rotation.set(0, 0, 0, 'YXZ');
@@ -59,7 +58,8 @@ export async function createBuggy(ctx, model, pedalModel) {
     pedals.press(dt, requested, input('Space'));
     const throttle = pedals.input.throttle;
     const brake = !riding || seat.transitioning ? 1 : pedals.input.braking;
-    steer = move(steer, lock / (1 + 0.008 * speed * speed), dt * 3);
+    drift = move(drift, input('ShiftLeft', 'ShiftRight') && !brake ? 1 : 0, dt * 4);
+    steer = move(steer, lock / (1 + (0.008 - 0.0045 * drift) * speed * speed), dt * 3);
     const c = Math.cos(yaw),
       s = Math.sin(yaw);
     let ay = -9.81,
@@ -104,7 +104,7 @@ export async function createBuggy(ctx, model, pedalModel) {
         lat = across * h - along * l;
       w.spin = (w.spin + (dt * long) / 0.36) % (Math.PI * 2);
       const f = traction(long, speed, throttle, brake, mud);
-      const g = -lat * 4.2;
+      const g = sideForce(lat, speed, w.front, drift);
       const scale = Math.min(1, grip / Math.max(0.0001, Math.hypot(f, g)));
       const forward = scale * (h * f - l * g),
         lateral = scale * (l * f + h * g);
@@ -122,6 +122,7 @@ export async function createBuggy(ctx, model, pedalModel) {
     side += (ax - speed * turn) * dt;
     speed = ahead;
     turn += (at * dt) / 1.42;
+    if (drift > 0) turn *= Math.exp(-drift * dt * 1.32);
     yaw += turn * dt;
     const to = new V(
       position.x + (speed * s + side * c) * dt,
@@ -197,6 +198,12 @@ export async function createBuggy(ctx, model, pedalModel) {
     },
     get yaw() {
       return yaw;
+    },
+    get drift() {
+      return drift;
+    },
+    get slip() {
+      return side;
     },
     get speed() {
       return speed;

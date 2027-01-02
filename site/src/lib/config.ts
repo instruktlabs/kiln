@@ -4,7 +4,7 @@ export const VERSION_SHORT = VERSION.replace(/\.0$/, '');
 export const RELEASE_TAG = `v${VERSION}`;
 export const SITE = 'https://kilnstudio.tools';
 export const REPO = 'https://github.com/instruktlabs/kiln';
-export const DISCORD = 'https://discord.gg/fSWVbMdQXK';
+export const DISCORD = 'https://instruktlabs.com/discord/kiln';
 export const ASSET_BASE = 'https://assets.kilnstudio.tools';
 /** The Holodeck scene shelf, where Kiln assets are placed in walkable worlds. */
 export const HOLODECK_SITE = 'https://holodeck.kilnstudio.tools/';

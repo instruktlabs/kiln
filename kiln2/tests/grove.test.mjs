@@ -29,6 +29,13 @@ test('each oak distance reuses all six paintings, preserves the wind and reduces
   assert.deepEqual(issues, []);
   const levels = await oakLevels(value);
   assert.equal(levels.length, 3);
+  const shoots = value.shapes[1].positions.length / 54;
+  assert.equal(
+    levels[0].shapes[1].indices.length / 3,
+    shoots * 8,
+    'each bent shoot has four triangles on each side',
+  );
+  assert.ok(levels[0].shapes[0].indices.length < value.shapes[0].indices.length);
   const images = new Set();
   let counts = [Infinity, Infinity];
   for (const level of levels) {

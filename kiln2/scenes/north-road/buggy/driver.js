@@ -1,4 +1,8 @@
-import { MathUtils as M, Matrix4, Quaternion as Q, Vector3 as V } from 'three';
+import { MathUtils as M, Quaternion as Q, Vector3 as V } from 'three';
+
+import { approach as walkToCar } from './approach.js';
+import { gripWheel } from './grip.js';
+import { lap } from './lap.js';
 
 const smooth = M.smoothstep;
 const X = new V(1, 0, 0);
@@ -34,10 +38,13 @@ export function reach(a, b, c, target, pole) {
   aim(a, b, elbow);
   aim(b, c, target);
 }
-export function driver(ctx, car, rim, gate, pedals) {
+export function driver(ctx, car, rim, pedals) {
+  const hands = [gripWheel(ctx, -1), gripWheel(ctx, 1)];
   const outside = new V(),
     start = new V();
-  let p = 0,
+  let shape,
+    approachPath,
+    p = 0,
     inside = false,
     startQ = new Q();
   function begin(value) {
@@ -45,6 +52,7 @@ export function driver(ctx, car, rim, gate, pedals) {
     if (value) {
       start.copy(ctx.body?.position ?? car.position);
       startQ.copy(ctx.body?.quaternion ?? car.quaternion);
+      approachPath = walkToCar(ctx, car, start, startQ);
     } else {
       // Prefer the driver side. At a tree, parapet or moat choose the
       // nearest clear footing around the vehicle before starting to step out.
@@ -76,94 +84,109 @@ export function driver(ctx, car, rim, gate, pedals) {
     }
   }
   function pose(body, dt) {
+    if (approachPath) {
+      if (approachPath(body, dt)) return;
+      approachPath = undefined;
+    }
     p = M.clamp(p + ((inside ? 1 : -1) * dt) / 1.4, 0, 1);
     const get = (n) => body.getObjectByName(n),
       hips = get('hips');
 
-    gate.rotation.y = 1.84 * smooth(p, 0, 0.28) * (1 - smooth(p, 0.79, 1));
-    const settle = smooth(p, 0.36, 0.82),
+    const settle = smooth(p, 0.33, 0.82),
       approach = smooth(p, 0, 0.32);
-    const crouch = smooth(p, 0.26, 0.65),
-      duck = smooth(p, 0.28, 0.53) * (1 - smooth(p, 0.62, 0.91));
+    const crouch = smooth(p, 0.25, 0.54),
+      duck = smooth(p, 0.28, 0.53) * (1 - smooth(p, 0.71, 0.91));
     const where = (x, y, z) => new V(x, y, z).applyMatrix4(car.matrixWorld);
     body.position
       .copy(start)
-      .lerp(where(1.11, 0, 0.06), approach)
+      .lerp(where(1.03, 0, -0.065), smooth(p, 0, 0.38))
       .lerp(where(0.244, 0, -0.1), settle);
     body.quaternion.copy(startQ).slerp(car.quaternion, approach);
     hips.position.lerp(new V(0, 0.965, 0), approach);
-    hips.position.y += -0.45 * crouch;
+    hips.position.y -= 0.45 * crouch + 0.058 * duck;
     hips.quaternion.slerp(new Q(), approach);
-    get('waist').quaternion.slerp(new Q().setFromAxisAngle(X, 0.44 * duck), approach);
-    get('chest').quaternion.slerp(new Q().setFromAxisAngle(X, 0.07 + 0.21 * duck), approach);
+    get('waist').quaternion.slerp(new Q().setFromAxisAngle(X, 0.19 * duck), approach);
+    get('chest').quaternion.slerp(new Q().setFromAxisAngle(X, 0.07 + 0.065 * duck), approach);
     const hook = get('hook');
     const belt = smooth(p, 0.26, 0.61);
-    hook.position.set(0.185 + 0.088 * belt, 0.0605 - 0.027 * belt, 0.09);
-    hook.quaternion.slerp(new Q().setFromAxisAngle(X, 1.955), belt);
+    hook.position.set(0.258 + 0.03 * belt, 0.0635 - 0.03 * belt, 0.124 - 0.034 * belt);
+    hook.quaternion.slerp(
+      new Q().setFromAxisAngle(new V(0, 1, 0), -0.48).multiply(new Q().setFromAxisAngle(X, 1.955)),
+      belt,
+    );
     body.updateMatrixWorld(true);
-    const grip = smooth(p, 0.48, 0.99);
+    const brace = smooth(p, 0.17, 0.41);
     for (const s of [1, -1]) {
       const bone = (n) => get((s < 0 ? 'right_' : '') + n);
       const pole = (x, y, z) => new V(s * x, y, z).applyQuaternion(car.quaternion);
       const thigh = bone('thigh'),
         shin = bone('shin'),
         foot = bone('foot');
-      const leg = smooth(p, s > 0 ? 0.46 : 0.24, s > 0 ? 0.84 : 0.65);
+      // Lift each boot above the sill before sliding it forward under the dash.
+      const leading = s < 0,
+        leg = smooth(p, leading ? 0.22 : 0.5, leading ? 0.54 : 0.78);
+      const plant = smooth(p, leading ? 0.5 : 0.72, leading ? 0.73 : 0.92);
       const pad = pedals.foot(s);
-      const boot = world(foot).lerp(pad.ankle, leg);
-      boot.y += 0.21 * Math.sin(leg * Math.PI);
-      const fq = rotation(foot).slerp(pad.q, leg);
-      if (leg > 0) {
-        reach(thigh, shin, foot, boot, pole(0.17, 1, 0.48));
+      const step = where(leading ? 0.86 : 1.12, 0.1, leading ? 0.04 : -0.04);
+      step.y = (ctx.castle?.ground(step.x, step.z) ?? ctx.ground(step.x, step.z)) + 0.1;
+      const boot = world(foot)
+        .lerp(step, approach)
+        .lerp(where(leading ? 0.13 : 0.32, 0.38, 0.18), leg)
+        .lerp(pad.ankle, plant);
+      boot.y += (leading ? 0.16 : 0.196) * Math.sin(leg * Math.PI);
+      const fq = rotation(foot).slerp(car.quaternion, approach).slerp(pad.q, plant);
+      if (approach > 0) {
+        reach(thigh, shin, foot, boot, pole(leading ? 0.23 : 0.33, 0.81, 1));
         orient(foot, fq);
       }
-      if (grip > 0) {
+      if (brace > 0) {
         const upper = bone('upper'),
           fore = bone('fore'),
           palm = bone('palm');
-        const centre = rim.localToWorld(new V(s * 0.165, 0, 0));
-        const forward = new V(-s * 0.16, 0.18, 1).normalize().applyQuaternion(car.quaternion);
-        const wrist = centre
-          .clone()
-          .addScaledVector(forward, -0.086)
-          .addScaledVector(pole(0.025, 0, 0), 1);
-        const a = world(palm).lerp(wrist, grip);
-        const pq = rotation(palm);
-        const x = forward.multiplyScalar(s),
-          z = new V(0, 0.81, 0.59).applyQuaternion(rotation(rim));
-        const y = new V().crossVectors(z, x).normalize();
-        z.crossVectors(x, y).normalize();
-        pq.slerp(new Q().setFromRotationMatrix(new Matrix4().makeBasis(x, y, z)), grip);
-        reach(upper, fore, palm, a, pole(s > 0 ? -0.14 : 0.1, -1, -0.16));
+        const grip = leading ? smooth(p, 0.38, 0.625) : smooth(p, 0.57, 0.785);
+        // Reach behind the rim first, then bring each open hand in from outside.
+        const hand = hands[Number(s > 0)];
+        hand.place(
+          rim,
+          brace,
+          leading ? smooth(p, 0.68, 0.81) : smooth(p, 0.79, 0.92),
+          leading ? 0.17 * (1 - smooth(p, 0.62, 0.7)) : 0,
+        );
+        const lift = world(hips).add(pole(0.314, leading ? 0.33 : 0.414, leading ? 0.247 : 0.195));
+        const a = world(palm).lerp(lift, brace).lerp(hand.target, grip);
+        const pq = rotation(palm).slerp(hand.rotation, brace);
+        reach(upper, fore, palm, a, pole(M.lerp(0.81, s > 0 ? 0.48 : 0.31, grip), -1, -0.16));
         orient(palm, pq);
       }
     }
+    // The standing clip includes cloth helpers and the sliding upper arm plates.
+    // Recompute both after steering IK so all layers follow the same elbow.
+    for (const prefix of ['', 'right_']) {
+      for (const share of [100, 92, 80, 55])
+        get(prefix + 'upper_part_' + share)
+          .quaternion.identity()
+          .slerp(get(prefix + 'upper').quaternion, share / 100);
+      for (const name of ['upper', 'fore', 'palm', 'thigh', 'shin', 'foot']) {
+        const half = get(prefix + name + '_half');
+        half.quaternion.identity().slerp(get(prefix + name).quaternion, 0.5);
+      }
+    }
+    for (const name of ['waist', 'chest'])
+      get(name + '_half')
+        .quaternion.identity()
+        .slerp(get(name).quaternion, 0.5);
+    get('hook_half').position.copy(hook.position);
+    get('hook_half').quaternion.identity().slerp(hook.quaternion, 0.5);
     body.updateMatrixWorld(true);
   }
+
   function cloth(data) {
-    const t = smooth(p, 0.34, 0.94);
+    const t = smooth(p, 0.2, 0.53);
     if (!t || !data?.cloak) return;
     // The long split skirts gather on the thighs when seated.
-    const coat = data.coat,
-      C = coat.P,
-      bind = coat.original.geometry.attributes.position;
-    for (let i = 0; i < C.count; i++) {
-      const hem = smooth(0.993 - bind.getY(i), 0, 0.13);
-      if (!hem) continue;
-      const x = C.getX(i),
-        y = C.getY(i),
-        z = C.getZ(i);
-      const a = t * hem;
-      const fold = 0.013 * Math.sin(25 * x + 12 * z);
-      const front = smooth(z, 0.05, 0.25);
-      C.setXYZ(
-        i,
-        M.lerp(x, M.clamp(x * 0.84, -0.192, 0.192), a),
-        M.lerp(y, M.clamp(y, 0.446 + 0.155 * front + fold, 0.58 + 0.09 * front + fold), a),
-        M.lerp(z, M.clamp(z, -0.087, 0.383), a),
-      );
-    }
-    coat.finish();
+    shape ??= lap(ctx.body, data.coat);
+    shape(smooth(p, 0.2, 0.334));
+    data.coat.finish();
     const { P, finish } = data.cloak;
     for (let i = 0; i < P.count; i++) {
       const y = P.getY(i),
@@ -184,7 +207,7 @@ export function driver(ctx, car, rim, gate, pedals) {
     outside,
     cloth,
     get folds() {
-      return p > 0.34;
+      return p > 0.2;
     },
     get transitioning() {
       return inside ? p < 1 : p > 0;

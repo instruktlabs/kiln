@@ -1,6 +1,6 @@
 import * as T from 'three';
-
 import { buildCollision } from './collision.js';
+import { cacheTown } from './shadows.js';
 
 export async function createCastle(ctx) {
   const root = new T.Group();
@@ -14,7 +14,11 @@ export async function createCastle(ctx) {
     if (o.material.name === 'water') water = o.material;
     for (const tex of [o.material.map, o.material.normalMap]) if (tex) tex.anisotropy = 4;
   });
-  const iron = new T.MeshStandardMaterial({ color: 0x453d32, metalness: 0.53, roughness: 0.59 });
+  const iron = new T.MeshStandardMaterial({
+    color: 0x453d32,
+    metalness: 0.53,
+    roughness: 0.59,
+  });
   const links = new T.InstancedMesh(new T.TorusGeometry(0.085, 0.025, 4, 8), iron, 190),
     link = new T.Object3D();
   links.frustumCulled = false;
@@ -51,12 +55,14 @@ export async function createCastle(ctx) {
   });
   const animate = await (await import('./surfaces.js')).surfaces(scene, ctx.comparison);
   ctx.scene.add(root);
+  const shadows = cacheTown(ctx, root, bridge, links);
   let t = 0,
     target = 0;
   const open = () => !target && !t;
   const physics = buildCollision(open);
   return {
     ...physics,
+    shadows,
     root,
     get bridgeOpen() {
       return open();
@@ -80,6 +86,7 @@ export async function createCastle(ctx) {
       if (t === target) return;
       t = T.MathUtils.clamp(t + ((target ? 1 : -1) * dt) / 3.2, 0, 1);
       pose(t);
+      shadows.moveBridge();
     },
   };
 }

@@ -4,22 +4,25 @@ import {
   Fn,
   float,
   normalLocal,
+  normalViewGeometry,
+  output,
   positionLocal,
   positionView,
-  screenCoordinate,
   sin,
   smoothstep,
   uniform,
   vec3,
+  vec4,
 } from 'three/tsl';
-import { distant } from './impostor.js';
-import { branchDepth, canopy, trunkVisibility } from './oak-view.mjs';
+import { distant, oakCoverage } from './impostor.js';
+import { branchDepth, canopy, facePairs, oakBlend, trunkVisibility, useLevels } from './oak-view.mjs';
 import { breeze } from './terrain.js';
 
 export async function forest(ctx) {
   const { trees, scene, camera, terrain } = ctx,
     clock = terrain.clock;
   const distance = uniform(7);
+  const levels = useLevels(location.search);
   const placements = trees.map(([x, z, size, yaw], i) => {
     const at = new T.Vector3(x, ctx.ground(x, z) - 0.048, z);
     const matrix = new T.Matrix4()
@@ -41,6 +44,7 @@ export async function forest(ctx) {
       const lod = i % 4,
         k = i >> 2;
       if (lod === 3) return distant(scene, k, Math.ceil(trees.length / 3), ctx.oakMaps[k]);
+      if (lod && !levels) return { meshes: [], triangles: 0, n: 0 };
       const { scene: g } = ctx.models.get(`${k}-${lod}.glb`);
       const batch = { meshes: [], triangles: 0, n: 0 };
       g.traverse((o) => {
@@ -51,14 +55,25 @@ export async function forest(ctx) {
         m.normalMap = lod === 0 ? material.normalMap : null;
         if (material.alphaTest) {
           canopy(geometry);
-          m.normalScale.set(0.22, 0.22);
+          if (lod === 0 && facePairs(geometry)) {
+            m.side = T.DoubleSide;
+            m.normalMap = null;
+            m.normalNode = normalViewGeometry;
+          } else m.normalScale.set(0.1, 0.1);
           m.emissiveMap = m.map;
           m.emissive.setRGB(0.045, 0.052, 0.029);
         }
         m.color.copy(material.color);
         m.vertexColors = true;
         m.roughness = 0.91;
-        m.alphaTest = material.alphaTest ? (lod === 3 ? 0.34 : 0.48) : 0;
+        m.alphaTest = material.alphaTest ? 0.31 : 0;
+        m.alphaToCoverage = true;
+        geometry.setAttribute(
+          'oakCoverage',
+          new T.InstancedBufferAttribute(new Float32Array(Math.ceil(trees.length / 3)), 1).setUsage(
+            T.DynamicDrawUsage,
+          ),
+        );
         if (!material.alphaTest && lod <= 1) {
           const visibility = new T.InstancedBufferAttribute(
             new Float32Array(Math.ceil(trees.length / 3)),
@@ -67,22 +82,16 @@ export async function forest(ctx) {
           geometry.setAttribute('trunkAlpha', visibility.setUsage(T.DynamicDrawUsage));
         }
         // Feather the canopy between the eye and player without hiding distant trees.
-        if (lod <= 1)
-          m.maskNode = Fn(() => {
-            const viewDepth = positionView.z.negate();
-            const full = smoothstep(distance.sub(0.42), distance, viewDepth);
-            const edge = smoothstep(0.44, 0.91, positionView.xy.length().div(viewDepth));
-            const threshold = screenCoordinate.x
-              .mul(0.06711056)
-              .add(screenCoordinate.y.mul(0.00583715))
-              .fract()
-              .mul(52.982)
-              .fract();
-            const visible = full.max(edge);
-            return (
-              material.alphaTest ? visible : visible.min(attribute('trunkAlpha', 'float'))
-            ).greaterThan(threshold);
-          })();
+        m.outputNode = Fn(() => {
+          const coverage = oakCoverage();
+          if (lod > 1) return vec4(output.rgb, coverage);
+          const viewDepth = positionView.z.negate();
+          const full = smoothstep(distance.sub(0.42), distance, viewDepth);
+          const edge = smoothstep(0.44, 0.91, positionView.xy.length().div(viewDepth));
+          const visible = full.max(edge);
+          const mask = material.alphaTest ? visible : visible.min(attribute('trunkAlpha', 'float'));
+          return vec4(output.rgb, coverage.mul(mask));
+        })();
         m.positionNode = Fn(() => {
           const p = positionLocal,
             w = geometry.attributes._wind ? attribute('_wind', 'vec4') : null;
@@ -113,29 +122,39 @@ export async function forest(ctx) {
   const frustum = new T.Frustum(),
     pv = new T.Matrix4(),
     ranges = [14, 32, 70, 169];
+  let overlap = 0;
   function update() {
     distance.value = ctx.exploring ? 0 : branchDepth(camera.position, ctx.body.position);
     frustum.setFromProjectionMatrix(
       pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
       camera.coordinateSystem,
     );
+    overlap = 0;
     for (const b of batches) b.n = 0;
     for (const a of placements) {
       const d = camera.position.distanceTo(a.at);
       if (d > 169 || (d > 23 && !frustum.intersectsSphere(a.ball))) continue;
       let lod = 0;
-      while (lod < 3 && d > ranges[lod] + (a.last === lod ? 1.4 : 0)) lod++;
-      a.last = lod;
+      if (levels) {
+        while (lod < 3 && d > ranges[lod] + (a.last === lod ? 1.4 : 0)) lod++;
+        a.last = lod;
+      }
+      const [mesh, atlas] = levels ? (lod === 3 ? [0, 1] : [1, 0]) : oakBlend(d);
+      if (atlas > 0) {
+        const b = batches[4 * a.kind + 3];
+        b.add(b.n++, a, camera, atlas);
+        if (mesh > 0) overlap++;
+      }
+      if (mesh <= 0) continue;
       const batch = batches[4 * a.kind + lod];
-      if (batch.add) batch.add(batch.n, a, camera);
-      else
-        for (const m of batch.meshes) {
-          m.setMatrixAt(batch.n, a.matrix);
-          m.geometry.attributes.trunkAlpha?.setX(
-            batch.n,
-            ctx.exploring ? 1 : trunkVisibility(camera.position, ctx.body.position, a.at, a.size),
-          );
-        }
+      for (const m of batch.meshes) {
+        m.setMatrixAt(batch.n, a.matrix);
+        m.geometry.attributes.oakCoverage.setX(batch.n, mesh);
+        m.geometry.attributes.trunkAlpha?.setX(
+          batch.n,
+          ctx.exploring ? 1 : trunkVisibility(camera.position, ctx.body.position, a.at, a.size),
+        );
+      }
       batch.n++;
     }
     for (const b of batches)
@@ -145,7 +164,8 @@ export async function forest(ctx) {
         if (b.n) {
           m.instanceMatrix.needsUpdate = true;
           if (m.geometry.attributes.trunkAlpha) m.geometry.attributes.trunkAlpha.needsUpdate = true;
-          b.submit?.();
+          if (b.submit) b.submit();
+          else m.geometry.attributes.oakCoverage.needsUpdate = true;
         }
       }
   }
@@ -153,6 +173,7 @@ export async function forest(ctx) {
     update,
     stats: () => ({
       trees: trees.length,
+      overlap,
       levels: ranges.map((_, i) => batches[i].n + batches[i + 4].n + batches[i + 8].n),
       draws: batches.reduce((n, b) => n + (b.n ? b.meshes.length : 0), 0),
       triangles: batches.reduce((n, b) => n + b.n * b.triangles, 0),

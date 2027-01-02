@@ -96,6 +96,6 @@ The four levels target 2, 8, 24 and 80 metres. Simple boxes retain their shape a
 
 ## Explore the examples
 
-The package includes editable programs in `examples/`. Start with the farm gate or sea chest for a moving joint, the pony for a continuous surface, or `castle/house.js` for an interior. The knight, buggy and oak show how those techniques scale up. The castle kit and crowd programs supply the town and its people.
+The package includes editable programs in `examples/`. Start with the farm gate or sea chest for a moving joint, the pony for a continuous surface, or `castle/house.js` for an interior. The knight study, buggy and oak show how those techniques scale up. The playable North Road knight has a separate [source program and rig](https://github.com/instruktlabs/kiln/tree/main/kiln2/scenes/north-road/rider/patterns). The castle kit and crowd programs supply the town and its people.
 
 To regenerate North Road, use the [scene build instructions](https://github.com/instruktlabs/kiln/blob/main/kiln2/scenes/north-road/README.md) in the source repository. The scene uses the built 2.0 SDK. Its controls, rendering code and picture inputs live in the repository.

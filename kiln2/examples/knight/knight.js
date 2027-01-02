@@ -334,11 +334,12 @@ function kit(whole, man) {
         { with: arm.fore, as: name + 'strap_' + s },
       );
     }
+    // Begin inside the coat, below the point where the thighs share a surface.
     const calf = leg.shin.start;
     whole.add(
       wrap(
         man.flesh,
-        { along: [leg.thigh.along(0.16), leg.thigh.along(0.98)], off: 0.001, thick: 0.005 },
+        { along: [leg.thigh.along(0.36), leg.thigh.along(0.98)], off: 0.001, thick: 0.005 },
         hose,
       ),
       { with: leg.thigh, as: name + 'hose' },

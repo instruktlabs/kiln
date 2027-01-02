@@ -1,15 +1,22 @@
-import { Vector3 } from 'three';
+import { BufferAttribute, MathUtils, Vector3 } from 'three';
 export function canopy(g) {
   const { position: p, normal: n } = g.attributes;
+  // Blend the ellipsoid gradient of this tree with the outward normal
+  // of its own cluster. Opposite faces share both lighting and wind.
+  g.computeBoundingBox();
+  const centre = g.boundingBox.getCenter(new Vector3()),
+    size = g.boundingBox.getSize(new Vector3());
   const a = new Vector3(),
     b = new Vector3();
   for (let i = 0; i < n.count; i++) {
-    // Use the volume of the crown for the broad lobe. Keep a little of
-    // each leaf's tilt for detail, including on the reverse-facing triangles.
-    a.fromBufferAttribute(p, i);
-    a.set(a.x * 0.21, 0.97 + 0.12 * (a.y - 6), a.z * 0.21).normalize();
+    a.fromBufferAttribute(p, i).sub(centre);
+    a.set(
+      a.x / Math.max(size.x, 1),
+      a.y / Math.max(size.y, 1) + 0.68,
+      a.z / Math.max(size.z, 1),
+    ).normalize();
     b.fromBufferAttribute(n, i);
-    a.addScaledVector(b, 0.275).normalize();
+    a.addScaledVector(b, 0.3 * MathUtils.smoothstep(b.y, 0, 0.45)).normalize();
     n.setXYZ(i, a.x, a.y, a.z);
   }
   n.needsUpdate = true;
@@ -71,4 +78,39 @@ export function trunkVisibility(eye, target, tree, size) {
 export function branchDepth(eye, feet) {
   const room = Math.hypot(eye.x - feet.x, eye.y - (feet.y + 1.02), eye.z - feet.z);
   return Math.max(0, Math.min(12, room) - 1.5);
+}
+
+export function useLevels(query) {
+  return new URLSearchParams(query).get('trees') === 'levels';
+}
+// Bring the distant silhouette up first so at least one version always
+// covers the samples behind twigs and holes in the leaves.
+export function oakBlend(distance) {
+  const haze = 1 - MathUtils.smoothstep(distance, 145, 169);
+  return [1 - MathUtils.smoothstep(distance, 70, 78), MathUtils.smoothstep(distance, 62, 70) * haze];
+}
+
+// The portable oak has a reversed copy of each curved shoot. In WebGPU
+// one two-sided draw can use the exact same wind, pigment and crown normal.
+// Only compact verified mirrored pairs. Leave differently authored data alone.
+export function facePairs(g) {
+  const index = g.index.array;
+  if (!index.length || index.length % 24) return false;
+  const front = new index.constructor(index.length / 2);
+  const channels = ['position', 'normal', 'color', '_wind', 'uv']
+    .map((name) => g.attributes[name])
+    .filter(Boolean);
+  const reverse = [0, 2, 1];
+  for (let i = 0; i < index.length; i += 24) {
+    for (let j = 0; j < 12; j++) {
+      const a = index[i + j],
+        b = index[i + 12 + j - (j % 3) + reverse[j % 3]];
+      for (const ch of channels)
+        for (let k = 0; k < ch.itemSize; k++)
+          if (ch.getComponent(a, k) !== ch.getComponent(b, k)) return false;
+      front[i / 2 + j] = a;
+    }
+  }
+  g.setIndex(new BufferAttribute(front, 1));
+  return true;
 }
