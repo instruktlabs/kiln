@@ -6,8 +6,8 @@ description: Revise an existing Kiln 2 asset from feedback, a picture or a reque
 
 # Revise an asset
 
-Locate the exact saved revision and its program. Read the report and identify the requested change, the parts it directly affects and what should stay fixed. Record the input dimensions, key poses, renderer and camera. Build an untouched copy first. If it differs from the saved GLB, resolve version, sizes and missing texture inputs before editing.
+Locate the saved revision, program and report. Record target node paths, dimensions in world space, key poses, renderer and camera. Rebuild untouched first. Resolve version, size and texture differences before editing.
 
-Change the parameter or shared construction that controls the feature. For a wider gate, move the posts using the opening, then derive hinge positions from the post and leaf edges. Avoid independent offsets for connected parts. Keep unchanged modules byte-identical. Track necessary changes to derived parts separately.
+If asked to change only one part, isolate its parameter. A shared radius might resize both a container and its contents. Keep other modules unchanged. When connected parts should move together, derive positions from their shared edges. Record each intended difference.
 
-Build both sizes. Use `look model.js --from 1,0.5,1` on each version. Check the requested feature in a matched close view and the silhouette in a wider one. Compare unrelated dimensions, attachments, materials and animation paths against the original record. Show any new contacts and the reason for each intended difference. Save as a new revision after inspection.
+Build both versions. Match views with `look model.js --from 1,0.5,1` and inspect the feature and outline. Save a new revision. Reopen its GLB and measure the requested span across all target meshes. Compare hashes of unrelated geometry, transforms, materials and animation against the original. Check attachments and report new contacts.

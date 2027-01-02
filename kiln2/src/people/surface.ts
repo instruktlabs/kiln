@@ -132,7 +132,17 @@ export function bind(g: BufferGeometry, links: Segment[]) {
     const total = w.reduce((a, b) => a + b, 0);
     joints.push(...ids.map((v, k) => (w[k] / total < 1e-6 ? 0 : v)));
     const sum = w.reduce((a, b) => a + (b / total < 1e-6 ? 0 : b), 0);
-    weights.push(...w.map((v) => (v / total < 1e-6 ? 0 : Math.fround(v / sum))));
+    // Every multiple of 2^-24 in [0, 1] survives float32 storage.
+    // Round cumulative boundaries so the four intervals still fill one unit.
+    const ticks = 2 ** 24;
+    let prefix = 0;
+    let previous = 0;
+    for (const value of w) {
+      if (value / total >= 1e-6) prefix += value;
+      const end = Math.round((prefix / sum) * ticks);
+      weights.push((end - previous) / ticks);
+      previous = end;
+    }
   }
   return { joints, weights };
 }
