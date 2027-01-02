@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import test from 'node:test';
 import { buildRig } from '../dist/host/sdk.js';
 import { words } from '../lib/host/library.js';
@@ -14,7 +17,7 @@ test('the chapter list and task search lead to the packaged portrait workflow', 
   assert.match(readFileSync('skills/kiln-author/SKILL.md', 'utf8'), /references\/portraits.md/);
 });
 test('the installed portrait recipe makes a living and undead pair with one texture and a head turn', async () => {
-  const { pair } = await import('../examples/portraits/pair.mjs');
+  const { pair } = await import('../examples/portraits/model.mjs');
   const record = pair();
   // Front eye in the first tile, bright undead eye in the second.
   const { rgb, size } = record.surfaces[0].sheet;
@@ -46,7 +49,7 @@ test('the installed portrait recipe makes a living and undead pair with one text
     }
     assert.ok(eyes && lips);
   }
-  const { glb, report } = await buildRig(record, 'pair.mjs');
+  const { glb, report } = await buildRig(record, 'model.mjs');
   assert.equal(report.issues.numWarnings, 0);
   const file = Buffer.from(glb);
   const doc = JSON.parse(file.toString('utf8', 20, 20 + file.readUInt32LE(12)));
@@ -63,4 +66,13 @@ test('the included portrait is the original source crop with no resampling', asy
   const { decodeRGB } = await import('../examples/portraits/decode.mjs');
   const read = (b) => decodeRGB(b, 314, 314).data;
   assert.deepEqual(read(readFileSync('examples/portraits/face.png')), read(firstPortrait()));
+});
+
+test('a linked example directory still writes the GLB in the caller directory', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'kiln-portrait-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const link = join(dir, 'linked');
+  symlinkSync(resolve('examples/portraits'), link, process.platform === 'win32' ? 'junction' : 'dir');
+  execFileSync(process.execPath, [join(link, 'pair.mjs')], { cwd: dir, windowsHide: true });
+  assert.equal(readFileSync(join(dir, 'pair.glb')).toString('ascii', 0, 4), 'glTF');
 });
