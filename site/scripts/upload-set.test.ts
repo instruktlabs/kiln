@@ -69,7 +69,7 @@ describe('the R2 upload set', () => {
   });
 
   test('requires valid matching upload bases and keeps extracted archive provenance in the mirror manifest', () => {
-    for (const invalid of ['', 'relative/', 'file:///tmp/', 'https://assets.example.test', 'https://name:password@assets.example.test/', 'https://assets.example.test/?query']) {
+    for (const invalid of ['', 'relative/', 'file:' + '///tmp/', 'https://assets.example.test', 'https://name:password@assets.example.test/', 'https://assets.example.test/?query']) {
       const result = summarizeUploadSet(mirror, upload, { ...sceneInputs, base: invalid });
       expect(result.problems.join('\n')).toContain('scene-inputs: base must be an absolute HTTP(S) URL ending in /');
     }

@@ -5,26 +5,31 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Discord](https://img.shields.io/badge/Discord-Join%20the%20community-5865F2?logo=discord&logoColor=white)](https://discord.gg/fSWVbMdQXK)
 
-> [!NOTE]
-> **Greenware is Kiln’s successor.** If you liked Kiln, [try Greenware](https://github.com/instruktlabs/greenware).
-> I’ll still update Kiln, but most of my development time will go to Greenware.
+**Build and revise 3D assets with your coding agent.** Kiln runs your JavaScript locally, checks how the parts fit and exports a GLB. Keep the program to change the model later.
+
+[Play North Road](https://kilnstudio.tools/north-road/) · [Explore the five models](https://kilnstudio.tools/gallery/?made=2) · [Try the editor](https://kilnstudio.tools/kiln-2/#try)
+
+## Start with Kiln 2.0
+
+In a new folder with Node.js 22.13 or a newer supported version, run
+
+```sh
+npm install @instruktlabs/kiln
+npx kiln words
+```
+
+[Build your first asset](kiln2/README.md) or [regenerate North Road from its programs](kiln2/scenes/north-road/README.md).
+
+> [!IMPORTANT]
+> **Moving from 1.x?** Your exported GLBs still work. Kiln 2 uses a new API and cannot run 1.x programs directly. Give your agent the original source, textures and an exported model, then use the [rebuild prompt](kiln2/README.md#bring-an-asset-to-kiln-2) to recreate an editable version in a separate folder. Compare both versions and try one change before switching over.
 >
-> Kiln 2.0 is in the making. It will not run programs written for 1.x. To stay on 1.x, use `@instruktlabs/kiln@1` in your install or MCP command.
+> If you need to rebuild the original during migration, pin that workspace to `@instruktlabs/kiln@1`, including its MCP launcher.
 
-**Build and revise 3D assets with your coding agent.**
+For new projects we also recommend [Greenware](https://github.com/instruktlabs/greenware), Kiln’s successor. Kiln still receives updates.
 
-Your agent writes JavaScript using Kiln's geometry and material helpers. Kiln runs
-the program, returns rendered views and structural checks, and exports a GLB.
-Keep the editable source to refine the asset later.
+## Kiln 1.x archive
 
-Kiln runs locally through MCP, the CLI or a JavaScript/TypeScript SDK. It is free,
-open source and account-free. Your coding agent supplies the model; Kiln's tools
-do not require a separate model API key.
-
-[Documentation](https://kilnstudio.tools/docs/install/) ·
-[Gallery](https://kilnstudio.tools/gallery/) ·
-[Interactive scenes](https://kilnstudio.tools/scenes/) ·
-[Changelog](CHANGELOG.md)
+The following showcase and guides use the earlier engine. [Browse the 1.x gallery](https://kilnstudio.tools/gallery/?made=1) or [open the archived docs](https://kilnstudio.tools/docs/#legacy).
 
 ## Made with Kiln
 
@@ -103,7 +108,7 @@ allowance of 200 native requests per month. Ask in `#request-access` or message
 Joining Discord does not automatically grant hosted access. Local Kiln remains
 free, open source and account-free.
 
-## Install
+## Install Kiln 1.x
 
 Use Node.js 22 or 24 LTS and npm. See [supported versions and platforms](docs/install.md)
 for the complete compatibility range. Bun is only needed to work on Kiln itself.
@@ -112,7 +117,7 @@ for the complete compatibility range. Bun is only needed to work on Kiln itself.
 mkdir kiln-install
 cd kiln-install
 npm init -y
-npm install @instruktlabs/kiln
+npm install @instruktlabs/kiln@1
 npx --offline --no -- kiln-init ../my-assets --harness codex
 cd ../my-assets
 ```
@@ -180,7 +185,7 @@ The package installs three commands: `kiln`, `kiln-init` and `kiln-mcp`.
 For a command available throughout your terminal, install it globally:
 
 ```sh
-npm install -g @instruktlabs/kiln
+npm install -g @instruktlabs/kiln@1
 kiln discover --capabilities --json
 kiln render my-asset.kiln.js --out my-asset.glb --views sheet.png
 ```
@@ -219,7 +224,9 @@ OAuth with Google or GitHub. Vendor directory listings are not available yet.
 
 ## Work on Kiln
 
-For engine development, use the [pinned toolchain](toolchain.json):
+For 2.0, work in [kiln2/](kiln2/) and run `bun install --frozen-lockfile`, `bun run typecheck`, `bun run lint` and `bun run test` there. The root package maintains 1.x.
+
+For 1.x engine development, use the [pinned toolchain](toolchain.json):
 
 ```sh
 git clone --filter=blob:none https://github.com/instruktlabs/kiln

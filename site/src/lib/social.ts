@@ -21,6 +21,9 @@ const cards = new Map(
     foundryFloor,
     archive: existsSync(archiveIndex) ? JSON.parse(readFileSync(archiveIndex, 'utf8')) : [],
     textTo3d,
+    road: existsSync(resolve('public/north-road/road.webp'))
+      ? { src: '/north-road/road.webp', alt: 'The knight and buggy at the North Road gate' }
+      : undefined,
   }).map((card) => [card.slug, card]),
 );
 

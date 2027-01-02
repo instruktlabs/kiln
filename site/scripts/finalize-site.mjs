@@ -31,6 +31,7 @@ export function buildIndexFiles(pages, { lastmod } = {}) {
   const home = published.find((page) => page.route === '/');
   const docs = published.filter((page) => page.route.startsWith('/docs/'));
   const catalog = published.filter((page) => /^\/(?:packs|gallery|scenes)\/(?:[^/]+\/)?$/.test(page.route) && page.route !== ARCHIVE_INDEX_ROUTE);
+  const current = published.filter((page) => page.route === '/kiln-2/' || page.route === '/north-road/' || page.route.startsWith('/gallery/kiln-2/'));
   const guides = published.filter((page) => page.route === '/text-to-3d/');
   const archive = published.find((page) => page.route === ARCHIVE_INDEX_ROUTE);
   const sitemap = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${published.map((page) => {
@@ -48,7 +49,9 @@ export function buildIndexFiles(pages, { lastmod } = {}) {
     `- [Greenware](https://greenware.dev/)`,
     `- [Greenware repository](https://github.com/instruktlabs/greenware)`,
     `- [greenware on PyPI](https://pypi.org/project/greenware/)`, '',
-    '## Documentation', '', ...docs.map(link), '',
+    '## Kiln 2.0', '', ...current.map(link), ...docs.filter((page) => page.route === '/docs/kiln-2/').map(link), '',
+    'Kiln 2 cannot run 1.x source directly. Rebuild assets with your coding agent in a separate folder. For existing 1.x projects pin npm install @instruktlabs/kiln@1 and npx -y @instruktlabs/kiln@1 mcp.', '',
+    '## Documentation archive (1.x)', '', ...docs.filter((page) => page.route !== '/docs/kiln-2/').map(link), '',
     ...(guides.length ? ['## Guides', '', ...guides.map(link), ''] : []),
     '## Assets and scenes', '', ...catalog.map(link), '',
     ...(archive ? [

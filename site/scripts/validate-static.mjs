@@ -61,7 +61,7 @@ const htmlResults = [];
 for (const [route, page] of pages) {
   if (new Set(page.ids).size !== page.ids.length) add(route, 'anchors', 'Duplicate element IDs');
   // A staged scene frame is served inside a page's iframe, so it is held to what a frame needs, not to page metadata.
-  if (isGameDocument(route)) for (const message of gameDocumentErrors(page)) add(route, 'metadata', message);
+  if (isGameDocument(route)) for (const message of gameDocumentErrors(page, route)) add(route, 'metadata', message);
   else if (isEmbeddedDocument(route) || isSceneSourceDocument(route)) for (const message of embeddedDocumentErrors(page)) add(route, 'metadata', message);
   else {
     for (const [name, text, seen] of [['title', page.title, titles], ['description', page.description, descriptions]]) {

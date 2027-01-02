@@ -1,0 +1,13 @@
+---
+interface Props { legacy?: boolean }
+const { legacy = false } = Astro.props;
+---
+<aside class="not-prose my-5 border-l-4 border-ember bg-sheet px-5 py-4 text-body" aria-label="Version compatibility">
+  <strong>{legacy ? 'This guide uses Kiln 1.x.' : 'Coming from Kiln 1.x?'}</strong>
+  <a class="font-semibold text-ember underline" href="/docs/kiln-2/#bring-an-asset-to-kiln-2">Bring an asset to Kiln 2 with your agent</a>.
+  Keep your existing GLBs. Your agent can use the original source to rebuild an editable version with the new API. Kiln 2 cannot run 1.x programs directly.
+  {legacy && <p class="mt-2">To keep a 1.x workspace running, use <code>npm install @instruktlabs/kiln@1</code> and pin its MCP launcher to <code>npx -y @instruktlabs/kiln@1 mcp</code>.</p>}
+</aside>
+<style>
+  code { overflow-wrap:anywhere; }
+</style>

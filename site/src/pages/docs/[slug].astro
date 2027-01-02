@@ -1,4 +1,5 @@
 ---
+import Compatibility from "../../components/Compatibility.astro";
 import DocsMobileNav from "../../components/docs/DocsMobileNav.astro";
 import PageHeader from "../../components/PageHeader.astro";
 import { getCollection, render } from "astro:content";
@@ -31,8 +32,9 @@ const { Content, headings } = await render(entry);
     {entry.data.title}
     <DocsMobileNav slot="navigation" current={entry.id} headings={headings} />
   </PageHeader>
+  <Compatibility legacy />
   <p class="text-caption text-dim">
-    Latest published package: <a href={RELEASE_URL}>Kiln {VERSION}</a>.
+    1.x archive: <a href={RELEASE_URL}>Kiln {VERSION}</a>.
     Earlier versions below identify feature requirements or historical results.
   </p>
   <Content />

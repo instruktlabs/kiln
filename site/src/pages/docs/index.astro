@@ -13,7 +13,8 @@ const available = new Set((await getCollection("docs")).map((page) => page.id));
   description="Install Kiln, connect your coding agent, and learn the source, rendering, revision and export tools."
 >
   <PageHeader>Docs<DocsMobileNav slot="navigation" /></PageHeader>
-  <p>Latest published package: <a href={RELEASE_URL}>Kiln {VERSION}</a>.</p>
+  <h2><a href="/docs/kiln-2/">Start with Kiln 2.0 →</a></h2>
+  <p>Build a first model or <a href="/docs/kiln-2/#bring-an-asset-to-kiln-2">bring a 1.x asset to Kiln 2 with your agent</a>.</p>
   <p>
     For a new project, <a href={GREENWARE_SITE}>Greenware</a> is Kiln’s successor,
     a Python package. Kiln still receives updates. Existing Kiln workspaces can
@@ -24,6 +25,8 @@ const available = new Set((await getCollection("docs")).map((page) => page.id));
     <a class="text-link" href={GREENWARE_REPO}>GitHub <span aria-hidden="true">↗</span></a>
     <a class="text-link" href={GREENWARE_PYPI}>PyPI <span aria-hidden="true">↗</span></a>
   </nav>
+  <h2 id="legacy">Kiln 1.x archive</h2>
+  <p>These earlier guides cover <a href={RELEASE_URL}>Kiln {VERSION}</a>.</p>
   <p>
     Start with an asset workspace, then use the same source through rendering,
     revision and export. These pages are built from the engine repository’s

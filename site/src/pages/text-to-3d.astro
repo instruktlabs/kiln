@@ -1,4 +1,5 @@
 ---
+import Compatibility from "../components/Compatibility.astro";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import BaseLayout from "../layouts/BaseLayout.astro";
@@ -190,6 +191,7 @@ const questions = [
   </section>
 
   <section id="try" class="container section-space" aria-labelledby="try-heading">
+    <Compatibility legacy />
     <div class="grid gap-8 border-t border-ink pt-8 lg:grid-cols-12 lg:gap-12">
       <div class="lg:col-span-4">
         <h2 id="try-heading" class="text-subheading">Try the mech prompt.</h2>

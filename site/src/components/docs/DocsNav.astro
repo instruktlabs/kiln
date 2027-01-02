@@ -11,6 +11,8 @@ const available = new Set(docs.map((entry) => entry.id));
 ---
 
 <nav aria-label={label} class="space-y-6">
+  <a class="docs-nav-link block min-h-11 py-2 font-semibold text-ember" href="/docs/kiln-2/" aria-current={current === "kiln-2" ? "page" : undefined}>Kiln 2.0</a>
+  <p class="font-mono text-code text-dim">Kiln 1.x archive</p>
   {DOC_GROUPS.map((group) => (
     <div>
       <p class="mb-2 text-base font-semibold">{group.title}</p>

@@ -20,6 +20,7 @@ on:
       - 'scripts/poster-download.mjs'
       - 'site/**'
       - 'scenes/**'
+      - 'kiln2/**'
       - 'docs/**'
       - 'skills/**'
       - 'bun.lock'
@@ -38,6 +39,7 @@ on:
       - 'scripts/poster-download.mjs'
       - 'site/**'
       - 'scenes/**'
+      - 'kiln2/**'
       - 'docs/**'
       - 'skills/**'
       - 'bun.lock'
@@ -91,6 +93,12 @@ jobs:
 
       - name: Install the engine
         run: bun install --frozen-lockfile
+
+      - name: Prepare North Road and the Kiln 2 editor
+        working-directory: kiln2
+        run: |
+          bun install --frozen-lockfile
+          rustup target add wasm32-unknown-unknown
 
       - name: Restore the pinned archive gallery
         run: node scripts/example-archive.mjs --fetch

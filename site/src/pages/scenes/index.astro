@@ -1,4 +1,5 @@
 ---
+import NorthRoad from "../../components/NorthRoad.astro";
 import HolodeckShowcase from "../../components/HolodeckShowcase.astro";
 import PageHeader from "../../components/PageHeader.astro";
 import BaseLayout from "../../layouts/BaseLayout.astro";
@@ -64,6 +65,8 @@ const cards = [
 >
   <div class="container py-8">
     <PageHeader class="max-w-prose font-semibold">Scenes</PageHeader>
+    <div class="my-6"><NorthRoad heading="h2" /></div>
+    <h2 class="mt-10">Kiln 1.x scenes</h2>
     <SceneSelector />
     <p class="mt-6 max-w-prose text-lg">
       Scenes put individual assets into a place you can explore. They load only

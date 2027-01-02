@@ -17,7 +17,7 @@ export const PACKS_ENABLED = !['0', 'false'].includes(import.meta.env.KILN_SITE_
 export const PACKAGE_TARBALL = `instruktlabs-kiln-${VERSION}.tgz`;
 export const RELEASE_URL = `${REPO}/releases/tag/${RELEASE_TAG}`;
 export const PACKAGE_DOWNLOAD_URL = `${REPO}/releases/download/${RELEASE_TAG}/${PACKAGE_TARBALL}`;
-export const INSTALL_COMMAND = 'npm install @instruktlabs/kiln';
+export const INSTALL_COMMAND = 'npm install @instruktlabs/kiln@1';
 export const WORKSPACE_COMMAND = 'npx --offline --no -- kiln-init ../my-assets --harness opencode';
 export const HARNESSES = [
   'claude',
