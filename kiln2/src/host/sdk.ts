@@ -7,8 +7,8 @@ import { buildArtifact } from './artifact.js';
 import { save as revision } from './save.js';
 
 export async function build(job: Job) {
-  const { fileBytes: glb, report } = await buildArtifact(job);
-  return { glb, report };
+  const { fileBytes: glb, report, record, preview } = await buildArtifact(job);
+  return { glb, report, record, preview };
 }
 export async function look(glb: Uint8Array, view: View = {}, seconds = 0) {
   return (await inspectPicture(glb, seconds, 960, 540, view)).png;

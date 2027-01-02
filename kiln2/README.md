@@ -48,7 +48,9 @@ node kiln.mjs doctor
 
 Open your agent in `assets`. Ask it to make a lantern with a hinged handle, show the handle raised and lowered and save the result. Check the folder printed by Kiln. Existing project settings and edited instructions stay in place. Review any files listed as **Keep**. Use `--skills --check` with `new` to preview updates to managed skills.
 
-If you configure MCP directly, launch `npx -y @instruktlabs/kiln@2 mcp` in your asset folder. The three tools are `kiln_words`, `kiln_build` and `kiln_save`. A direct connection also serves the eight skills over MCP. The local launcher uses the workspace copies.
+If you configure MCP directly, launch `npx -y @instruktlabs/kiln@2 mcp` in your asset folder. To check that your agent can see pictures, run `node kiln.mjs doctor --eyes` and ask it to read the four digits in the image.
+
+The three tools are `kiln_words`, `kiln_build` and `kiln_save`. A direct connection also serves the eight skills over MCP. The local launcher uses the workspace copies.
 
 ## Bring an asset to Kiln 2
 
@@ -56,7 +58,15 @@ A good first port is a model you know well, with a dimension you can change or a
 
 > Rebuild this asset as an editable Kiln 2 program in a separate folder. Read the old program for dimensions, named parts, materials, and moving joints. Use the Kiln 2 authoring skill and check the available functions with `kiln words`. Preserve the important parameters. Build it, inspect the GLB from the same angles as the original and test any animations and attachment points. Show me both versions and list any differences before replacing anything. Leave my 1.x files untouched.
 
-Place a copy of your old GLB in the new workspace. Run `node kiln.mjs view` and open the printed local address. Switch between the original and your rebuilt revision in the list. Check both from the same angle. The viewer reads self-contained GLBs, follows new builds and shuts down after five minutes without a visitor.
+For a direct comparison, put a copy of your old GLB in the new workspace as `original.glb`. If the new program is `post.js`, run
+
+```sh
+node kiln.mjs look post.js --against original.glb
+```
+
+Open `.kiln/post/compare.png`. Kiln draws the old model on the left and the rebuild on the right with the same camera and scale. The pixel count compares that CPU view only. Rotate the models, check the materials in the target renderer and play the clips. For files with unsupported textures or compression, use your destination viewer. After your first save you can compare another edit with `--against last` or choose an earlier save with `--against 1`.
+
+For an interactive inspection, run `node kiln.mjs view` and open the printed local address. Switch between the original and your rebuilt revision in the list. Check both from the same angle. The viewer reads self-contained GLBs, follows new builds and shuts down after five minutes without a visitor.
 
 For example, a 1.x post may place its metal cap at a fixed height. In the 2.0 example above, `bottom: wood.top` keeps the cap attached as the wood changes height. A 1.2 m post with a 4 cm cap should measure 1.24 m. Try `--sizes height=1.6` and check for 1.64 m.
 
@@ -83,3 +93,9 @@ node kiln.mjs export post.js --close 2 --levels 4 --small
 ```
 
 The four levels target 2, 8, 24 and 80 metres. Simple boxes retain their shape at every level. Inspect the copies in `export/` in your destination. A packed copy can require `EXT_meshopt_compression`. For an existing self-contained GLB with one uncompressed buffer, use `node kiln.mjs export model.glb --small`. This keeps the original intact. Compression savings depend on the contents of the file.
+
+## Explore the examples
+
+The package includes editable programs in `examples/`. Start with the farm gate or sea chest for a moving joint, the pony for a continuous surface, or `castle/house.js` for an interior. The knight, buggy and oak show how those techniques scale up. The castle kit and crowd programs supply the town and its people.
+
+To regenerate North Road, use the [scene build instructions](https://github.com/instruktlabs/kiln/blob/main/kiln2/scenes/north-road/README.md) in the source repository. The scene uses the built 2.0 SDK. Its controls, rendering code and picture inputs live in the repository.

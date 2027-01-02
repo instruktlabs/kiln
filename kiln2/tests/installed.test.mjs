@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -38,7 +39,14 @@ test('a standalone distribution builds the README sample and helps an existing 1
   const bytes = readFileSync(join(cwd, '.kiln/post/post.glb'));
   const sdk = await import(pathToFileURL(join(root, pkg.exports['.'].import)));
   const job = { entry: 'post.js', files: { 'post.js': sample }, draft: true, sizes: { height: 1.6 } };
-  const { glb, report } = await sdk.build(job);
+  const { glb, report, record, preview } = await sdk.build(job);
+  assert.ok(record?.shapes?.length, 'the package exposes the scene record');
+  const doc = JSON.parse(bytes.subarray(20, 20 + bytes.readUInt32LE(12)).toString());
+  assert.equal(
+    createHash('sha256').update(JSON.stringify(record)).digest('hex'),
+    doc.asset.extras.recordSHA256,
+  );
+  assert.equal(Buffer.from(preview).subarray(1, 4).toString(), 'PNG');
   assert.deepEqual(Buffer.from(glb), bytes);
   assert.equal(report.fit.faults.length, 0);
   assert.deepEqual(Array.from((await sdk.look(glb)).slice(1, 4)), [80, 78, 71]);

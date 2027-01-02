@@ -1,4 +1,5 @@
 import { Matrix4, Quaternion, Vector3 } from 'three';
+import { need } from '../need.js';
 import type { RecordData } from '../record/data.js';
 import { rotate, solve } from './solve.js';
 
@@ -37,7 +38,7 @@ export function mechanismClips(r: RecordData): Clip[] {
           let a = parent;
           while (a >= 0 && !delta.has(a)) a = r.things[a].parent;
           const above = rest[parent].clone();
-          if (a >= 0) above.premultiply(delta.get(a)!);
+          if (a >= 0) above.premultiply(need(delta.get(a), 'parent transform'));
           local.premultiply(above.invert());
         }
         const q = new Quaternion().setFromRotationMatrix(local).normalize();

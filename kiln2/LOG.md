@@ -11,3 +11,15 @@ The isolated page and Node hosts now build the same six test assets, including a
 ## Stage 2 in progress
 
 Painted boxes have separate face charts at a common scale, tangent-space relief and roughness and metal maps. A diagonal paint boundary exposed a difference between browser and Node polar angles. Both painted fixtures now give identical GLBs in Chrome and the four tested Node versions. The first cost report reads both programs and existing GLBs. The package passed 85 tests. Next measure simplified versions at increasing distances.
+
+## Stage 3 in progress
+
+A clean North Road build now regenerates five gallery subjects and the scene from 2.0 programs. The knight has ten clips. The gallery downloads range from 2.4 to 10.4 MB. Clothing contacts and full motion review remain open.
+
+## Stage 4 in progress
+
+The CLI, SDK and three MCP tools share the model builder. The standalone editor builds the gate without a server. Eight workspace skills and thirteen author chapters ship together. All 223 engine tests passed with the hardware checks enabled. Next compare edits and outputs for all seven browser examples.
+
+## Release preparation
+
+The 2.0.0 package targets latest. The release workflow checks three independent installation receipts against one candidate. The earlier archive passed the Windows and Linux offline tests. Requalify the final archive and complete the independent reviews before publication.

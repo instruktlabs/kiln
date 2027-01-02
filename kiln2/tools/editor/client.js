@@ -1,8 +1,11 @@
 // The page SDK owns linking, execution isolation, fit checks and rendering.
-export function mount(engine, originals) {
+export function mount(engine, projects) {
   const element = (id) => document.getElementById(id);
   const code = element('code');
   const file = element('file');
+  const project = element('project');
+  const edits = new Map();
+  for (const [key, { label }] of Object.entries(projects)) project.add(new Option(label, key));
   const build = element('build');
   const reset = element('reset');
   const view = element('view');
@@ -16,14 +19,14 @@ export function mount(engine, originals) {
   placeholder.replaceWith(download);
   const preview = document.createElement('img');
   preview.id = 'preview';
-  preview.alt = 'The gate rendered from your JavaScript';
+  preview.alt = 'Model rendered from your JavaScript';
   element('placeholder').before(preview);
   const directions = {
     perspective: [0.4, 0.3, 1],
     front: [0, 0, 1],
     overhead: [0, 1, 0],
   };
-  const files = { ...originals };
+  let files;
   let revision = 0;
   let drawing = 0;
   let current;
@@ -66,7 +69,15 @@ export function mount(engine, originals) {
       preview.src = URL.createObjectURL(new Blob([png], { type: 'image/png' }));
       const faults = report.fit.faults;
       if (faults.length) tell('error', report.fit.summary);
-      else tell('ok', 'Built locally. No fit problems found.');
+      else
+        tell(
+          'ok',
+          'Built locally. ' +
+            report.shapes +
+            ' shapes. ' +
+            (glb.byteLength / 1000000).toFixed(2) +
+            ' MB. No fit problems found.',
+        );
     } catch (error) {
       if (request !== drawing) return;
       release(preview, 'src');
@@ -77,13 +88,13 @@ export function mount(engine, originals) {
 
   async function compile() {
     if (build.disabled) return;
-    invalidate('Building the gate…');
+    invalidate('Building the model…');
     const request = revision;
-    build.disabled = reset.disabled = true;
+    project.disabled = build.disabled = reset.disabled = true;
     tell('busy', 'Building locally…');
     try {
       const result = await engine.build({
-        entry: 'gate.js',
+        entry: project.value + '.js',
         files: { ...files },
         draft: false,
       });
@@ -95,7 +106,7 @@ export function mount(engine, originals) {
       if (!result.report.fit.faults.length) {
         const blob = new Blob([result.glb], { type: 'model/gltf-binary' });
         download.href = URL.createObjectURL(blob);
-        download.download = 'gate.glb';
+        download.download = project.value + '.glb';
         download.removeAttribute('aria-disabled');
       }
     } catch (error) {
@@ -103,7 +114,7 @@ export function mount(engine, originals) {
       invalidate('Edit the source and rebuild');
       tell('error', error.message);
     } finally {
-      build.disabled = reset.disabled = false;
+      project.disabled = build.disabled = reset.disabled = false;
     }
   }
 
@@ -113,9 +124,16 @@ export function mount(engine, originals) {
     code.scrollTop = 0;
   }
 
-  function restart() {
-    Object.assign(files, originals);
-    file.value = 'gate.js';
+  function restart(resetSource = false) {
+    const key = project.value;
+    const { files: originals, hint } = projects[key];
+    if (resetSource || !edits.has(key)) edits.set(key, { ...originals });
+    files = edits.get(key);
+    file.replaceChildren();
+    for (const name of Object.keys(files)) file.add(new Option(name, name));
+    file.value = key + '.js';
+    element('hint').textContent = hint + ' All dimensions are in metres.';
+    pose.parentElement.hidden = !['gate', 'chest', 'knight', 'buggy'].includes(key);
     selectFile();
     view.value = 'perspective';
     pose.value = '0';
@@ -123,7 +141,7 @@ export function mount(engine, originals) {
     compile();
   }
 
-  for (const name of Object.keys(files)) file.add(new Option(name, name));
+  project.addEventListener('change', () => restart());
   file.addEventListener('change', selectFile);
   code.addEventListener('input', () => {
     files[file.value] = code.value;
@@ -136,7 +154,7 @@ export function mount(engine, originals) {
       compile();
     }
   });
-  reset.addEventListener('click', restart);
+  reset.addEventListener('click', () => restart(true));
   build.addEventListener('click', compile);
   view.addEventListener('change', draw);
   pose.addEventListener('input', showPosition);

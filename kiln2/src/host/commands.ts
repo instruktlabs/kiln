@@ -49,6 +49,7 @@ async function costs(bytes: Uint8Array, folder?: string) {
 async function look(bytes: Uint8Array, stem: string) {
   if (!stem || stem === '.' || stem === '..') throw Error('Choose a filename for the model.');
   let pose = 0;
+  let against: string | undefined;
   const view: View = {};
   for (let i = 0; i < args.length; i++) {
     const key = args[i];
@@ -62,6 +63,10 @@ async function look(bytes: Uint8Array, stem: string) {
     }
     const v = args[++i];
     if (!v) throw Error('Missing value for ' + key);
+    if (key === '--against') {
+      against = v;
+      continue;
+    }
     if (key === '--from') {
       const xyz = v.split(',').map((x) => (x.trim() ? Number(x) : NaN));
       if (xyz.length !== 3 || !xyz.every(Number.isFinite))
@@ -74,6 +79,25 @@ async function look(bytes: Uint8Array, stem: string) {
     else if (key === '--cut' && /^[xyz]=.+$/.test(v) && Number.isFinite(+v.slice(2)))
       view.cut = { axis: v[0] as 'x' | 'y' | 'z', at: +v.slice(2) };
     else throw Error('Invalid ' + key + ' ' + v);
+  }
+  if (against) {
+    const { compare } = await import('./compare.js');
+    const result = await compare(bytes, stem, against, pose, view);
+    log({ against, view, pose, ...result });
+    console.log(
+      'CPU comparison at ' +
+        result.path +
+        '. ' +
+        against +
+        ' on the left and ' +
+        stem +
+        ' on the right. ' +
+        result.different +
+        ' of ' +
+        result.total +
+        ' pixels differ.',
+    );
+    return;
   }
   const { png, renderer, reason } = await inspectPicture(bytes, pose, 960, 540, view);
   const folder = join('.kiln', stem);
@@ -93,6 +117,12 @@ export async function main() {
     const { setup, doctor } = await import('./workspace.js');
     if (command === 'new' && (!name || name.startsWith('--')))
       throw Error('Use new folder [--agent claude,codex] [--check] [--tools] [--skills]');
+    if (command === 'doctor' && name) {
+      if (name !== '--eyes' || args.length) throw Error('Use doctor or doctor --eyes.');
+      const { eyes } = await import('./compare.js');
+      console.log(doctor() + '\n' + eyes());
+      return;
+    }
     console.log(command === 'new' ? setup(name, args) : doctor());
     return;
   }

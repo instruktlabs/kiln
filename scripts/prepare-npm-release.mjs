@@ -77,7 +77,8 @@ export function releaseMetadataProblems(metadata, target) {
   require(['verify', 'stage'].includes(target.mode), 'Mode must be verify or stage');
   const { run = {}, jobs = [], artifacts = [], environment } = metadata;
   require(String(run.id) === target.runId, 'CI run ID mismatch');
-  require(run.path === '.github/workflows/ci.yml', 'Source must be the CI workflow');
+  const policy = profileFor(target.profile);
+  require(run.path === policy.workflow, 'Source must be the CI workflow');
   require(run.event === 'push' && run.head_branch === 'main', 'Source must be a main push');
   require(run.head_sha === target.commit, 'CI commit differs from the release checkout');
   require(run.status === 'completed' &&
@@ -85,14 +86,14 @@ export function releaseMetadataProblems(metadata, target) {
   for (const field of ['repository', 'head_repository'])
     require(run[field]?.id === RELEASE_REPOSITORY_ID &&
       run[field]?.full_name === RELEASE_REPOSITORY, 'CI repository identity mismatch');
-  for (const name of RELEASE_JOBS) {
+  for (const name of policy.jobs) {
     const matching = jobs.filter((job) => job.name === name);
     require(matching.length === 1, `Missing or duplicate CI job: ${name}`);
   }
   require(jobs.every(
     (job) => job.status === 'completed' && job.conclusion === 'success',
   ), 'Every CI job must pass; skipped jobs are not qualification');
-  for (const name of RELEASE_ARTIFACTS) {
+  for (const name of policy.artifacts) {
     const matching = artifacts.filter((artifact) => artifact.name === name);
     require(matching.length === 1, `Missing or duplicate artifact: ${name}`);
     const artifact = matching[0];
@@ -124,18 +125,57 @@ export function releaseMetadataProblems(metadata, target) {
 const sha = (bytes) => createHash('sha256').update(bytes).digest('hex');
 const json = async (path) => JSON.parse(await readFile(path, 'utf8'));
 
-export async function verifyReleaseArtifacts(directory, { manifest, toolchain, digest }) {
-  assert.equal(manifest.name, '@instruktlabs/kiln', 'Wrong release package');
-  assert.match(
-    manifest.version,
-    /^1\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-rc\.(?:0|[1-9]\d*))?$/,
-    'Expected a v1 release version',
-  );
-  assert.notEqual(manifest.private, true, 'Private packages cannot be staged');
-  assert.deepEqual(manifest.publishConfig, { access: 'public', provenance: true });
-  assert.equal(manifest.repository?.url, 'git+https://github.com/instruktlabs/kiln.git');
+const kiln2 = {
+  workflow: '.github/workflows/kiln2.yml',
+  jobs: ['Kiln 2 package', 'Kiln 2 install (Windows)', 'Kiln 2 install (macOS)'],
+  artifacts: ['kiln2-candidate', 'kiln2-win32', 'kiln2-darwin'],
+};
+function profileFor(profile) {
+  if (profile === 'kiln2') return kiln2;
+  assert.equal(profile, undefined, 'Unknown release profile');
+  return { workflow: '.github/workflows/ci.yml', jobs: RELEASE_JOBS, artifacts: RELEASE_ARTIFACTS };
+}
+
+async function verifyKilnTwo(directory, { manifest, digest, toolchain }) {
+  assert.equal(manifest.version, '2.0.0', 'Expected the approved 2.0.0 release version');
+  assert.equal(manifest.repository.directory, 'kiln2');
+  assert.deepEqual(manifest.publishConfig, { access: 'public', provenance: true, tag: 'latest' });
+  const { tarball, bytes } = await verifyTarball(directory, kiln2.artifacts[0], manifest, digest);
+  assert.ok(bytes > 0 && bytes <= 5000000);
+  const receipts = [];
+  let glb;
+  for (const [i, platform] of ['linux', 'win32', 'darwin'].entries()) {
+    const artifact = kiln2.artifacts[i];
+    const contents = await readFile(join(directory, artifact, 'install.json'));
+    const receipt = JSON.parse(contents);
+    assert.equal(receipt.platform, platform);
+    assert.equal(receipt.version, manifest.version);
+    assert.equal(receipt.name, manifest.name);
+    assert.equal(receipt.node, `v${toolchain.node}`);
+    assert.equal(receipt.npm, toolchain.npm);
+    assert.equal(receipt.archive, digest);
+    assert.equal(receipt.bytes, bytes);
+    assert.equal(receipt.connections, 0);
+    assert.ok(Number.isSafeInteger(receipt.sentinel) && receipt.sentinel > 0);
+    assert.match(receipt.glb, /^[a-f0-9]{64}$/);
+    glb ??= receipt.glb;
+    assert.equal(receipt.glb, glb, 'The saved models differ');
+    receipts.push({ artifact, sha256: sha(contents) });
+  }
+  return {
+    name: manifest.name,
+    version: manifest.version,
+    tarball,
+    digest,
+    tag: 'latest',
+    glb,
+    receipts,
+  };
+}
+
+async function verifyTarball(directory, artifact, manifest, digest) {
   assert.match(digest, /^[a-f0-9]{64}$/, 'Expected archive SHA-256');
-  const candidate = join(directory, 'node-package-candidate');
+  const candidate = join(directory, artifact);
   const archives = (await readdir(candidate)).filter((file) => file.endsWith('.tgz'));
   assert.deepEqual(
     archives,
@@ -143,7 +183,8 @@ export async function verifyReleaseArtifacts(directory, { manifest, toolchain, d
     'Expected exactly one versioned archive',
   );
   const tarball = join(candidate, archives[0]);
-  assert.equal(sha(await readFile(tarball)), digest, 'Candidate archive digest mismatch');
+  const archive = await readFile(tarball);
+  assert.equal(sha(archive), digest, 'Candidate archive digest mismatch');
   // Read one member without extracting or executing anything from the archive.
   const packedManifest = JSON.parse(
     execFileSync('tar', ['-xOf', tarball, 'package/package.json'], {
@@ -154,6 +195,22 @@ export async function verifyReleaseArtifacts(directory, { manifest, toolchain, d
     }),
   );
   assert.deepEqual(packedManifest, manifest, 'Packed manifest differs from the release checkout');
+  return { tarball, bytes: archive.length };
+}
+
+export async function verifyReleaseArtifacts(directory, { manifest, toolchain, digest, profile }) {
+  assert.equal(manifest.name, '@instruktlabs/kiln', 'Wrong release package');
+  assert.notEqual(manifest.private, true, 'Private packages cannot be staged');
+  assert.equal(manifest.repository?.url, 'git+https://github.com/instruktlabs/kiln.git');
+  if (profileFor(profile) === kiln2)
+    return verifyKilnTwo(directory, { manifest, toolchain, digest });
+  assert.match(
+    manifest.version,
+    /^1\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-rc\.(?:0|[1-9]\d*))?$/,
+    'Expected a v1 release version',
+  );
+  assert.deepEqual(manifest.publishConfig, { access: 'public', provenance: true });
+  const { tarball } = await verifyTarball(directory, 'node-package-candidate', manifest, digest);
   const coreExports = Object.keys(manifest.exports).filter(
     (name) => !['./agent', './composer/agent'].includes(name),
   ).length;
@@ -240,11 +297,14 @@ function gh(args) {
 async function main() {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
   const target = {
+    profile: process.env.RELEASE_PROFILE,
     runId: process.env.CI_RUN_ID,
     commit: process.env.GITHUB_SHA,
     digest: process.env.CANDIDATE_SHA256,
     mode: process.env.RELEASE_MODE ?? 'verify',
   };
+  assert.equal(target.profile, 'kiln2', 'Use the approved Kiln 2 workflow');
+  const policy = profileFor(target.profile);
   assert.match(target.runId ?? '', /^[1-9]\d*$/, 'CI_RUN_ID must be numeric');
   assert.match(target.commit ?? '', /^[a-f0-9]{40}$/, 'GITHUB_SHA must be a commit SHA');
   assert.match(target.digest ?? '', /^[a-f0-9]{64}$/, 'CANDIDATE_SHA256 must be an exact digest');
@@ -295,17 +355,17 @@ async function main() {
     RELEASE_REPOSITORY,
     '--dir',
     directory,
-    ...RELEASE_ARTIFACTS.flatMap((name) => ['--name', name]),
+    ...policy.artifacts.flatMap((name) => ['--name', name]),
   ]);
   const result = await verifyReleaseArtifacts(directory, {
     ...target,
-    manifest: await json(join(root, 'package.json')),
+    manifest: await json(join(root, 'kiln2', 'package.json')),
     toolchain: await json(join(root, 'toolchain.json')),
   });
   const report = join(output, 'review.json');
   await writeFile(
     report,
-    `${JSON.stringify({ status: 'verified', ...target, ...result, artifactIds: metadata.artifacts.filter((artifact) => RELEASE_ARTIFACTS.includes(artifact.name)).map(({ name, id }) => ({ name, id })) }, null, 2)}\n`,
+    `${JSON.stringify({ status: 'verified', ...target, ...result, artifactIds: metadata.artifacts.filter((artifact) => policy.artifacts.includes(artifact.name)).map(({ name, id }) => ({ name, id })) }, null, 2)}\n`,
   );
   if (process.env.GITHUB_OUTPUT)
     await appendFile(

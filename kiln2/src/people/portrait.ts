@@ -1,20 +1,5 @@
 // A man's head as a field. Millimetres; x across, y up from the pupils, z forward from the ear canals. Written for one half and mirrored.
-import {
-  bell,
-  clamp,
-  egg,
-  graph,
-  line,
-  mix,
-  pinned,
-  roof,
-  smax,
-  smin,
-  step,
-  through,
-  tube,
-  turn,
-} from './cranial.js';
+import { bell, clamp, egg, graph, line, mix, pinned, roof, smax, smin, step, tube } from './cranial.js';
 
 /** Places the skin goes through, without the nose and the lips, which lie on top. From measured mean sizes of men's heads. */
 const PLACES = [
@@ -299,7 +284,7 @@ export function sculpt() {
     ],
     { n: 8 },
   ); // the edge of the cheek bone that the nose stands on
-  const under = (x: number, y: number, z: number) => -40.5 - y; // the ridge and its sides end here; the tip, the strip and the wings hang below
+  const under = (_x: number, y: number, _z: number) => -40.5 - y; // the ridge and its sides end here; the tip, the strip and the wings hang below
   const dome = egg([2.6, -37.7, 108.9], [4.6, 7.4, 8.6]); // one of the two domes of the tip; a shallow dip stays between them
   const wingTop = tube(
       [

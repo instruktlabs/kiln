@@ -22,5 +22,12 @@ Run `words box` to inspect a signature. Use `build bench.js` for a draft. Open t
 - For pivots, travel and clearance, read [Moving parts](references/moving.md).
 - For artifacts and visual diagnosis, read [Inspect a build](references/looking.md).
 - For parameters, variants and stable repetition, read [Size changes](references/sizes.md).
+- [People and poses](references/people.md)
+- [Fit clothing and armour](references/clothes.md)
+- [Bodywork and mechanisms](references/bodywork.md)
+- [Plants and distance levels](references/plants.md)
+- [Buildings and walkable space](references/buildings.md)
+- [Deliver an editable model](references/delivery.md)
+- [Work from reference photos](references/photos.md)
 
 Report the program path, preview, sizes actually tested and any visible or measured faults. Keep destination-specific budgets with the destination. A successful file check leaves appearance, recognisability and suitability for the intended use to be reviewed.

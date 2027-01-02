@@ -2,6 +2,7 @@ import { Box3, BufferGeometry, Float32BufferAttribute, Vector3 } from 'three';
 import { type Point, vec } from '../forms/cover.js';
 import { lerp as mix } from '../forms/curve.js';
 import type { Field } from '../forms/field.js';
+import { need } from '../need.js';
 import { smoothstep } from '../surface/grain.js';
 import { surface } from './surface.js';
 
@@ -78,7 +79,7 @@ export function garment(
     [() => false, () => false, () => false],
   );
   const p = g.getAttribute('position'),
-    index = g.index!;
+    index = need(g.index, 'clothing indices');
   // Remove planar end caps. Roll the open edges in by the fabric thickness.
   const out: number[] = [],
     edges = new Map<number, [number, number]>(),
@@ -126,7 +127,7 @@ export function garment(
         ids.set(i, vertices.length / 3);
         vertices.push(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]);
       }
-      return ids.get(i)!;
+      return need(ids.get(i), 'cloth vertex');
     }),
   );
   g.deleteAttribute('normal');

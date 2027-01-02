@@ -421,3 +421,83 @@ test.each(['digest', 'version', 'receipt', 'missing', 'types', 'image'])(
     await expect(verifyReleaseArtifacts(data.root, data.target)).rejects.toThrow();
   },
 );
+
+const kilnTwoJobs = ['Kiln 2 package', 'Kiln 2 install (Windows)', 'Kiln 2 install (macOS)'];
+const kilnTwoArtifacts = ['kiln2-candidate', 'kiln2-win32', 'kiln2-darwin'];
+
+test('the stable release requires a separate workflow and all three offline installations', async () => {
+  const ci = Bun.YAML.parse(
+    await readFile(new URL('../.github/workflows/kiln2.yml', import.meta.url), 'utf8'),
+  );
+  expect(Object.values(ci.jobs).map((j) => j.name)).toEqual(kilnTwoJobs);
+  const release = Bun.YAML.parse(
+    await readFile(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8'),
+  );
+  expect(release.env.RELEASE_PROFILE).toBe('kiln2');
+  const data = metadata(),
+    profile = { ...target, profile: 'kiln2' };
+  expect(releaseMetadataProblems(data, profile).length).toBeGreaterThan(0);
+  data.run.path = '.github/workflows/kiln2.yml';
+  data.jobs = kilnTwoJobs.map((name) => ({ ...data.jobs[0], name }));
+  data.artifacts = kilnTwoArtifacts.map((name) => ({ ...data.artifacts[0], name }));
+  expect(releaseMetadataProblems(data, profile)).toEqual([]);
+  data.artifacts.pop();
+  expect(releaseMetadataProblems(data, profile).length).toBeGreaterThan(0);
+});
+
+test('only the reviewed 2.0.0 bytes with matching saved GLBs qualify for latest', async () => {
+  const data = await fixture('2.0.0');
+  const { root } = data;
+  const manifest = JSON.parse(
+    await readFile(new URL('../kiln2/package.json', import.meta.url), 'utf8'),
+  );
+  const candidate = join(root, kilnTwoArtifacts[0]);
+  await mkdir(candidate);
+  await writeFile(join(root, 'package/package.json'), JSON.stringify(manifest));
+  const tarball = join(candidate, 'instruktlabs-kiln-2.0.0.tgz');
+  execFileSync('tar', ['-czf', tarball, '-C', root, 'package/package.json'], { windowsHide: true });
+  const bytes = await readFile(tarball),
+    digest = sha(bytes);
+  const options = { ...data.target, profile: 'kiln2', manifest, digest };
+  const receipt = {
+    name: manifest.name,
+    version: '2.0.0',
+    node: 'v22.23.4',
+    npm: '12.2.0',
+    bytes: bytes.length,
+    archive: digest,
+    glb: 'c'.repeat(64),
+    connections: 0,
+    sentinel: 1,
+  };
+  for (const [i, platform] of ['linux', 'win32', 'darwin'].entries()) {
+    const dir = join(root, kilnTwoArtifacts[i]);
+    await mkdir(dir, { recursive: true });
+    await writeFile(join(dir, 'install.json'), JSON.stringify({ ...receipt, platform }));
+  }
+  expect(await verifyReleaseArtifacts(root, options)).toMatchObject({
+    tag: 'latest',
+    version: '2.0.0',
+    tarball,
+    digest,
+  });
+  for (const version of ['2.0.0-preview.1', '1.10.2', '2.0.1'])
+    await expect(
+      verifyReleaseArtifacts(root, { ...options, manifest: { ...manifest, version } }),
+    ).rejects.toThrow('release version');
+  for (const change of [
+    { archive: '0'.repeat(64) },
+    { platform: 'linux' },
+    { connections: 1 },
+    { glb: 'd'.repeat(64) },
+    { sentinel: 0 },
+    { bytes: 1 },
+    { npm: '11.0.0' },
+  ]) {
+    await writeFile(
+      join(root, 'kiln2-win32/install.json'),
+      JSON.stringify({ ...receipt, platform: 'win32', ...change }),
+    );
+    await expect(verifyReleaseArtifacts(root, options)).rejects.toThrow();
+  }
+});

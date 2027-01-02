@@ -6,12 +6,36 @@ import { build } from 'esbuild-wasm';
 const root = fileURLToPath(new URL('../', import.meta.url));
 const read = (file) => readFile(join(root, file), 'utf8');
 
-/** Package the public browser SDK and an editable copy of the gate as a standalone page. */
-export async function editorPage() {
-  const files = {};
-  for (const file of ['gate.js', 'post.js', 'materials.js']) {
-    files[file] = await read(`examples/gate/${file}`);
+/** Bundle only the files reachable from each entry. Source remains editable offline. */
+export async function projects() {
+  const names = {
+    gate: ['Farm gate', 'Change width from 3.2 to 1.6 and check the hinge.'],
+    chest: ['Sea chest', 'Try a wider chest and open the lid.'],
+    pony: ['Pony', 'Change the coat colour or move the ears.'],
+    house: ['Town house', 'Edit the quilt colour and inspect the interior from above.'],
+    knight: ['Knight', 'Change the age or sword dimensions. Detailed models may take a minute.'],
+    buggy: ['Dune buggy', 'Change the track width and check the wheel clearance.'],
+    oak: ['Oak', 'Try another seed and compare the shape of the crown.'],
+  };
+  const result = {};
+  for (const [key, [label, hint]] of Object.entries(names)) {
+    const folder = key === 'house' ? 'castle' : key,
+      files = {};
+    async function visit(name) {
+      if (Object.hasOwn(files, name)) return;
+      if (!/^[a-z0-9_-]+\.js$/.test(name)) throw Error('Unexpected example filename ' + name);
+      const source = await read('examples/' + folder + '/' + name);
+      files[name] = source;
+      for (const [, file] of source.matchAll(/from ['"]\.\/([^'"]+)['"]/g)) await visit(file);
+    }
+    await visit(key + '.js');
+    result[key] = { files, label, hint };
   }
+  return result;
+}
+
+export async function editorPage() {
+  const files = await projects();
   const result = await build({
     absWorkingDir: root,
     stdin: {

@@ -31,10 +31,11 @@ export function words(name?: string) {
     return Object.entries(catalog)
       .map(([key, names]) => `${key}\n  ${names.join(' ')}`)
       .join('\n');
-  const chapter = Object.values(catalog).some((keys) => keys.includes(name))
-    ? undefined
-    : skills().get('kiln-author/references/' + name + '.md');
-  if (chapter) return chapter;
+  const chapterFile = /^[a-z]+$/.test(name)
+    ? new URL('../../skills/kiln-author/references/' + name + '.md', import.meta.url)
+    : undefined;
+  const chapter = chapterFile && existsSync(chapterFile) ? readFileSync(chapterFile, 'utf8') : undefined;
+  if (chapter && !Object.values(catalog).some((keys) => keys.includes(name))) return chapter;
   if (name.includes(' ')) {
     const tokens = name.toLowerCase().match(/[a-z]{3,}/g) ?? [];
     const matches = Array.from(skills())
@@ -62,7 +63,7 @@ export function words(name?: string) {
           part.startsWith(`function ${name}<`) ||
           part.startsWith(`class ${name} `),
       );
-    return `${pkg}\n${line?.trim() ?? name}`;
+    return `${pkg}\n${line?.trim() ?? name}${chapter ? '\n\n' + chapter : ''}`;
   }
   throw Error(`Unknown word ${name}.${suggest(name, Object.values(catalog).flat())}`);
 }

@@ -105,9 +105,10 @@ export async function picture(
   width = 960,
   height = 540,
   view: View = {},
+  frame?: Box3,
 ) {
   const scene = await loadModel(bytes, seconds);
-  const bounds = new Box3().setFromObject(scene, true),
+  const bounds = frame ?? new Box3().setFromObject(scene, true),
     center = bounds.getCenter(new Vector3());
   if (bounds.isEmpty()) throw Error('No visible geometry.');
   const eye = new Vector3(...(view.from ?? ([0.36, 0.29, 1] as const))).normalize();
