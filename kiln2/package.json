@@ -1,6 +1,6 @@
 {
   "name": "@instruktlabs/kiln",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "license": "MIT",
   "type": "module",
   "description": "Build editable 3D assets in JavaScript and save them as GLBs.",

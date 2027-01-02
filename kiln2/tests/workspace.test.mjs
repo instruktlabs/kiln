@@ -33,7 +33,7 @@ test('setup plans without writing, installs both sets of instructions and leaves
   run(cwd, ...args);
   const read = (f) => readFileSync(join(path, f), 'utf8');
   const pkg = JSON.parse(read('package.json'));
-  assert.equal(pkg.dependencies['@instruktlabs/kiln'], '2.0.0');
+  assert.equal(pkg.dependencies['@instruktlabs/kiln'], '2.0.1');
   assert.equal(pkg.optionalDependencies.webgpu, '0.6.2');
   assert.match(read('jsconfig.json'), /words\/people/);
   assert.match(read('.mcp.json'), /kiln.mjs/);
@@ -70,7 +70,7 @@ test('legacy project stays untouched and an existing config stays intact', (t) =
 test('doctor reports the active version, engine and optional packages without installation', (t) => {
   const cwd = sandbox(t);
   const text = run(cwd, 'doctor');
-  for (const part of ['Kiln 2.0.0', cwd, process.version, 'webgpu', 'sharp', '@techstark/opencv-js'])
+  for (const part of ['Kiln 2.0.1', cwd, process.version, 'webgpu', 'sharp', '@techstark/opencv-js'])
     assert.ok(text.includes(part), part);
   assert.ok(!existsSync(join(cwd, 'node_modules')));
 });
@@ -96,6 +96,7 @@ test('every installed author chapter is available to a workspace through words',
     'people',
     'photos',
     'plants',
+    'portraits',
     'sizes',
     'soft',
     'solid',

@@ -44,7 +44,7 @@ test('stdio lists three tools, serves skills with hashes and builds the same GLB
   timeout: 20000,
 }, async (t) => {
   const { dir, hello, call, tool } = await client(t);
-  assert.equal(hello.serverInfo.version, '2.0.0');
+  assert.equal(hello.serverInfo.version, '2.0.1');
   assert.deepEqual((await call('tools/list')).tools.map((x) => x.name).sort(), [
     'kiln_build',
     'kiln_save',
@@ -58,6 +58,12 @@ test('stdio lists three tools, serves skills with hashes and builds the same GLB
   const { skill } = await call('skills/get', { uri });
   assert.ok(skill.resources.every((x) => x.digest.startsWith('sha256:')));
   assert.match((await call('resources/read', { uri })).contents[0].text, /Build a model/);
+  const chapter = skill.resources.find((x) => x.uri.endsWith('/references/portraits.md'));
+  assert.ok(chapter);
+  const text = (await call('resources/read', { uri: chapter.uri })).contents[0].text;
+  assert.match(text, /hairline/);
+  assert.ok((await tool('kiln_words', { query: 'portraits' })).content[0].text.endsWith(text));
+  assert.match((await tool('kiln_words', {})).content[0].text, /portraits/);
   const word = await tool('kiln_words', { query: 'box' });
   assert.match(word.content[0].text, /box\(bounds/);
   assert.ok(word.content[0].text.split('\n')[0].includes(dir));

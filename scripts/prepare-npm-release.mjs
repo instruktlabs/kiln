@@ -137,7 +137,7 @@ function profileFor(profile) {
 }
 
 async function verifyKilnTwo(directory, { manifest, digest, toolchain }) {
-  assert.equal(manifest.version, '2.0.0', 'Expected the approved 2.0.0 release version');
+  assert.equal(manifest.version, '2.0.1', 'Expected the approved 2.0.1 release version');
   assert.equal(manifest.repository.directory, 'kiln2');
   assert.deepEqual(manifest.publishConfig, { access: 'public', provenance: true, tag: 'latest' });
   const { tarball, bytes } = await verifyTarball(directory, kiln2.artifacts[0], manifest, digest);

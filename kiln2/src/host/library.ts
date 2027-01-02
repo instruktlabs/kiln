@@ -27,10 +27,26 @@ export function find(name: string) {
   return resolve(files[0]);
 }
 export function words(name?: string) {
-  if (!name)
-    return Object.entries(catalog)
-      .map(([key, names]) => `${key}\n  ${names.join(' ')}`)
-      .join('\n');
+  if (!name || name === 'chapters') {
+    const chapters = [
+      'Authoring chapters (words <chapter>)',
+      ...Array.from(skills())
+        .filter(([path]) => path.startsWith('kiln-author/references/'))
+        .map(
+          ([path, body]) =>
+            '  ' + basename(path, '.md') + ' — ' + body.split(/\r?\n/, 1)[0].replace(/^# /, ''),
+        )
+        .sort(),
+    ].join('\n');
+    if (name === 'chapters') return chapters;
+    return (
+      Object.entries(catalog)
+        .map(([key, names]) => `${key}\n  ${names.join(' ')}`)
+        .join('\n') +
+      '\n' +
+      chapters
+    );
+  }
   const chapterFile = /^[a-z]+$/.test(name)
     ? new URL('../../skills/kiln-author/references/' + name + '.md', import.meta.url)
     : undefined;

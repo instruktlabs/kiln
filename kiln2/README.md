@@ -52,6 +52,18 @@ If you configure MCP directly, launch `npx -y @instruktlabs/kiln@2 mcp` in your 
 
 The three tools are `kiln_words`, `kiln_build` and `kiln_save`. A direct connection also serves the eight skills over MCP. The local launcher uses the workspace copies.
 
+## Find a skill or chapter
+
+Kiln ships eight skills for setup, authoring, checking, refinement, motion, optimization, batch work and scenes. The [authoring skill](https://github.com/instruktlabs/kiln/blob/main/kiln2/skills/kiln-author/SKILL.md) links to local chapters. The installed CLI reads its own version of these files offline. Use the first command for the index, the second for a chapter and the third to search the skills by task.
+
+```sh
+npx --no -- kiln words chapters
+npx --no -- kiln words portraits
+npx --no -- kiln words "face texture"
+```
+
+In a generated workspace, use `node kiln.mjs words portraits`. Over MCP, call `kiln_words` with `{"query":"portraits"}`. A direct MCP client can also use `skills/list`, request the authoring skill URI through `skills/get`, then pass a chapter URI to `resources/read`. The workspace launcher registers skill copies with the agent and keeps the `kiln_words` tool available.
+
 ## Bring an asset to Kiln 2
 
 A good first port is a model you know well, with a dimension you can change or a joint you can move. Give your agent its 1.x program, any source textures, and a reference GLB or pictures. Keep the original project intact while you compare the two versions.
@@ -97,5 +109,17 @@ The four levels target 2, 8, 24 and 80 metres. Simple boxes retain their shape a
 ## Explore the examples
 
 The package includes editable programs in `examples/`. Start with the farm gate or sea chest for a moving joint, the pony for a continuous surface, or `castle/house.js` for an interior. The knight study, buggy and oak show how those techniques scale up. The playable North Road knight has a separate [source program and rig](https://github.com/instruktlabs/kiln/tree/main/kiln2/scenes/north-road/rider/patterns). The castle kit and crowd programs supply the town and its people.
+
+### Make a resident and a zombie
+
+With 2.0.1 installed, run this from the project folder. Choose a directory without an existing `pair.glb`.
+
+```sh
+node node_modules/@instruktlabs/kiln/examples/portraits/pair.mjs
+```
+
+Open `pair.glb` in a viewer and play **Look**. Both heads turn so you can compare their eyes, jawlines and hair. The [portrait example](https://github.com/instruktlabs/kiln/tree/main/kiln2/examples/portraits) includes one source portrait and shares the face fitting, skin detail and hair code with North Road. It uses the trusted Node SDK and works offline. To edit it, copy the `portraits` and `zombies` example folders together into your project. Keep them side by side and run `node portraits/pair.mjs` from your project folder.
+
+The [portrait chapter](https://github.com/instruktlabs/kiln/blob/main/kiln2/skills/kiln-author/references/portraits.md) explains how to fit other faces. The complete town and zombie sheets, outfits and scene controller live in the source repository.
 
 To regenerate North Road, use the [scene build instructions](https://github.com/instruktlabs/kiln/blob/main/kiln2/scenes/north-road/README.md) in the source repository. The scene uses the built 2.0 SDK. Its controls, rendering code and picture inputs live in the repository.

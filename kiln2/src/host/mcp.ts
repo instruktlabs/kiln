@@ -10,7 +10,7 @@ import { z } from 'zod';
 import { list, words } from './library.js';
 import type { Job } from './types.js';
 
-const version = '2.0.0';
+const version = '2.0.1';
 const program = z.strictObject({
   file: z.string().min(1).describe('Workspace-relative .js entry. With source, the entry filename.'),
   source: z.string().optional().describe('Inline program instead of reading from disk.'),
@@ -31,7 +31,7 @@ const registry = [
   {
     name: 'kiln_words',
     description:
-      'Find an authoring function signature, read a chapter, or ask about a task. Omit query to list names.',
+      'Find an authoring function signature, read a chapter, or ask about a task. Omit query for names and chapters. Use chapters for the reading list.',
     schema: z.strictObject({ query: z.string().optional() }),
   },
 ];

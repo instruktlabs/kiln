@@ -38,7 +38,7 @@ jobs:
       - name: Test the candidate offline and save the install receipt
         shell: bash
         run: |
-          node tools/install.mjs candidate/instruktlabs-kiln-2.0.0.tgz "$(npm root --global)/npm/bin/npm-cli.js" > candidate/install.json
+          node tools/install.mjs candidate/instruktlabs-kiln-2.0.1.tgz "$(npm root --global)/npm/bin/npm-cli.js" > candidate/install.json
           cat candidate/install.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
@@ -65,7 +65,7 @@ jobs:
       - name: Test the candidate offline and save the install receipt
         shell: bash
         run: |
-          node tools/install.mjs candidate/instruktlabs-kiln-2.0.0.tgz "$(npm root --global)/npm/bin/npm-cli.js" > candidate/install.json
+          node tools/install.mjs candidate/instruktlabs-kiln-2.0.1.tgz "$(npm root --global)/npm/bin/npm-cli.js" > candidate/install.json
           cat candidate/install.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
@@ -92,7 +92,7 @@ jobs:
       - name: Test the candidate offline and save the install receipt
         shell: bash
         run: |
-          node tools/install.mjs candidate/instruktlabs-kiln-2.0.0.tgz "$(npm root --global)/npm/bin/npm-cli.js" > candidate/install.json
+          node tools/install.mjs candidate/instruktlabs-kiln-2.0.1.tgz "$(npm root --global)/npm/bin/npm-cli.js" > candidate/install.json
           cat candidate/install.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:

@@ -29,6 +29,8 @@ npx --no -- kiln words
 
 [Set up your coding agent](kiln2/README.md#work-with-your-agent) or [build a fence post](kiln2/README.md#start-with-kiln-2). Try changing the height. The metal cap follows the top of the post because the program describes how the two parts fit together.
 
+Run `npx --no -- kiln words chapters` to browse the installed guides. Try the [portrait example](kiln2/README.md#make-a-resident-and-a-zombie) to turn one face into a town resident and a zombie.
+
 Kiln is open source and runs locally. You can use the command line, connect your agent through MCP or use the SDK.
 
 ## Bringing a 1.x asset to 2.0

@@ -2,12 +2,13 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { validateBytes } from 'gltf-validator';
 import { Color, Matrix4 } from 'three';
+import { figure } from '../examples/portraits/figure.mjs';
+import { comb, skinRGB, strands } from '../examples/portraits/finish.mjs';
 import { bind, shape } from '../examples/zombies/body.js';
 import { cut } from '../examples/zombies/builds.js';
 import { frames, walk } from '../examples/zombies/walk.js';
 import { glb } from '../lib/file/glb.js';
 import { storePixels } from '../lib/surface/pixels.js';
-import { comb, skinRGB, strands } from '../scenes/north-road/pictures/finish.mjs';
 
 const faces = [0, 9, 3];
 
@@ -55,60 +56,19 @@ export function ensemble(mesh, atlas, shades) {
       shade?.hair ?? ['34281e', '503628', '241c19'][k],
       '99642c',
     ].map((c) => new Color('#' + c).toArray());
-    const colors = [],
-      uv = [],
-      joints = [],
-      weights = [],
-      positions = [];
     if (shade)
       palette[0] = new Color(...skinRGB(shade.skin, false).map((n) => n / 255))
         .convertSRGBToLinear()
         .toArray();
-    if (atlas) palette[0] = palette[0].map((c) => Math.min(1, c * 2));
-    if (atlas) palette[4] = palette[4].map((c) => Math.min(1, c * 2));
-    for (let i = 0; i < mesh.positions.length / 3; i++) {
-      const [a, b, w] = g.weights.slice(i * 4, i * 4 + 3);
-      const [u, v, z, dye] = g.ink.slice(i * 4, i * 4 + 4);
-      for (let j = 3 * i; j < 3 * i + 3; j++)
-        positions.push(g.positions[j] + (k === 1 ? g.build[j] : 0) + (k === 1 ? 0.86 : 0.2) * g.cut[j]);
-      if (w <= 0 || a === b || w >= 1) {
-        joints.push(w >= 1 ? b : a, 0, 0, 0);
-        weights.push(1, 0, 0, 0);
-      } else {
-        joints.push(a, b, 0, 0);
-        weights.push(1 - w, w, 0, 0);
-      }
-      const portrait = z > 0.01 || (a === 3 && dye === 0),
-        coat = z < -0.01 || dye === 1;
-      colors.push(...(atlas && portrait ? [1, 1, 1] : (palette[Math.round(dye)] ?? palette[0])));
-      const hair = dye === 4,
-        skin = dye < 0.5 && !portrait;
-      const slot = portrait ? face : hair ? 0 : k;
-      const clamp = (n) => Math.min(0.985, Math.max(0.015, n));
-      // The crowd shader counts from the bottom of each sheet, glTF from the top.
-      // Keep the back of the head on the skin margin above the hairline.
-      const faceV = z > 0 ? clamp(v) : 0.985;
-      uv.push(
-        portrait || coat || hair || skin ? ((slot % 4) + clamp(u)) / 4 : 0.5,
-        portrait
-          ? (8 - Math.floor(slot / 4) - faceV) / 16
-          : coat
-            ? (12 - clamp(v)) / 16
-            : hair
-              ? (13 - clamp(v)) / 16
-              : skin
-                ? (14 - clamp(v)) / 16
-                : 0.99,
-      );
-    }
-    shapes.push({
-      positions,
-      normals: g.normals,
-      indices: mesh.indices,
-      colors,
-      ...(atlas ? { uv } : {}),
-      skin: { bones, joints, weights },
-    });
+    const tiles = {
+      columns: 4,
+      rows: 16,
+      face: (7 - Math.floor(face / 4)) * 4 + (face % 4),
+      coat: 44 + k,
+      hair: 48,
+      skin: 52 + k,
+    };
+    shapes.push(figure(g, bones, palette, k === 1, tiles, !!atlas));
     things.push({
       name: 'wayfarer_' + k,
       matrix: new Matrix4().makeTranslation(dx, 0, dz).toArray(),
