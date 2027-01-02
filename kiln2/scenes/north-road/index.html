@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>North Road · Kiln 2.0</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="license" href="./licenses.txt">
+<link rel="icon" href="data:,">
+<style>
+body{margin:0;overflow:hidden;background:#18201d;color:ivory;font:14px system-ui}
+canvas{display:block;touch-action:none}
+header,footer{position:fixed;left:0;right:0;pointer-events:none;padding:22px 3vw;text-shadow:0 2px 4px #151510}
+header{top:0;background:linear-gradient(#171b205e,transparent);display:flex;align-items:center;gap:18px}
+strong{font:24px Georgia, serif;letter-spacing:.04em}
+output{letter-spacing:.18em;font-size:11px;text-transform:uppercase}
+footer{bottom:0;background:linear-gradient(transparent,#111815ce);padding-top:60px;line-height:2}
+b{color:#ffdb99;margin-right:4px}span{white-space:nowrap;margin-right:17px}
+#capture,#mode{pointer-events:auto;display:flex;gap:12px;align-items:center;padding:9px 13px;font:500 14px system-ui;color:#fff5de;border:1px solid #fff2c658;background:#141914dc;border-radius:4px;cursor:pointer}
+#capture:hover,#capture:focus-visible,#mode:hover,#mode:focus-visible{background:#3b372b;border-color:#ebca91}
+#mode kbd{font:12px system-ui;border:1px solid #dcbc88a1;border-radius:3px;padding:1px 5px;color:#ffda96}
+#mode span{margin:0}
+@media(max-width:900px){header{gap:8px;flex-wrap:wrap}output{display:none}footer{font-size:12px;padding-bottom:10px}}
+@media(max-width:480px){strong{display:none}#capture,#mode{font-size:12px;padding:7px}header{justify-content:space-between}#mode{font-size:13px}}
+#help:empty{display:none}</style>
+<link rel="stylesheet" href="./controls.css">
+<style>
+#curtain{position:fixed;inset:0;z-index:40;color:#f3ebd6;background:#141e1b;display:grid;place-items:center;text-align:center;font-family:Georgia,serif;transition:opacity .46s}
+#curtain:before{content:"";position:absolute;inset:0;background:linear-gradient(180deg,#12191638,#0b120ecc 82%),url("./road-poster.webp") center 46%/cover;opacity:.79}
+#curtain section{position:relative;width:min(82vw,420px);text-shadow:0 1px 20px #08120c;transform:translateY(3vh)}
+#curtain h1{font:normal clamp(42px,8vw,75px)/1.05 Georgia,serif;letter-spacing:-.048em;margin:.26em 0 7vh}
+#curtain small{font:600 11px system-ui,sans-serif;letter-spacing:.34em;text-transform:uppercase;color:#ffdfa0}
+#curtain p{display:flex;justify-content:space-between;align-items:baseline;font:14px system-ui,sans-serif;margin:0 0 13px}
+#curtain em{font:italic 17px Georgia, serif;color:#ffdea5}
+#curtain progress{width:100%;height:4px;display:block;appearance:none;border:0;background:#ecdeb533;accent-color:#ebc581}
+#curtain progress::-webkit-progress-bar{background:transparent}
+#curtain progress::-webkit-progress-value{background:#ebc581;transition:width .19s}
+#curtain [hidden]{display:none}
+#stage{white-space:normal;text-align:left;overflow-wrap:anywhere}
+#curtain button{border:1px solid #ccae78;background:#15201b;color:inherit;font:16px Georgia, serif;padding:9px 22px;cursor:pointer}
+@media(prefers-reduced-motion:reduce){#curtain,#curtain progress::-webkit-progress-value{transition:none}}
+</style>
+</head>
+<body>
+<header><strong>North Road</strong><output id="state">Loading North Road</output><button type="button" id="mode" aria-keyshortcuts="V" disabled><span>Explore scene</span><kbd>V</kbd></button><button id="capture" type="button" aria-pressed="false" disabled>Capture mouse</button><label id="population">Zombies <b id="total">500</b><input aria-label="Zombies" type="range" min="0" max="5000" step="10" value="500" disabled></label><button type="button" id="fullscreen" title="Full screen" aria-label="Full screen" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path class="enter" d="M9 3H3v6m12-6h6v6M3 15v6h6m12-6v6h-6"/><path class="exit" d="M3 9h6V3m12 6h-6V3M9 21v-6H3m12 6v-6h6"/></svg></button></header>
+
+<div id="help" style="position:fixed;bottom:94px;left:50%;transform:translateX(-50%);background:#171a19ca;border-radius:4px;padding:5px;pointer-events:none;white-space:pre"></div><footer><span><b>E</b> Buggy / bridge</span><span><b>WASD</b> Move</span><span><b>Shift</b> Run</span><span><b>R</b> Draw / sheathe</span><span><b>J / K</b> Cut / slash</span><span><b>Mouse</b> Click to capture · drag to orbit</span><span><b>Wheel</b> Zoom</span><span><b>P</b> Stats</span></footer>
+
+
+<section id="curtain" aria-live="polite" aria-label="Loading North Road">
+<section><small>Kiln &nbsp; 2.0</small><h1>North Road</h1>
+<p><span id="stage">Preparing the scene</span><em id="amount">0%</em></p>
+<progress aria-label="Loading" value="0" max="100"></progress>
+<button type="button" hidden onclick="location.reload()">Retry</button></section></section>
+<script>
+const curtain=document.querySelector('#curtain')
+let failed=false
+window.loading=(label,pct)=>{
+ if(failed)return
+ const p=curtain.querySelector('progress')
+ if(pct<p.value)return
+ p.value=pct
+ document.querySelector('#stage').textContent=label
+ document.querySelector('#amount').textContent=`${Math.floor(pct)}%`
+}
+window.problem=err=>{
+ if(failed||!curtain.isConnected)return
+ failed=true
+ document.querySelector("#amount").textContent=""
+ console.error(err)
+ document.querySelector('#stage').textContent=err?.message||String(err)
+ curtain.querySelector('button').hidden=false
+ curtain.querySelector('progress').hidden=true
+}
+window.addEventListener('unhandledrejection',e=>window.problem(e.reason))
+window.arrive=()=>{
+ if(failed)return
+ window.loading('Ready',100)
+ curtain.style.opacity='0'
+ curtain.style.pointerEvents='none'
+ setTimeout(()=>curtain.remove(),500)
+}
+</script>
+<script type="module">import("./road.js").catch(window.problem)</script>
+</body>
+</html>

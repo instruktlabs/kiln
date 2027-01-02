@@ -14,7 +14,18 @@ repository retains the npm release workflow, local integrations, public hosted
 plugin metadata and generic engine qualification. A private application merge
 does not authorize a package release or public service deployment.
 
-## Qualify the candidate
+## Kiln 2.0.0
+
+The release workflow now takes its package from `kiln2/`. The project root still builds 1.x. Use the Kiln 2 workflow run ID for **Prepare npm release**. The 1.x candidate cannot satisfy this workflow.
+
+1. Review the saved asset evidence, site build and fresh installations. Check the exact commit on main in both CI and Kiln 2. Ensure all jobs pass. Keep the announcement separate until the registry serves 2.0.
+2. Download the `kiln2-candidate` archive from the successful main push in Kiln 2. Check the tarball's SHA-256 against the job output. Linux, Windows and macOS must have installed the same bytes offline and saved the same model.
+3. Select **verify** in **Prepare npm release**, supply that run ID and digest and inspect the review artifact. Confirm version 2.0.0, public access and tag `latest`. Only the owner can authorize staging. The environment and trusted publishing instructions below still apply.
+4. After owner approval and publication, check a fresh installation with the unversioned package name. Check that `@instruktlabs/kiln@1` still resolves to a 1.x release in a separate folder. Only then release the site and public getting-started changes.
+
+## Previous 1.x qualification procedure
+
+These steps document the earlier process. Future 1.x maintenance needs a separate release decision so it cannot move the default installation back to 1.x.
 
 1. Complete the release contract, consumer documentation, notices and changelog.
    Align `package.json`, `server.json`, engine metadata and the `engineVersion` pin in

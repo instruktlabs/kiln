@@ -1,0 +1,23 @@
+{
+  "root": false,
+  "formatter": {
+    "indentStyle": "space",
+    "lineWidth": 105,
+    "includes": ["**", "!scenes/north-road/pictures/inputs/*.json"]
+  },
+  "javascript": {
+    "formatter": {
+      "quoteStyle": "single"
+    }
+  },
+  "files": {
+    "includes": ["**", "!!**/dist", "!!**/lib"]
+  },
+  "linter": {
+    "rules": {
+      "correctness": {
+        "noUndeclaredVariables": "error"
+      }
+    }
+  }
+}

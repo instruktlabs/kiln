@@ -1,0 +1,6 @@
+dist/
+lib/
+*.glb
+*.tgz
+.kiln/
+saved/
