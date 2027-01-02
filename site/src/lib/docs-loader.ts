@@ -3,6 +3,7 @@ import { isAbsolute, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Loader } from 'astro/loaders';
 import { decorateDocsHtml } from './docs-html';
+import { legacyCommands } from './kiln-versions';
 import { DOC_PAGES } from './docs-navigation';
 
 export function repositoryDocs(): Loader {
@@ -17,7 +18,7 @@ export function repositoryDocs(): Loader {
         for (const [order, page] of DOC_PAGES.entries()) {
           const filePath = resolve(directory, `${page.slug}.md`);
           try {
-            const markdown = await readFile(filePath, 'utf8');
+            const markdown = legacyCommands(await readFile(filePath, 'utf8'));
             const title = /^# (.+)$/m.exec(markdown)?.[1]?.trim();
             if (!title) throw new Error(`Documentation has no H1: ${filePath}`);
             documents.push({ page, order, filePath, markdown, title });

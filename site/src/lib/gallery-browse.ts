@@ -12,6 +12,7 @@ export const galleryCategories = [
 ] as const;
 
 export interface BrowseAsset {
+  generation?: string;
   href: string;
   name: string;
   category: string;
@@ -22,6 +23,7 @@ export interface BrowseAsset {
   verified?: unknown;
 }
 export interface GalleryFilters {
+  made?: string;
   query?: string;
   category?: string;
   pack?: string;
@@ -51,14 +53,19 @@ export function browseGallery<T extends BrowseAsset>(
     .filter((asset) => {
       const text = normalize([asset.name, asset.category, ...asset.tags, ...asset.packs].join(' '));
       return (
+        (!filters.made || filters.made === 'all' || (asset.generation ?? '1') === filters.made) &&
         (!filters.category || filters.category === 'all' || asset.category === filters.category) &&
         (!filters.pack || filters.pack === 'all' || asset.packs.includes(filters.pack)) &&
         words.every((word) => text.includes(word))
       );
     })
     .sort((a, b) => {
+      const shelf = Number(b.generation === '2') - Number(a.generation === '2');
+      if (shelf) return shelf;
       if (filters.sort === 'az') return alphabetical(a, b);
       if (!filters.sort || filters.sort === 'featured') {
+        // North Road supplies its own authored order. JavaScript sort is stable.
+        if (a.generation === '2') return 0;
         const marked = Number(Boolean(b.verified)) - Number(Boolean(a.verified));
         if (marked) return marked;
         const rank = (featured.get(a.href) ?? Infinity) - (featured.get(b.href) ?? Infinity);

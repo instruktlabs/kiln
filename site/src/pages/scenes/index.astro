@@ -1,4 +1,5 @@
 ---
+import NorthRoad from "../../components/NorthRoad.astro";
 import HolodeckShowcase from "../../components/HolodeckShowcase.astro";
 import PageHeader from "../../components/PageHeader.astro";
 import BaseLayout from "../../layouts/BaseLayout.astro";
@@ -64,6 +65,8 @@ const cards = [
 >
   <div class="container py-8">
     <PageHeader class="max-w-prose font-semibold">Scenes</PageHeader>
+    <div class="my-6"><NorthRoad heading="h2" /></div>
+    <h2 class="mt-10">Kiln 1.x scenes</h2>
     <SceneSelector />
     <p class="mt-6 max-w-prose text-lg">
       Scenes put individual assets into a place you can explore. They load only
@@ -78,13 +81,13 @@ const cards = [
         <h2 id={group.id} class="text-subheading">{group.label}</h2>
         <p class="mt-4 max-w-reading text-dim">{group.description}</p>
         {group.scenes.map(entry => {
-      if (entry.id === 'troy') return <a href="/scenes/troy/" aria-label="Troy" class="no-underline text-ink mt-12 grid gap-8 border-t border-ink pt-8 lg:grid-cols-2"><ScenePoster images={troy.posters} sizes="(max-width: 1023px) 100vw, 50vw" decorative class="border border-rule" /><div><h3 class="font-semibold">Troy</h3><p class="mt-4 max-w-prose">{troy.description}</p><p class="mt-4 max-w-prose">Explore the city, watch the fleet land, or fight as either hero.</p><span class="text-link mt-6">Open the scene preview<span class="sr-only">: Troy</span></span></div></a>;
+      if (entry.id === 'troy') return <a href="/scenes/troy/" class="no-underline text-ink mt-12 grid gap-8 border-t border-ink pt-8 lg:grid-cols-2"><ScenePoster images={troy.posters} sizes="(max-width: 1023px) 100vw, 50vw" decorative class="border border-rule" /><div><h3 class="font-semibold">Troy</h3><p class="mt-4 max-w-prose">{troy.description}</p><p class="mt-4 max-w-prose">Explore the city, watch the fleet land, or fight as either hero.</p><span class="text-link mt-6">Open the scene preview<span class="sr-only">: Troy</span></span></div></a>;
       const card = cards.find(card => card.scene.id === entry.id);
       if (!card) throw new Error(`Missing scene card: ${entry.id}`);
       const { scene, staged, unstaged } = card;
       const runtime = sceneRuntimes[scene.id];
       return (
-        <a href={scene.href} aria-label={scene.name} class="no-underline text-ink mt-12 grid gap-8 border-t border-ink pt-8 lg:grid-cols-2">
+        <a href={scene.href} class="no-underline text-ink mt-12 grid gap-8 border-t border-ink pt-8 lg:grid-cols-2">
           {PACKS_ENABLED && scene.posterImage && (
             <div>
               <ScenePoster

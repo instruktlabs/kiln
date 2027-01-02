@@ -1,3 +1,4 @@
+import { sourceDocument } from './source-document.mjs';
 import { createHash } from 'node:crypto';
 import { parse } from 'parse5';
 import foundryFloor from '../src/data/foundry-floor.json' with { type: 'json' };
@@ -20,21 +21,21 @@ export function resolveInternalLink(href, route) {
  * HTML the site serves inside a frame rather than as a page: the staged scene runtime documents. They are held to
  * what a frame needs (a title, a language, never indexed and no links followed), not to page metadata.
  */
-export const isEmbeddedDocument = (route) => /^\/scene-runtime\/[^/]+\/frame\.html$/.test(route) || /^\/scene-packs\/troy\/[^/]+\/web\/(?:qualification\/[^/]+\.html)?$/.test(route) || /^\/asset-demos\/[^/]+\/web\/game\.html$/.test(route);
+export const isEmbeddedDocument = (route) => route === '/north-road/editor.html' || /^\/scene-runtime\/[^/]+\/frame\.html$/.test(route) || /^\/scene-packs\/troy\/[^/]+\/web\/(?:qualification\/[^/]+\.html)?$/.test(route) || /^\/asset-demos\/[^/]+\/web\/game\.html$/.test(route);
 /** Raw project entrypoints accompany the source download; they are not site pages. */
 export const isSceneSourceDocument = (route) => /^\/asset-demos\/[^/]+\/scene-source\/(?:[^/]+\/)*[^/]+\.html$/.test(route);
 /** The pinned compiled game owns its document; the indexed /play/ listing keeps the normal site contract. */
-export const isGameDocument = (route) => route === '/play/h-7/';
+export const isGameDocument = (route) => route === '/play/h-7/' || route === '/north-road/';
 // The sealed Vite document uses valid lowercase HTML doctype syntax. Its bytes
 // must remain intact; only this stylistic rule differs from site HTML validation.
 export const gameHtmlValidationRules = { 'doctype-style': 'off' };
-export function gameDocumentErrors(page) {
+export function gameDocumentErrors(page, route = '/play/h-7/') {
   const errors = [];
   if (!page.title?.trim()) errors.push('Missing title');
   if (!page.description?.trim()) errors.push('Missing description');
   if (page.language !== 'en') errors.push('Missing lang="en"');
   if (!page.noindex) errors.push('Game launch document must be noindex');
-  if (page.canonicalCount !== 1 || page.canonical !== `${ORIGIN}/play/h-7/`) errors.push(`Game launch canonical must be ${ORIGIN}/play/h-7/`);
+  if (page.canonicalCount !== 1 || page.canonical !== `${ORIGIN}${route}`) errors.push(`Game launch canonical must be ${ORIGIN}${route}`);
   return errors;
 }
 export function embeddedDocumentErrors(page) {
@@ -482,7 +483,15 @@ export function headersErrors({ text, inlineScripts = [], files = [], sealedFile
   const noindexed = (path) => /noindex/i.test(headersFor(rules, path)['x-robots-tag'] ?? '');
   for (const path of RAW_NOINDEX_SAMPLES) if (!noindexed(path)) errors.push(`${path} must be served X-Robots-Tag: noindex`);
   for (const path of KEEP_INDEXABLE_SAMPLES) if (noindexed(path)) errors.push(`${path} must not be served X-Robots-Tag: noindex`);
-  for (const file of files) if (/\.html$/.test(file) && !isGameDocument(routeForFile(file)) && noindexed(`/${file}`)) errors.push(`The page /${file} must not be served X-Robots-Tag: noindex`);
+  for (const file of files) {
+    const path = '/' + file;
+    if (sourceDocument(path)) {
+      const type = headersFor(rules, path)['content-type'];
+      if (type !== 'text/plain; charset=utf-8' || !noindexed(path)) errors.push(path + ' must be served as plain text with noindex');
+    } else if (file.endsWith('.html') && !isGameDocument(routeForFile(file)) && noindexed(path)) {
+      errors.push('The page ' + path + ' must not be served X-Robots-Tag: noindex');
+    }
+  }
   for (const path of sitemapPaths) if (noindexed(path)) errors.push(`The sitemap URL ${path} must not be served X-Robots-Tag: noindex`);
   for (const host of PAGES_DEV_HOSTS) {
     for (const path of ['/', '/docs/', '/robots.txt']) {

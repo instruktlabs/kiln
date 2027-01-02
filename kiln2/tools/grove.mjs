@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild-wasm';
 import { writeTree } from '../scenes/north-road/oaks/levels.mjs';
 import { fitBark } from './bark.mjs';
-import { inChrome } from './chrome.mjs';
+import { bakeTimeout, captureCode, inChrome } from './chrome.mjs';
 import { model } from './road-art.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -31,8 +31,9 @@ export async function bakeGrove(dir) {
     ],
   });
   const data = await inChrome(
-    bundle.outputFiles[0].text,
-    'grove.capture(' + JSON.stringify(inputs) + ')',
+    captureCode(process.env) + bundle.outputFiles[0].text,
+    'grove.capture(' + JSON.stringify(inputs) + ', snapshot)',
+    { timeout: bakeTimeout(20000) },
   );
   if (data?.length !== 4 || data.some((s) => !s.startsWith('data:image/webp;base64,')))
     throw Error('Missing oak or shadow sheet.');

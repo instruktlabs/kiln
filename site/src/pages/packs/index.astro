@@ -49,7 +49,7 @@ const featured = ["s1-head-w", "s2-hall-w", "euv-scanner", "etch-cluster-tool", 
             const shot = worldCover(pack.id);
             return (
               <div class="border-t border-rule pt-4">
-                <a href={holodeckPackHref(pack)} class="block text-ink no-underline" aria-label={`${pack.name} asset pack`}>
+                <a href={holodeckPackHref(pack)} class="block text-ink no-underline">
                   {shot && <ResponsiveImage image={{ ...shot, alt: "" }} sizes="(max-width: 767px) 100vw, (max-width: 1023px) 50vw, 33vw" class="aspect-video w-full bg-stage object-cover" />}
                   <h3 class="mt-4 text-title">{pack.name}</h3>
                   <p class="mt-2 text-dim">{pack.assetCount} editable assets and runtime models.</p>
@@ -68,9 +68,9 @@ const featured = ["s1-head-w", "s2-hall-w", "euv-scanner", "etch-cluster-tool", 
       </section>
     )}
     {PACKS_ENABLED && <h2 class="mt-12 text-subheading">Earlier packs</h2>}
-    {PACKS_ENABLED && <a class="pack-card mt-12 grid items-center gap-8 border-y border-rule py-8 lg:grid-cols-3" href="/packs/troy/" aria-label="Troy"><div class="lg:col-span-2"><ResponsiveImage image={troy.posters[0]!} eager sizes="(max-width: 1024px) 100vw, 65vw" /></div><div><h2 class="text-subheading">Troy</h2><p class="mt-5">{troy.assetCount} models: heroes, soldiers, ships, buildings, equipment and vegetation.</p><p class="mt-4">Play the scene or download the models.</p><span class="text-link mt-4">Inspect the pack and downloads</span></div></a>}
+    {PACKS_ENABLED && <a class="pack-card mt-12 grid items-center gap-8 border-y border-rule py-8 lg:grid-cols-3" href="/packs/troy/"><div class="lg:col-span-2"><ResponsiveImage image={troy.posters[0]!} eager sizes="(max-width: 1024px) 100vw, 65vw" /></div><div><h2 class="text-subheading">Troy</h2><p class="mt-5">{troy.assetCount} models: heroes, soldiers, ships, buildings, equipment and vegetation.</p><p class="mt-4">Play the scene or download the models.</p><span class="text-link mt-4">Inspect the pack and downloads</span></div></a>}
     {PACKS_ENABLED && (
-      <a class="pack-card mt-12 grid items-center gap-8 border-y border-rule py-8 lg:grid-cols-3" href="/packs/farm/" aria-label="Shapes &amp; Seasons Farm">
+      <a class="pack-card mt-12 grid items-center gap-8 border-y border-rule py-8 lg:grid-cols-3" href="/packs/farm/">
         <div class="lg:col-span-2">
           <ResponsiveImage
             image={{ ...farm.scene.poster, alt: "" }}
@@ -93,7 +93,7 @@ const featured = ["s1-head-w", "s2-hall-w", "euv-scanner", "etch-cluster-tool", 
       </a>
     )}
     {PACKS_ENABLED && (
-      <a href="/packs/vehicles/" aria-label="Generic Road Vehicles" class="mt-12 grid items-center gap-8 border-b border-rule pb-8 lg:grid-cols-3">
+      <a href="/packs/vehicles/" class="mt-12 grid items-center gap-8 border-b border-rule pb-8 lg:grid-cols-3">
         <div class="grid grid-cols-3 gap-2 lg:col-span-2">
           {vehicles.assets.map((asset) => (
             <div class="bg-stage">
@@ -121,7 +121,7 @@ const featured = ["s1-head-w", "s2-hall-w", "euv-scanner", "etch-cluster-tool", 
       </a>
     )}
     {PACKS_ENABLED && (
-      <a href="/packs/foundry-floor/" aria-label="Foundry Floor" class="mt-12 grid items-center gap-8 border-b border-rule pb-8 lg:grid-cols-3">
+      <a href="/packs/foundry-floor/" class="mt-12 grid items-center gap-8 border-b border-rule pb-8 lg:grid-cols-3">
         <div class="lg:col-span-2">
           <ResponsiveImage image={foundryCampusPoster} sizes="(max-width: 1024px) 100vw, 65vw" />
           <div class="mt-2 grid grid-cols-3 gap-2">
@@ -153,7 +153,7 @@ const featured = ["s1-head-w", "s2-hall-w", "euv-scanner", "etch-cluster-tool", 
       </a>
     )}
     {PACKS_ENABLED && (
-      <a href={cathedralPackHref} aria-label={cathedralPack.name} class="mt-12 grid items-center gap-8 border-b border-rule pb-8 lg:grid-cols-3">
+      <a href={cathedralPackHref} class="mt-12 grid items-center gap-8 border-b border-rule pb-8 lg:grid-cols-3">
         <div class="lg:col-span-2">
           <ResponsiveImage image={{ ...cathedralPoster, alt: "" }} sizes="(max-width: 1024px) 100vw, 65vw" />
         </div>
@@ -165,7 +165,7 @@ const featured = ["s1-head-w", "s2-hall-w", "euv-scanner", "etch-cluster-tool", 
       </a>
     )}
     {PACKS_ENABLED && (
-      <a href={seedTownPackHref} aria-label={seedTownPack.name} class="mt-12 grid items-center gap-8 border-b border-rule pb-8 lg:grid-cols-3">
+      <a href={seedTownPackHref} class="mt-12 grid items-center gap-8 border-b border-rule pb-8 lg:grid-cols-3">
         {seedTownScene.posterImage && (
           <div class="lg:col-span-2">
             <ResponsiveImage image={{ ...seedTownScene.posterImage, alt: "" }} sizes="(max-width: 1024px) 100vw, 65vw" />
@@ -179,7 +179,7 @@ const featured = ["s1-head-w", "s2-hall-w", "euv-scanner", "etch-cluster-tool", 
       </a>
     )}
     {PACKS_ENABLED && (
-      <a href={h7PackHref} aria-label={h7Pack.name} class="mt-12 grid items-center gap-8 border-b border-rule pb-8 lg:grid-cols-3">
+      <a href={h7PackHref} class="mt-12 grid items-center gap-8 border-b border-rule pb-8 lg:grid-cols-3">
         {h7Poster && (
           <div class="lg:col-span-2">
             <ResponsiveImage image={{ ...h7Poster, alt: "" }} sizes="(max-width: 1024px) 100vw, 65vw" />
@@ -192,7 +192,7 @@ const featured = ["s1-head-w", "s2-hall-w", "euv-scanner", "etch-cluster-tool", 
         </div>
       </a>
     )}
-    <a href="/packs/cabin-woods-psx-horror/" aria-label={cabinWoods.name} class="mt-12 grid gap-6 border-b border-rule pb-8 lg:grid-cols-2">
+    <a href="/packs/cabin-woods-psx-horror/" class="mt-12 grid gap-6 border-b border-rule pb-8 lg:grid-cols-2">
       {PACKS_ENABLED && <ScenePoster images={cabinWoodsScene.posterImages} sizes="(max-width: 1023px) 100vw, 50vw" decorative class="border border-rule" />}
       <div><h2 class="text-subheading">{cabinWoods.name}</h2><p class="mt-4">{cabinWoods.description}</p><p class="mt-4">53 editable assets, runtime models and a playable scene.</p><p class="mt-3 text-dim">{cabinWoods.devices}</p><span class="text-link mt-4">Browse the pack</span></div>
     </a>

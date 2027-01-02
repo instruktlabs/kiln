@@ -20,6 +20,7 @@ on:
       - 'scripts/poster-download.mjs'
       - 'site/**'
       - 'scenes/**'
+      - 'kiln2/**'
       - 'docs/**'
       - 'skills/**'
       - 'bun.lock'
@@ -38,6 +39,7 @@ on:
       - 'scripts/poster-download.mjs'
       - 'site/**'
       - 'scenes/**'
+      - 'kiln2/**'
       - 'docs/**'
       - 'skills/**'
       - 'bun.lock'
@@ -91,6 +93,18 @@ jobs:
 
       - name: Install the engine
         run: bun install --frozen-lockfile
+
+      - name: Prepare North Road and the Kiln 2 editor
+        working-directory: kiln2
+        run: |
+          bun install --frozen-lockfile
+          rustup target add wasm32-unknown-unknown
+
+      - name: Check headless rendering for the scene and gallery
+        working-directory: kiln2
+        env:
+          KILN_CHROME_SOFTWARE: '1'
+        run: node --test tests/chrome-render.test.mjs
 
       - name: Restore the pinned archive gallery
         run: node scripts/example-archive.mjs --fetch
@@ -148,6 +162,8 @@ jobs:
         working-directory: site
 
       - name: Build the site
+        env:
+          KILN_CHROME_SOFTWARE: '1'
         run: bun run build
         working-directory: site
 

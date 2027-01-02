@@ -4,7 +4,9 @@ on:
   pull_request:
     paths:
       - .github/workflows/published-package.yml
+      - .github/published-1.x.json
       - .github/published-candidate.json
+      - scripts/verify-kiln2-registry*.mjs
       - scripts/smoke-package*.mjs
       - scripts/smoke-sdk-types.mjs
       - scripts/verify-package-receipt.mjs
@@ -49,14 +51,14 @@ jobs:
         run: |
           set -euo pipefail
           mkdir candidate
-          spec=$(node -e 'const p=require("./.github/published-candidate.json");if(p.name!=="@instruktlabs/kiln"||!/^\d+\.\d+\.\d+(?:-rc\.\d+)?$/.test(p.version))process.exit(1);process.stdout.write(`${p.name}@${p.version}`)')
+          spec=$(node -e 'const p=require("./.github/published-1.x.json");if(p.name!=="@instruktlabs/kiln"||!/^\d+\.\d+\.\d+(?:-rc\.\d+)?$/.test(p.version))process.exit(1);process.stdout.write(`${p.name}@${p.version}`)')
           npm view "$spec" --json --registry=https://registry.npmjs.org > candidate/registry.json
           npm pack "$spec" --ignore-scripts --pack-destination candidate --json --registry=https://registry.npmjs.org > candidate/download.json
           node --input-type=module -e '
             import assert from "node:assert/strict";
             import {readFileSync,writeFileSync} from "node:fs";
             import {createHash} from "node:crypto";
-            const expected=JSON.parse(readFileSync(".github/published-candidate.json"));
+            const expected=JSON.parse(readFileSync(".github/published-1.x.json"));
             const raw=JSON.parse(readFileSync("candidate/registry.json"));
             const metadata=Array.isArray(raw)?raw[0]:raw;
             assert.equal(metadata.name,expected.name);
@@ -74,7 +76,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          spec=$(node -p 'const p=require("./.github/published-candidate.json");`${p.name}@${p.version}`')
+          spec=$(node -p 'const p=require("./.github/published-1.x.json");`${p.name}@${p.version}`')
           # A fresh prefix and npm cache avoid resolving the checkout or an earlier install.
           mkdir consumer
           (cd consumer && npm init -y >/dev/null)
@@ -82,7 +84,7 @@ jobs:
           node consumer/node_modules/@instruktlabs/kiln/dist/cli.mjs --help > candidate/registry-cli-help.txt
           node --input-type=module -e '
             import assert from "node:assert/strict";import {readFileSync} from "node:fs";
-            const expected=JSON.parse(readFileSync(".github/published-candidate.json"));
+            const expected=JSON.parse(readFileSync(".github/published-1.x.json"));
             const installed=JSON.parse(readFileSync("consumer/node_modules/@instruktlabs/kiln/package.json"));
             const lock=JSON.parse(readFileSync("consumer/package-lock.json"));
             const raw=JSON.parse(readFileSync("candidate/registry.json"));const metadata=Array.isArray(raw)?raw[0]:raw;
@@ -102,7 +104,7 @@ jobs:
           # The checkout may already target the next release. Verify this receipt
           # against the committed public-release record, whose digest was checked above.
           mkdir candidate/receipt-target
-          cp .github/published-candidate.json candidate/receipt-target/package.json
+          cp .github/published-1.x.json candidate/receipt-target/package.json
           cp toolchain.json candidate/receipt-target/toolchain.json
           node scripts/verify-package-receipt.mjs --root candidate/receipt-target --platform '${{ matrix.platform }}' --arch '${{ matrix.arch }}' --node '${{ matrix.node }}' --npm '${{ matrix.npm }}' --receipt candidate/package-smoke.json
       - name: Retain public-registry evidence
@@ -114,5 +116,47 @@ jobs:
             candidate/*.json
             candidate/*.txt
             consumer/package-lock.json
+          if-no-files-found: error
+          retention-days: 30
+
+  current:
+    name: Kiln 2 registry and archived major · ${{ matrix.runner }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 22.23.4
+      - run: npm install --global npm@12.2.0 --ignore-scripts
+      - name: Verify the two registry routes and exercise the downloaded archive offline
+        shell: bash
+        env:
+          npm_config_registry: https://registry.npmjs.org
+        run: |
+          set -euo pipefail
+          mkdir current legacy candidate
+          for prefix in current legacy; do
+            (cd "$prefix" && npm init -y >/dev/null)
+          done
+          npm install --prefix current --cache "$PWD/current-cache" @instruktlabs/kiln --ignore-scripts --no-audit --no-fund
+          npm install --prefix legacy --cache "$PWD/legacy-cache" @instruktlabs/kiln@1 --ignore-scripts --no-audit --no-fund
+          tgz=$(npm pack @instruktlabs/kiln@latest --silent --ignore-scripts --pack-destination candidate)
+          node scripts/verify-kiln2-registry.mjs "candidate/$tgz"
+          node kiln2/tools/install.mjs "candidate/$tgz" "$(npm root --global)/npm/bin/npm-cli.js" > candidate/install.json
+          cat candidate/install.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: kiln2-registry-${{ matrix.runner }}
+          path: |
+            candidate/install.json
+            current/package-lock.json
+            legacy/package-lock.json
           if-no-files-found: error
           retention-days: 30

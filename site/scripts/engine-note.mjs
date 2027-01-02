@@ -7,7 +7,7 @@ import { open } from 'node:fs/promises';
  */
 
 /** A page with a 3D view of one GLB: a reviewed asset page, or the page of one earlier example. */
-export const isAssetPageRoute = (route) => (/^\/gallery\/[^/]+\/$/.test(route) && !['/gallery/archive/', '/gallery/foundry-floor/', '/gallery/cabin-woods-psx-horror/', '/gallery/holodeck/', '/gallery/cathedral-square/', '/gallery/seed-town/', '/gallery/h-7/'].includes(route)) || /^\/gallery\/(?:archive|foundry-floor|troy|cabin-woods-psx-horror|holodeck|cathedral-square|seed-town|h-7)\/[^/]+\/$/.test(route);
+export const isAssetPageRoute = (route) => (/^\/gallery\/[^/]+\/$/.test(route) && !['/gallery/archive/', '/gallery/kiln-2/', '/gallery/foundry-floor/', '/gallery/cabin-woods-psx-horror/', '/gallery/holodeck/', '/gallery/cathedral-square/', '/gallery/seed-town/', '/gallery/h-7/'].includes(route)) || /^\/gallery\/(?:archive|kiln-2|foundry-floor|troy|cabin-woods-psx-horror|holodeck|cathedral-square|seed-town|h-7)\/[^/]+\/$/.test(route);
 
 /** The claims about the file: glTF 2.0, nothing required of the engine beyond the core, and the core's PBR model. */
 export function factsOf(document, container) {
@@ -55,7 +55,10 @@ export function engineNoteErrors({ pages, facts }) {
     if (!model) { add('The 3D view names no GLB that the engine note can be checked against'); continue; }
     if (model.error) { add(`The GLB behind the 3D view could not be read: ${model.error}`); continue; }
     if (model.version !== '2.0') add(`The engine note says glTF 2.0 but the GLB declares ${model.version}`);
-    for (const name of model.extensionsRequired) add(`The GLB requires ${name}, so it is not plain glTF 2.0 for every engine`);
+    for (const name of model.extensionsRequired) {
+      if (route.startsWith('/gallery/kiln-2/') && name === 'EXT_meshopt_compression' && text.includes('Requires EXT_meshopt_compression.')) continue;
+      add(`The GLB requires ${name}, so it is not plain glTF 2.0 for every engine`);
+    }
     for (const name of model.extensionsUsed.filter((used) => OTHER_SHADING.includes(used))) add(`The GLB declares ${name}, which replaces the metallic-roughness model the engine note describes`);
     const declaresLod = model.extensionsUsed.includes('MSFT_lod');
     if (declaresLod && !text.includes('MSFT_lod')) add('The GLB declares MSFT_lod but the engine note does not mention it');

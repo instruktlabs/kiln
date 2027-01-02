@@ -1,5 +1,6 @@
 import { defineCollection } from 'astro:content';
 import { z } from 'astro/zod';
+import { kilnGuide } from './lib/kiln-guide';
 import { repositoryDocs } from './lib/docs-loader';
 
 const docs = defineCollection({
@@ -14,4 +15,4 @@ const docs = defineCollection({
   }),
 });
 
-export const collections = { docs };
+export const collections = { docs, kilnGuide: defineCollection({ loader: kilnGuide() }) };

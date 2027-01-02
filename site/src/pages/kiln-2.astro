@@ -1,0 +1,26 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import NorthRoad from '../components/NorthRoad.astro';
+import NorthRoadShelf from '../components/NorthRoadShelf.astro';
+import Compatibility from '../components/Compatibility.astro';
+import { stagedMedia } from '../lib/north-road';
+const editor = stagedMedia('editor.html');
+---
+<BaseLayout title="Kiln 2.0" description="Play North Road, inspect the five models and build a 3D asset with JavaScript and your coding agent." card="kiln-2">
+  <div class="container pt-6">
+    <NorthRoad />
+    <NorthRoadShelf />
+    <section class="mt-16 border-t border-ink pt-8" id="try">
+      <h2>Build a model in your browser</h2>
+      {editor ? <>
+        <p class="mt-4">Choose one of seven examples. Change the width of the gate, open the chest or grow a different oak. Build and download the GLB locally. <a class="text-link" href={editor}>Open the full editor ↗</a></p>
+        <iframe class="mt-5 w-full border border-rule bg-sheet" loading="lazy" height="680" title="Kiln 2 JavaScript editor" src={editor} sandbox="allow-scripts allow-downloads"></iframe>
+      </> : <p class="mt-4">The browser editor is unavailable in this build.</p>}
+    </section>
+    <section class="mt-12">
+      <h2>Work with your agent</h2>
+      <Compatibility />
+      <a class="btn" href="/docs/kiln-2/">Start with Kiln 2 →</a>
+    </section>
+  </div>
+</BaseLayout>

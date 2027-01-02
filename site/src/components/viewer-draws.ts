@@ -114,3 +114,8 @@ export function restoreCulling(root: Object3D): number {
   });
   return measured.size;
 }
+
+/** The first clip on each of these exports starts in a usable pose. */
+export function openingClip(url: string) {
+  return /^\/north-road\/(knight|buggy|zombies)\.glb(?:\?|$)/.test(url) ? 0 : -1;
+}

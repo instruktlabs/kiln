@@ -95,7 +95,8 @@ async function buildMedia() {
   const archiveIndex = join(publicDir, 'assets/index.json');
   const archive = existsSync(archiveIndex) ? await json(archiveIndex) : [];
   const textTo3d = await json(join(site, 'src/data/text-to-3d-card.json'));
-  const cards = socialCards({ packsEnabled, release, farm, vehicles, bridge, hero, foundryFloor, archive, textTo3d });
+  const road = (await readFile(resolve(publicDir, 'north-road/road.webp')).catch(() => null)) ? { src: '/north-road/road.webp', alt: 'The knight and buggy at the North Road gate' } : undefined;
+  const cards = socialCards({ packsEnabled, release, farm, vehicles, bridge, hero, foundryFloor, archive, textTo3d, road });
   const archivoData = (await readFile(join(publicDir, 'fonts/archivo-latin-full-normal.woff2'))).toString('base64');
   const plexData = (await readFile(join(publicDir, 'fonts/ibm-plex-mono-latin-400-normal.woff2'))).toString('base64');
   let prior = {};

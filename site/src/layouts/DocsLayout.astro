@@ -70,28 +70,41 @@ const breadcrumbs = current
   const copyStatus = document.querySelector<HTMLElement>(
     "[data-docs-copy-status]",
   );
+  const prompt = document.querySelector<HTMLElement>(
+    "#bring-an-asset-to-kiln-2 + p + blockquote",
+  );
+  if (prompt?.textContent?.trim()) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.dataset.copyDocs = "prompt";
+    button.textContent = "Copy rebuild prompt";
+    button.className = "btn";
+    prompt.after(button);
+  }
   for (const button of document.querySelectorAll<HTMLButtonElement>(
     "[data-copy-docs]",
   )) {
     button.hidden = false;
     button.addEventListener("click", async () => {
-      const code = button.closest(".docs-code")?.querySelector("code");
+      const isPrompt = button.dataset.copyDocs === "prompt";
+      const code = isPrompt ? prompt : button.closest(".docs-code")?.querySelector("code");
       if (!code) return;
+      const label = isPrompt ? "Prompt" : "Code";
       if (copyStatus) copyStatus.textContent = "";
       await new Promise((resolve) => window.setTimeout(resolve, 0));
       try {
-        await navigator.clipboard.writeText(code.textContent ?? "");
+        await navigator.clipboard.writeText(isPrompt ? code.textContent?.trim() ?? "" : code.textContent ?? "");
         button.textContent = "Copied";
-        if (copyStatus) copyStatus.textContent = "Code copied to clipboard.";
+        if (copyStatus) copyStatus.textContent = label + " copied to clipboard.";
         window.setTimeout(() => {
-          button.textContent = "Copy code";
+          button.textContent = isPrompt ? "Copy rebuild prompt" : "Copy code";
         }, 2000);
       } catch {
         const selection = window.getSelection();
         selection?.selectAllChildren(code);
         if (copyStatus)
           copyStatus.textContent =
-            "Code selected. Use your device’s copy command.";
+            label + " selected. Use your device’s copy command.";
       }
     });
   }

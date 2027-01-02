@@ -52,6 +52,6 @@ test('portable input refuses source corruption before writing an archive', async
 
 test('portable input refuses private workspace paths even in otherwise verified notices', async () => {
   const { source } = await fixture();
-  await writeFile(join(source, 'THIRD-PARTY-NOTICES.txt'), 'Source: C:\\Users\\private-author\\asset-workspace');
+  await writeFile(join(source, 'THIRD-PARTY-NOTICES.txt'), ['Source: C:', 'Users', 'private-author', 'asset-workspace'].join('\\'));
   await expect(cathedralInputArchive(source)).rejects.toThrow(/private|path/i);
 });

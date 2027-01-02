@@ -1,0 +1,64 @@
+---
+import { stagedMedia } from '../lib/north-road';
+interface Props { heading?: 'h1' | 'h2' }
+const { heading: Heading = 'h1' } = Astro.props;
+const poster = stagedMedia('road.webp');
+const scene = stagedMedia('index.html');
+---
+<section class="road" aria-label="North Road">
+  {poster && <img src={poster} alt="A knight and a buggy at a castle gate." fetchpriority="high" />}
+  <div class="road-copy">
+    <p class="eyebrow font-mono">Kiln 2.0 &nbsp; / &nbsp; {scene ? 'Playable scene' : 'Scene'}</p>
+    <Heading>North Road</Heading>
+    <p class="intro">Draw your sword, take the wheel and cross the drawbridge before the dead catch up.</p>
+    <div class="actions">
+      {scene ? <a href={scene} class="btn"><svg width="14" height="16" viewBox="0 0 14 16" aria-hidden="true"><path d="M1 1 13 8 1 15Z" fill="currentColor"/></svg>Play scene</a>
+         : <p>The playable scene is unavailable in this build.</p>}
+      <a class="guide" href="/docs/kiln-2/">Start with Kiln 2 →</a>
+    </div>
+    {!poster && <p class="mt-4 text-caption">Scene image unavailable.</p>}
+  </div>
+</section>
+{scene && <details class="border-b border-rule">
+  <summary class="font-medium">Controls <span class="ml-2 text-caption text-dim">WebGPU · keyboard and mouse or touch</span></summary>
+  <div class="grid gap-3 px-4 pb-5 sm:grid-cols-2 lg:grid-cols-3">
+    <p><b>WASD</b> Move or drive<br/><b>Shift</b> Run</p>
+    <p><b>R</b> Draw or sheathe<br/><b>J / K</b> Cut or slash</p>
+    <p><b>E</b> Buggy or drawbridge<br/><b>Drag / wheel</b> Orbit or zoom</p>
+    <p><b>V</b> Explore or control the knight<br/><b>Space</b> Brake</p>
+    <p><b>Touch</b> Move with the left stick, swipe to look around and tap the action buttons.</p>
+  </div>
+</details>}
+<style>
+  .road { position:relative; isolation:isolate; display:flex; align-items:center; width:100%; aspect-ratio:2.94; min-height:25rem; background:#1d211b; color:#fffdf7; }
+  .road img,.road::after { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:50% 46%; z-index:-2; }
+  .road::after { content:''; z-index:-1; background:linear-gradient(90deg,#101510fa,#151811dc 23%,#13171088 36%,transparent 52%),linear-gradient(0deg,#13171277,transparent 25%); }
+  .road-copy { padding:3% 4%; }
+  .eyebrow { font-size:.8125rem; color:#ffb07b; text-transform:uppercase; letter-spacing:.1em; }
+  .eyebrow::before { content:''; display:inline-block; width:1.6rem; height:2px; vertical-align:middle; margin-right:.85rem; background:currentColor; }
+  .road :is(h1,h2) { font-size:clamp(3.2rem,5.8vw,5.5rem); letter-spacing:-.048em; font-weight:650; font-stretch:100%; margin:1rem 0; line-height:1.04; }
+  .intro { max-width:min(21em,34vw); font-size:clamp(1.05rem,1.35vw,1.25rem); line-height:1.5; }
+  .actions { display:flex; align-items:center; flex-wrap:wrap; gap:.75rem 1.4rem; margin-top:1.75rem; }
+  .actions p { max-width:18rem; }
+  .actions .btn { background:#ff9955; color:#221c14; border-color:transparent; }
+  .actions .btn:hover { background:#ffbb8a; }
+  .guide { display:inline-flex; align-items:center; min-height:44px; color:inherit; font-size:1rem; font-weight:600; }
+  .actions :focus-visible { outline-color:#fff; }
+  @media(max-width:61rem) {
+    .road img { object-position:24% 36%; }
+    .road::after { background:linear-gradient(90deg,#101510fa,#151811c7 34%,transparent 61%); }
+    .actions { flex-direction:column; align-items:start; gap:.3rem; margin-top:1rem; }
+  }
+  @media(max-width:45rem) {
+    .road { display:block; aspect-ratio:auto; min-height:0; }
+    .road img { position:static; aspect-ratio:1.7; height:auto; object-position:50% 38%; }
+    .road::after { display:none; }
+    .road-copy { padding:1.4rem 6%; }
+    .eyebrow { font-size:.71rem; }
+    .road :is(h1,h2) { font-size:clamp(2.25rem,11vw,3.5rem); margin:.65rem 0; }
+    .intro { max-width:27em; font-size:1rem; }
+    .actions { flex-direction:row; align-items:center; gap:.45rem .9rem; }
+    .actions .btn { padding-inline:.85rem; }
+    .guide { font-size:.9375rem; }
+  }
+</style>

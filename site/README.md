@@ -9,11 +9,14 @@ invite-only launch. For questions, [join #kiln on Discord](https://instruktlabs.
 ## Develop and check
 
 Use the maintainer versions in `../toolchain.json`, with the pinned Node on PATH.
-The media pipeline also needs an installed Chrome or Chromium.
+Use Chrome with WebGPU and install Rust with the wasm32-unknown-unknown target. The build runs [North Road](../kiln2/scenes/north-road/README.md) from source, checks the file sizes and records SHA-256 hashes in `.cache/north-road.json`. The playable scene and editor are generated in `public/north-road/`.
 
 ```sh
 node scripts/example-archive.mjs --fetch
-cd scenes
+bun install --frozen-lockfile
+cd kiln2
+bun install --frozen-lockfile
+cd ../scenes
 bun install --frozen-lockfile
 cd ../site
 bun install --frozen-lockfile

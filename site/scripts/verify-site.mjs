@@ -21,6 +21,8 @@ const executablePath = typeof args.executable === 'string' ? args.executable : c
 const suffix = typeof args.suffix === 'string' ? `-${args.suffix}` : '';
 const routeSelection = typeof args.routes === 'string' ? args.routes.split(',') : null;
 const routes = [
+  ['kiln-2', '/kiln-2/'], ['kiln-2-guide', '/docs/kiln-2/'],
+  ...['knight', 'buggy', 'oak', 'castle', 'zombies'].map((slug) => ['kiln-2-' + slug, '/gallery/kiln-2/' + slug + '/']),
   ['home', '/'], ['packs', '/packs/'], ['pack-farm', '/packs/farm/'], ['pack-vehicles', '/packs/vehicles/'], ['pack-foundry-floor', '/packs/foundry-floor/'],
   ['gallery', '/gallery/'], ['asset-farmhouse', '/gallery/farmhouse/'], ['asset-sedan', '/gallery/sedan/'], ['asset-bridge', '/gallery/golden-gate-bridge/'], ['asset-foundry', '/gallery/foundry-floor/foup/'],
   ['archive', '/gallery/archive/'], ['archive-asset', '/gallery/archive/robot-arm/'],
@@ -143,6 +145,13 @@ async function browserChecks() {
       const page = await browser.newPage();
       await page.goto(new URL('/gallery/', base).href, { waitUntil: 'networkidle0' });
       const allGalleryLinks = await page.$$eval('[data-asset]', (elements) => elements.map(element => element.querySelector('a')?.getAttribute('href')).sort());
+      await page.select('#made-filter', '2');
+      const modern = await page.$$eval('[data-asset]:not([hidden])', (cards) => cards.map((card) => card.dataset.href));
+      result.interactions.push({ name: 'Kiln 2 filter', pass: modern.length === 5 && modern.every((href) => href.startsWith('/gallery/kiln-2/')), visible: modern });
+      await page.select('#made-filter', '1');
+      const earlier = await page.$$eval('[data-asset]:not([hidden])', (cards) => cards.map((card) => card.dataset.href));
+      result.interactions.push({ name: 'Kiln 1 filter', pass: earlier.length === allGalleryLinks.length - 5 && earlier.every((href) => !href.startsWith('/gallery/kiln-2/')) });
+      await page.select('#made-filter', 'all');
       await page.select('#pack-filter', 'foundry-floor');
       const foundryLinks = await page.$$eval('[data-asset]', (elements) => elements.filter(element => !element.hidden).map(element => element.querySelector('a')?.getAttribute('href')));
       const foundryInventory = JSON.parse(await readFile(new URL('../src/data/packs/foundry-floor.json', import.meta.url), 'utf8'));
@@ -155,7 +164,7 @@ async function browserChecks() {
       const vehicleLinks = await page.$$eval('[data-asset]', (elements) => elements.filter((element) => !element.hidden).map((element) => element.querySelector('a')?.getAttribute('href')));
       result.interactions.push({ name: 'Vehicles filter', pass: vehicleLinks.length === 6 && ['hatchback', 'sedan', 'suv', 'pickup', 'box-truck', 'transit-bus'].every((slug) => vehicleLinks.includes(`/gallery/${slug}/`)), visible: vehicleLinks });
       await page.select('#pack-filter', 'standalone');
-      await page.select('#category-filter', 'Nature');
+      await page.select('#category-filter', 'Vegetation');
       result.interactions.push({ name: 'Empty-filter state', pass: await page.$eval('#gallery-empty', (element) => !element.hidden) });
       await page.click('button[data-reset-filters]');
       await page.waitForFunction(() => [...document.querySelectorAll('[data-asset]')].every((element) => !element.hidden));

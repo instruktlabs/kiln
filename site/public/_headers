@@ -105,3 +105,8 @@ https://:version.kilnstudio.pages.dev/*
   ! Permissions-Policy
   Permissions-Policy: accelerometer=(), bluetooth=(), camera=(), display-capture=(), gamepad=(self), geolocation=(), gyroscope=(), hid=(), magnetometer=(), microphone=(), midi=(), payment=(), serial=(), usb=(), xr-spatial-tracking=()
   X-Robots-Tag: noindex
+
+# The archived HTML is source code. The playable release lives in web/.
+/asset-demos/cabin-woods-psx-horror/scene-source/game.html
+  Content-Type: text/plain; charset=utf-8
+  X-Robots-Tag: noindex

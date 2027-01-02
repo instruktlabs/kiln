@@ -18,11 +18,12 @@ const poster = (image) => (image ? { src: image.src, alt: image.alt } : undefine
  * Every card the build draws, from the parsed catalog files; the archive list is `public/assets/index.json`, or an empty
  * list when the archive has not been built.
  */
-export function socialCards({ packsEnabled, release, farm, vehicles, bridge, hero, foundryFloor, archive = [], textTo3d }) {
+export function socialCards({ packsEnabled, release, farm, vehicles, bridge, hero, foundryFloor, archive = [], textTo3d, road }) {
   const version = release.version.replace(/\.0$/, '');
   const heroPoster = packsEnabled ? poster(hero.poster) : undefined;
   const cards = [
-    { slug: 'home', title: 'Build and revise 3D assets with your coding agent.', note: `Kiln · ${version} release package`, poster: heroPoster },
+    { slug: 'kiln-2', title: 'North Road', note: 'Five editable models made with Kiln 2.0', poster: poster(road) },
+    { slug: 'home', title: 'Build and revise 3D assets with your coding agent.', note: road ? 'Kiln 2.0 · North Road' : `Kiln · ${version} release package`, poster: poster(road) ?? heroPoster },
     { slug: 'packs', title: 'Assets made with Kiln.', note: 'Kiln Commons', poster: heroPoster },
     { slug: 'farm', title: PACK_NAMES.farm, note: `${farm.assetCount} assets · Kiln Commons`, poster: packsEnabled ? poster(farm.scene.poster) : undefined },
     { slug: 'vehicles', title: PACK_NAMES.vehicles, note: `${vehicles.assetCount} assets · Kiln Commons`, poster: packsEnabled ? poster(vehicles.assets.find((asset) => asset.slug === 'sedan').poster) : undefined },

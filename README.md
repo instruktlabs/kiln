@@ -1,236 +1,61 @@
-# Kiln
+# Kiln 2.0
 
-[![CI](https://github.com/instruktlabs/kiln/actions/workflows/ci.yml/badge.svg)](https://github.com/instruktlabs/kiln/actions/workflows/ci.yml)
-[![npm](https://img.shields.io/npm/v/@instruktlabs/kiln)](https://www.npmjs.com/package/@instruktlabs/kiln)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Discord](https://img.shields.io/badge/Discord-Join%20the%20community-5865F2?logo=discord&logoColor=white)](https://instruktlabs.com/discord/kiln)
+**Build 3D assets with your coding agent. Keep the source.** Describe a model, inspect it from several angles, then ask for a change. Your agent edits a JavaScript program. Kiln runs it locally, checks how the parts fit and exports a GLB.
 
-> [!NOTE]
-> **Greenware is Kiln’s successor.** If you liked Kiln, [try Greenware](https://github.com/instruktlabs/greenware).
-> I’ll still update Kiln, but most of my development time will go to Greenware.
->
-> Kiln 2.0 is in the making. It will not run programs written for 1.x. To stay on 1.x, use `@instruktlabs/kiln@1` in your install or MCP command.
+[Play North Road](https://kilnstudio.tools/north-road/) · [Browse the 2.0 gallery](https://kilnstudio.tools/gallery/?made=2) · [Try the editor](https://kilnstudio.tools/kiln-2/#try) · [Read the docs](https://kilnstudio.tools/docs/)
 
-**Build and revise 3D assets with your coding agent.**
+[![A knight with a drawn sword stands beside a red buggy as zombies advance from the castle gate](assets/readme/north-road/road.jpg)](https://kilnstudio.tools/north-road/)
 
-Your agent writes JavaScript using Kiln's geometry and material helpers. Kiln runs
-the program, returns rendered views and structural checks, and exports a GLB.
-Keep the editable source to refine the asset later.
+## North Road · Made with Kiln 2.0
 
-Kiln runs locally through MCP, the CLI or a JavaScript/TypeScript SDK. It is free,
-open source and account-free. Your coding agent supplies the model; Kiln's tools
-do not require a separate model API key.
+Take the knight across the drawbridge, or climb into the buggy and cut through the mud. There are 36 townspeople inside the walls and 500 zombies outside. Switch to **Explore scene** to fly over the town. The scene runs in a browser with WebGPU.
 
-[Documentation](https://kilnstudio.tools/docs/install/) ·
-[Gallery](https://kilnstudio.tools/gallery/) ·
-[Interactive scenes](https://kilnstudio.tools/scenes/) ·
-[Changelog](CHANGELOG.md)
+On desktop, use **WASD** to move, **R** to draw your sword, **J** or **K** to strike and **E** beside the buggy to drive. Hold **Shift** to drift. On a phone, use the on-screen controls.
 
-## Made with Kiln
+| [![Knight](assets/readme/north-road/knight.webp)](https://kilnstudio.tools/gallery/kiln-2/knight/) | [![Buggy](assets/readme/north-road/buggy.webp)](https://kilnstudio.tools/gallery/kiln-2/buggy/) | [![Oak](assets/readme/north-road/oak.webp)](https://kilnstudio.tools/gallery/kiln-2/oak/) | [![Castle](assets/readme/north-road/castle.webp)](https://kilnstudio.tools/gallery/kiln-2/castle/) | [![Zombies](assets/readme/north-road/zombies.webp)](https://kilnstudio.tools/gallery/kiln-2/zombies/) |
+| :---: | :---: | :---: | :---: | :---: |
+| [Knight](https://kilnstudio.tools/gallery/kiln-2/knight/) | [Buggy](https://kilnstudio.tools/gallery/kiln-2/buggy/) | [Oak](https://kilnstudio.tools/gallery/kiln-2/oak/) | [Castle](https://kilnstudio.tools/gallery/kiln-2/castle/) | [Zombies](https://kilnstudio.tools/gallery/kiln-2/zombies/) |
 
-<table>
-  <tr>
-    <td width="50%" align="center">
-      <a href="https://holodeck.kilnstudio.tools/worlds/meridian-sanctuary/"><img src="https://raw.githubusercontent.com/instruktlabs/kiln/main/assets/readme/meridian-sanctuary.webp" alt="A marble causeway between mirror pools leading to Meridian Sanctuary's gate tower"></a><br>
-      <a href="https://holodeck.kilnstudio.tools/worlds/meridian-sanctuary/"><strong>Meridian Sanctuary</strong></a>
-    </td>
-    <td width="50%" align="center">
-      <a href="https://holodeck.kilnstudio.tools/worlds/crescent-cove/"><img src="https://raw.githubusercontent.com/instruktlabs/kiln/main/assets/readme/crescent-cove.webp" alt="The canopied Cove seat among palms overlooking Crescent Cove's lagoon"></a><br>
-      <a href="https://holodeck.kilnstudio.tools/worlds/crescent-cove/"><strong>Crescent Cove</strong></a>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" align="center">
-      <a href="https://holodeck.kilnstudio.tools/worlds/winter-mountainside-cabin/"><img src="https://raw.githubusercontent.com/instruktlabs/kiln/main/assets/readme/winter-mountainside-cabin.webp" alt="The timber cabin with its glazed gable, deck and stair among snow-covered firs and spruces"></a><br>
-      <a href="https://holodeck.kilnstudio.tools/worlds/winter-mountainside-cabin/"><strong>Winter Mountainside Cabin</strong></a>
-    </td>
-    <td width="50%" align="center">
-      <a href="https://kilnstudio.tools/scenes/cathedral-square/"><img src="https://raw.githubusercontent.com/instruktlabs/kiln/main/assets/readme/cathedral-square.webp" alt="The Gothic cathedral above its town square, surrounded by rows of stone and timber houses"></a><br>
-      <a href="https://kilnstudio.tools/scenes/cathedral-square/"><strong>Cathedral Square</strong></a>
-    </td>
-  </tr>
-</table>
+[Explore the scene source](kiln2/scenes/north-road/) · [Rebuild the knight](kiln2/scenes/north-road/rider/patterns/) · [Browse the examples](kiln2/examples/)
 
-Meridian Sanctuary, Crescent Cove and Winter Mountainside Cabin are walkable
-Holodeck worlds built with editable Kiln assets. In Kiln's Cathedral Square scene,
-walk from the town square into the nave, through stained-glass light and past
-the candlelit altar to the rear chapels.
+## Make your first asset
 
-Editable assets: [Meridian (53)](https://kilnstudio.tools/packs/holodeck/meridian-sanctuary/) ·
-[Crescent Cove (49)](https://kilnstudio.tools/packs/holodeck/crescent-cove/) ·
-[Winter Cabin (56)](https://kilnstudio.tools/packs/holodeck/winter-mountainside-cabin/) ·
-[Cathedral Square (22)](https://kilnstudio.tools/packs/cathedral-square/).
-
-[Explore all Kiln scenes](https://kilnstudio.tools/scenes/), including
-[Golden Gate](https://kilnstudio.tools/scenes/golden-gate/), or visit
-[the full Holodeck world list](https://holodeck.kilnstudio.tools/#scenes).
-To make your own, see
-[text to 3D with your coding agent](https://kilnstudio.tools/text-to-3d/): a walking mech and a cathedral, prompt to GLB.
-Scene code and asset content retain their own licences; each pack records its scope.
-
-## From asset to scene
-
-Watch one editable timber wall become part of a cabin kit. The short cut follows
-the saved Kiln models through shell assembly, furnishing and the loft staircase,
-then shows the finished cabin in its snowy Holodeck world.
-
-[![A timber wall and cabin kit assembling, the kitchen and loft being furnished, then the finished snowy Holodeck world](https://raw.githubusercontent.com/instruktlabs/kiln/main/assets/readme/cabin-construction.gif)](https://kilnstudio.tools/workflow/winter-cabin/7f7f5f16317afd7d/workflow.mp4)
-
-The [full construction film](https://kilnstudio.tools/workflow/winter-cabin/7f7f5f16317afd7d/workflow.mp4) shows the
-WebGPU assembly and the finished world.
-
-## Used in live games
-
-I build Sheepdog Sim, OBJEKT 62 and ski sim alongside Kiln, and use these games
-to test Kiln-authored assets in real gameplay.
-
-| Sheepdog Sim | OBJEKT 62 | ski sim |
-| --- | --- | --- |
-| [![The sheepdog facing a fenced pen, with the farmhouse, red barn and trees behind it](site/src/assets/live-games/sheepdog-sim.webp)](https://sheepdogsim.com/) | [![A survey rifle in the foreground, VESTNIK at its berth and the Auger rising behind Outpost Dom with both drills visible](site/src/assets/live-games/objekt62.webp)](https://objekt62.com/) | [![A skier grinding sideways beside a lit chalet, with pines, trail lights and a chairlift in the background](site/src/assets/live-games/ski-sim-village.webp)](https://skisim.app/) |
-
-Sheepdog Sim's [source](https://github.com/matthew-kissinger/sds) shows how its
-Kiln-authored buildings, fencing and trees fit into a working game. OBJEKT 62 uses
-Kiln for weapons, vehicles and outpost modules; ski sim uses it for skiers,
-vegetation, village buildings and park equipment.
-
-## Community and hosted access
-
-[Join #kiln on the Instrukt Labs Discord](https://instruktlabs.com/discord/kiln) to share assets and get help.
-[Hosted Kiln](https://kiln.instruktlabs.com/) is invite-only. Local Kiln is free,
-open source and account-free.
-
-## Install
-
-Use Node.js 22 or 24 LTS and npm. See [supported versions and platforms](docs/install.md)
-for the complete compatibility range. Bun is only needed to work on Kiln itself.
+Start in a new folder with Node.js 22.13 or later in the 22.x line, or 23.5 or later.
 
 ```sh
-mkdir kiln-install
-cd kiln-install
-npm init -y
 npm install @instruktlabs/kiln
-npx --offline --no -- kiln-init ../my-assets --harness codex
-cd ../my-assets
+npx --no -- kiln words
 ```
 
-Open your coding agent in `my-assets` and follow `START.md`. Choose `claude`,
-`codex`, `opencode`, `agy`, `hermes`, `copilot` or `cursor-agent` for `--harness`.
-Setup creates project-local instructions, skills, launchers and a `kiln_workspace`
-MCP connection. For Claude Code the skills are registered on disk unless you choose
-`--skill-delivery mcp`, which has that server serve them over MCP instead (Claude Code
-2.1.332 or later, signed in with a Claude plan). An agent doing this setup for you should
-follow the `kiln-setup-workspace` skill in `skills/`, which asks that question. Keep this
-authoring workspace separate from the engine installation.
+[Set up your coding agent](kiln2/README.md#work-with-your-agent) or [build a fence post](kiln2/README.md#start-with-kiln-2). Try changing the height. The metal cap follows the top of the post because the program describes how the two parts fit together.
 
-Then ask your agent for an asset:
+Kiln is open source and runs locally. You can use the command line, connect your agent through MCP or use the SDK.
 
-> Create a low-poly camping lantern with a carry handle. Review it from several
-> angles, refine any problems, and save the editable source and a GLB.
+## Bringing a 1.x asset to 2.0
 
-For an **existing project**, Kiln 1.1+ supports a preview followed by adoption:
+**Kiln 2.0 changes the authoring API.** Your exported GLBs still work. Programs written for 1.x need to be rebuilt for 2.0. Give your agent the old source, textures and a reference GLB, then use the [migration prompt](kiln2/README.md#bring-an-asset-to-kiln-2) to recreate the asset in a separate folder. Compare the result from the same angles and try changing one parameter before switching over.
 
-```sh
-# Run from kiln-install; replace the path and harness for your project.
-npx --offline --no -- kiln-init /absolute/path/to/my-project --adopt --harness codex --check
-npx --offline --no -- kiln-init /absolute/path/to/my-project --adopt --harness codex
-```
+A new install gets 2.0. To keep editing the original during migration, use `@instruktlabs/kiln@1` in that project's install and MCP commands.
 
-The preview writes nothing and exits 1 when changes are needed. Adoption preserves
-existing instructions and unrelated configuration, and reports conflicts before
-overwriting files. See [installation and upgrades](docs/install.md) for version
-availability, additional agents, repairs and plugin setup.
+## Kiln 1.x archive
 
-## What you can do
+These scenes were made with the earlier engine. [Browse the 1.x gallery](https://kilnstudio.tools/gallery/?made=1) · [Read the 1.x docs](https://kilnstudio.tools/docs/#legacy)
 
-| Task | Kiln provides |
-| --- | --- |
-| Author and refine | Geometry helpers, named parts, immutable source revisions and anchored edits |
-| Vary | Declared parameters: one source builds other sizes, counts, options and colours |
-| Inspect | Multi-view renders, measurements and image-independent structural QA |
-| Save and reuse | A local asset library, revision history, portable source/GLB exports and STL/3MF print files for closed solids |
-| Review together | A local dashboard with materials, optional projects and Live Review |
-| Integrate | Shared CLI/MCP tools and compiled ESM with TypeScript declarations |
+| [![Meridian Sanctuary](assets/readme/meridian-sanctuary.webp)](https://holodeck.kilnstudio.tools/worlds/meridian-sanctuary/) | [![Crescent Cove](assets/readme/crescent-cove.webp)](https://holodeck.kilnstudio.tools/worlds/crescent-cove/) |
+| :---: | :---: |
+| [Meridian Sanctuary](https://holodeck.kilnstudio.tools/worlds/meridian-sanctuary/) | [Crescent Cove](https://holodeck.kilnstudio.tools/worlds/crescent-cove/) |
 
-Projects are optional. A single asset needs no pack, project record or hosted account.
-Use [Discovery](docs/tools.md) to find helpers rather than guessing API names.
+<details>
+<summary>More from 1.x · Winter Mountainside Cabin and Cathedral Square</summary>
 
-A program can [declare parameters](docs/programs.md#declared-parameters) with
-`defineParams`. The saved GLB is the default build, and `kiln render asset.kiln.js --sweep`
-builds each parameter at its extremes and reports what an exported file can carry without
-a rebuild: a colour, an option that shows or hides parts, a preset of colours and, with
-`kiln export --profile runtime --carry-shapes`, a size that moves in straight lines.
-Every other value is another build from the same source.
+| [![Winter Mountainside Cabin](assets/readme/winter-mountainside-cabin.webp)](https://holodeck.kilnstudio.tools/worlds/winter-mountainside-cabin/) | [![Cathedral Square](assets/readme/cathedral-square.webp)](https://kilnstudio.tools/scenes/cathedral-square/) |
+| :---: | :---: |
+| [Winter Mountainside Cabin](https://holodeck.kilnstudio.tools/worlds/winter-mountainside-cabin/) | [Cathedral Square](https://kilnstudio.tools/scenes/cathedral-square/) |
 
-A build also warns when faces of two parts lie on one plane and would flicker
-(`FLUSH_FACES`), with the place and the direction to move one of them.
+[Watch the 1.x cabin construction film](https://kilnstudio.tools/workflow/winter-cabin/7f7f5f16317afd7d/workflow.mp4) or [see the short cut](https://raw.githubusercontent.com/instruktlabs/kiln/main/assets/readme/cabin-construction.gif).
 
-CPU rendering works without a GPU and is useful for geometry review. Material-faithful
-views use the optional local render service; texture and metallic appearance must be
-checked against the reported fidelity. See [rendering and materials](docs/rendering.md).
-Experimental implicit modeling and the alternative Three.js exporter are opt-in;
-their [stability boundaries](docs/sdk.md#stability-in-1x) are documented separately.
+</details>
 
-## CLI and SDK
+[Earlier gallery archive](https://kilnstudio.tools/gallery/archive/) · [Changelog](CHANGELOG.md) · [Community](https://instruktlabs.com/discord/kiln) · [MIT license](LICENSE)
 
-The package installs three commands: `kiln`, `kiln-init` and `kiln-mcp`.
-For a command available throughout your terminal, install it globally:
-
-```sh
-npm install -g @instruktlabs/kiln
-kiln discover --capabilities --json
-kiln render my-asset.kiln.js --out my-asset.glb --views sheet.png
-```
-
-KTX2 texture compression for the three.js runtime export (`export --target three --ktx2`)
-uses an optional peer that Kiln does not install or bundle. Add it to the same installation
-when you need it: `npm install ktx2-encoder@0.6.0`. It is MIT-licensed and ships its own
-notice for the bundled Basis Universal encoder (Apache-2.0); see
-[KTX2 textures](docs/export-profiles.md#ktx2-textures).
-
-With a project-local installation, use `npx --no -- kiln discover --capabilities --json`
-from that project. The [CLI installation guide](docs/install.md#run-the-cli) covers PATH
-and the equivalent `npm exec` command.
-
-Inside a generated authoring workspace, use its launcher to match the MCP server's
-Kiln installation, Node version and source store:
-
-```sh
-node kiln.mjs discover --capabilities --json
-node kiln.mjs render my-asset.kiln.js --out my-asset.glb --views sheet.png
-node kiln.mjs view
-```
-
-The SDK is available as `@instruktlabs/kiln` and documented subpaths.
-Read the [SDK guide](docs/sdk.md) for imports and host interfaces, and the
-[tool reference](docs/tools.md) for MCP schemas. Local Claude Code and Codex
-[plugins](docs/install.md#local-claude-code-and-codex-plugins) use the same workspace
-setup. Other MCP clients can connect directly. The [isolation notes](docs/isolation.md)
-state where authored programs run and what contains them.
-
-[ChatGPT](docs/chatgpt.md) uses a separate remote-connection setup.
-[Hosted Kiln](https://kiln.instruktlabs.com/) is a remote MCP server at
-`https://kiln.instruktlabs.com/mcp`, open by invitation (see
-[Community and hosted access](#community-and-hosted-access)); it signs in through
-OAuth with Google or GitHub. Vendor directory listings are not available yet.
-
-## Work on Kiln
-
-For engine development, use the [pinned toolchain](toolchain.json):
-
-```sh
-git clone --filter=blob:none https://github.com/instruktlabs/kiln
-cd kiln
-bun install --frozen-lockfile
-bun run build:runtime
-node scripts/example-archive.mjs --fetch
-bun run typecheck
-bun run test
-```
-
-Read [CONTRIBUTING.md](CONTRIBUTING.md) for the complete checks, package builds and
-bug-report guidance, and [AGENTS.md](AGENTS.md) when changing the engine with an agent.
-Author assets in a separate workspace. Large scene downloads are optional and are
-not fetched by cloning the repository.
-
-Kiln is maintained by [Instrukt Labs](https://github.com/instruktlabs) and released
-under the [MIT license](LICENSE). Downloaded asset packs carry their own licenses.
+Kiln still receives updates. For new projects, we also recommend [Greenware](https://github.com/instruktlabs/greenware), Kiln’s successor.

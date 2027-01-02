@@ -1,4 +1,5 @@
 ---
+import Compatibility from "../components/Compatibility.astro";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import BaseLayout from "../layouts/BaseLayout.astro";
@@ -6,7 +7,7 @@ import PageHeader from "../components/PageHeader.astro";
 import CodeBlock from "../components/CodeBlock.astro";
 import ResponsiveImage from "../components/ResponsiveImage.astro";
 import TextTo3dRun from "../components/TextTo3dRun.astro";
-import { HARNESSES, INSTALL_COMMAND, PACKS_ENABLED, REPO, SITE, VERSION, VERSION_SHORT } from "../lib/config";
+import { HARNESSES, INSTALL_COMMAND, PACKS_ENABLED, REPO, SITE, ARCHIVE_VERSION } from "../lib/config";
 import { harnessWithVersion, modelName } from "../lib/attribution";
 import { number } from "../lib/catalog";
 import { holodeckWorldUrl } from "../lib/holodeck";
@@ -57,7 +58,7 @@ const schema = {
       datePublished: "2026-11-07",
       dateModified: "2026-11-07",
       author: { "@type": "Organization", name: "Instrukt Labs", url: "https://github.com/instruktlabs" },
-      about: { "@type": "SoftwareSourceCode", name: "Kiln", codeRepository: REPO, version: VERSION },
+      about: { "@type": "SoftwareSourceCode", name: "Kiln", codeRepository: REPO, version: ARCHIVE_VERSION },
     },
     model3d(mech, "A 6 m walking mech with named joints, pistons that follow them and a Walk clip, written as a JavaScript program by a coding agent using Kiln."),
     model3d(cathedral, "A Gothic cathedral about 144 m long, with towers about 80 m tall and a 100 m lead spire, written as one JavaScript program by a coding agent using Kiln."),
@@ -190,6 +191,7 @@ const questions = [
   </section>
 
   <section id="try" class="container section-space" aria-labelledby="try-heading">
+    <Compatibility legacy />
     <div class="grid gap-8 border-t border-ink pt-8 lg:grid-cols-12 lg:gap-12">
       <div class="lg:col-span-4">
         <h2 id="try-heading" class="text-subheading">Try the mech prompt.</h2>
@@ -207,7 +209,7 @@ const questions = [
         <a href="/docs/install/" class="text-link mt-3">Read the installation guide <span aria-hidden="true">→</span></a>
       </div>
       <div class="min-w-0 space-y-4 lg:col-span-8">
-        <CodeBlock code={installCommand} lang="bash" label={`Install Kiln ${VERSION_SHORT} and open a workspace`} />
+        <CodeBlock code={installCommand} lang="bash" label={`Install Kiln ${ARCHIVE_VERSION} and open a workspace`} />
         <CodeBlock code={mech.steps[0]!.prompt} lang="text" label="Then paste the mech prompt" />
       </div>
     </div>
