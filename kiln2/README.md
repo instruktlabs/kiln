@@ -10,7 +10,7 @@ In a new folder, install Kiln and explore its shapes and materials. Kiln 2 is th
 
 ```sh
 npm install @instruktlabs/kiln
-npx kiln words
+npx --no -- kiln words
 ```
 
 Save this as `post.js`. Dimensions are in metres.
@@ -27,12 +27,28 @@ export function post({ height = 1.2 } = {}) {
 ```
 
 ```sh
-npx kiln build post.js
-npx kiln build post.js --sizes height=1.6
-npx kiln save post.js --sizes height=1.6
+npx --no -- kiln build post.js
+npx --no -- kiln build post.js --sizes height=1.6
+npx --no -- kiln save post.js --sizes height=1.6
 ```
 
 Inspect the picture and check report in `.kiln/`. Saving checks the final model and keeps earlier revisions in `saved/`.
+
+## Work with your agent
+
+For a project with a local launcher, editor types and agent instructions, use the installation above to create a sibling workspace. Use Node.js 22.13 or later in the 22.x line, or 23.5 or later. Preview the setup before applying it.
+
+```sh
+npx --no -- kiln new ../assets --agent codex,claude --tools --check
+npx --no -- kiln new ../assets --agent codex,claude --tools
+cd ../assets
+npm install
+node kiln.mjs doctor
+```
+
+Open your agent in `assets`. Ask it to make a lantern with a hinged handle, show the handle raised and lowered and save the result. Check the folder printed by Kiln. Existing project settings and edited instructions stay in place. Review any files listed as **Keep**. Use `--skills --check` with `new` to preview updates to managed skills.
+
+If you configure MCP directly, launch `npx -y @instruktlabs/kiln@2 mcp` in your asset folder. The three tools are `kiln_words`, `kiln_build` and `kiln_save`. A direct connection also serves the eight skills over MCP. The local launcher uses the workspace copies.
 
 ## Bring an asset to Kiln 2
 
