@@ -1,7 +1,7 @@
 ---
 import "../styles/global.css";
 import Logo from "../components/Logo.astro";
-import { DISCORD, GREENWARE_PYPI, GREENWARE_REPO, GREENWARE_SITE, HOLODECK_SITE, REPO, SITE, VERSION } from "../lib/config";
+import { DISCORD, GREENWARE_PYPI, GREENWARE_REPO, GREENWARE_SITE, HOLODECK_SITE, REPO, SITE, ARCHIVE_VERSION } from "../lib/config";
 import { socialCard } from "../lib/social";
 interface Props {
   title: string;
@@ -307,7 +307,7 @@ const structured = [
         </div>
         <div class="mt-10 flex flex-wrap justify-between gap-4 border-t border-rule pt-5 font-mono text-code text-dim">
           <a href="/docs/kiln-2/">Kiln 2.0</a>
-          <a href="/gallery/?made=1">Kiln {VERSION} archive</a>
+          <a href="/gallery/?made=1">Kiln {ARCHIVE_VERSION} archive</a>
         </div>
       </div>
     </footer>

@@ -142,3 +142,13 @@ test('Migration guide offers one-click copying of just the agent prompt', () => 
   expect(guide.includes('Copy rebuild prompt')).toBe(true);
   expect(guide.includes('code.textContent?.trim()')).toBe(true);
 });
+
+test('Archive pages stay tied to the recorded 1.x release when latest changes', async () => {
+  const config = await import('../src/lib/config');
+  expect(config.ARCHIVE_VERSION).toMatch(/^1\.\d+\.\d+$/);
+  expect(config.ARCHIVE_RELEASE_URL).toBe(config.REPO + '/releases/tag/v' + config.ARCHIVE_VERSION);
+  for (const page of ['layouts/BaseLayout.astro','pages/docs/[slug].astro','pages/docs/index.astro','pages/text-to-3d.astro']) {
+    expect(source(page)).toContain('ARCHIVE_VERSION');
+    expect(source(page)).not.toMatch(/\bVERSION\b/);
+  }
+});
