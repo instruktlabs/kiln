@@ -71,5 +71,6 @@ export async function rebuild() {
     throw e;
   }
   console.log('Local site files', destination);
+  return destination;
 }
 if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) await rebuild();

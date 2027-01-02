@@ -37,6 +37,8 @@ Each build starts with an empty directory. It compiles the cloth solver, runs th
 
 The page loads 13 packed models. Mesh compression retains triangle order so the live cloth can follow the exported panel. The boot contacts and action clocks come from the same build as the knight. Chrome renders the loading picture from the scene and the gallery cards from the five downloadable GLBs. The browser editor embeds the local SDK. After a successful build, the previous page stays under the printed staging directory as `previous/`. Generated files stay outside Git and the npm package.
 
+The [gallery packer](../../tools/knight-gallery.mjs) groups the knight's rigid armour by attachment and surface finish. It keeps the original animation tracks and facial expressions. The gallery file records the source GLB and record hashes in its asset extras. Use the original program to edit named parts. The interactive scene keeps separate parts so that the knight can draw the sword and drive.
+
 ## Where to look
 
 - The example programs live under [examples](../../examples/). The scene owns the camera, input, collision, weathering and detail switches.
