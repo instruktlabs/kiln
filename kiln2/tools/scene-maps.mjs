@@ -31,6 +31,7 @@ export function externalize(input, threshold = 256 * 1024, prefix = 'knight') {
   const maps = new Map(),
     removed = new Set(),
     remap = new Map();
+  if (!json.images?.length) return { bytes: input, maps };
   for (const image of json.images) {
     const view = json.bufferViews[image.bufferView];
     if (image.mimeType !== 'image/png' || view.buffer !== 0 || view.byteLength < threshold) continue;

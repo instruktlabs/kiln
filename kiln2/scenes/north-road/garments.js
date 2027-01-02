@@ -63,7 +63,6 @@ import { orient, reach } from './buggy/driver.js';
 export function carrier(body) {
   const get = (n) => body.getObjectByName(n);
   const hook = get('hook'),
-    half = get('hook_half'),
     upper = get('upper'),
     fore = get('fore'),
     palm = get('palm');
@@ -73,16 +72,13 @@ export function carrier(body) {
     elbow = new Vector3(),
     wrist = new Vector3(),
     q = new Quaternion();
-  const plates = [100, 92, 80, 55].map((share) => [get(`upper_part_${share}`), share / 100]);
   const pivot = new Vector3(),
     pole = new Vector3();
   return function fit(clip, time, blend = 1) {
     const t = carrierWeight(clip, time);
-    offset.set(0.073, 0.003, 0.034).multiplyScalar(t);
+    offset.set(0.048, 0.003, 0.039).multiplyScalar(t);
     hook.position.copy(origin).add(offset);
-    half.position.copy(hook.position);
     hook.updateMatrixWorld(true);
-    half.updateMatrixWorld(true);
     if (
       (clip === 'to arms' && time > 1.1) ||
       (clip === 'sheathe' && time < 1.9) ||
@@ -102,21 +98,22 @@ export function carrier(body) {
         : clip === 'to arms'
           ? 1 - MathUtils.smoothstep(time, 0, 0.91)
           : MathUtils.smoothstep(time, 2, 2.9));
-    pivot.set(0, -0.044, 0).applyMatrix4(hook.matrixWorld);
+    pivot.set(0.025, -0.044, 0.008).applyMatrix4(hook.matrixWorld);
+    wrist.lerp(
+      pivot
+        .clone()
+        .add(
+          new Vector3(0.035, 0.074, -0.032).applyQuaternion(
+            hook.parent.getWorldQuaternion(new Quaternion()),
+          ),
+        ),
+      weight,
+    );
     restGrip(q, wrist, elbow, pivot, weight);
     pole.set(0.056, 0, 0).applyQuaternion(hook.parent.getWorldQuaternion(new Quaternion()));
     elbow.sub(shoulder).addScaledVector(pole, weight);
     reach(upper, fore, palm, wrist, elbow);
     orient(palm, q);
-    for (const [bone, share] of plates) {
-      bone.quaternion.identity().slerp(upper.quaternion, share);
-      bone.updateMatrixWorld(true);
-    }
-    for (const name of ['upper', 'fore', 'palm']) {
-      const h = get(`${name}_half`);
-      h.quaternion.identity().slerp(get(name).quaternion, 0.5);
-      h.updateMatrixWorld(true);
-    }
   };
 }
 

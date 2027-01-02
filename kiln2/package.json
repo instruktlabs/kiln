@@ -27,6 +27,7 @@
   ],
   "scripts": {
     "test": "bun run bundle && node --test --test-concurrency=2 tests/*.test.mjs",
+    "build:road": "bun run bundle && node tools/rebuild-road.mjs",
     "proof": "node proof/run.mjs",
     "typecheck": "tsc --noEmit",
     "lint": "biome check .",

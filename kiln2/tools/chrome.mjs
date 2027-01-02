@@ -1,9 +1,13 @@
 import { spawn } from 'node:child_process';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-export async function inChrome(code, expression) {
+export async function inChrome(
+  code,
+  expression,
+  { serve, width, height, route = '/', timeout = 20000 } = {},
+) {
   const profile = mkdtempSync(join(tmpdir(), 'kiln-check-'));
   const browser = spawn(
     process.env.KILN_CHROME ??
@@ -54,7 +58,7 @@ export async function inChrome(code, expression) {
   const send = (method, params = {}, sessionId) =>
     new Promise((resolve, reject) => {
       const n = ++id;
-      const timer = setTimeout(() => fail(Error(`${method} timed out`)), 20000);
+      const timer = setTimeout(() => fail(Error(`${method} timed out`)), timeout);
       function finish() {
         clearTimeout(timer);
         pending.delete(n);
@@ -72,15 +76,24 @@ export async function inChrome(code, expression) {
       });
       socket.send(JSON.stringify({ id: n, method, params, sessionId }));
     });
-  const server = createServer((_, res) => {
-    res.setHeader('Content-Type', 'text/html');
-    res.end('<!doctype html><body>test</body>');
-  });
+  const server = createServer(
+    serve ??
+      ((_, res) => {
+        res.setHeader('Content-Type', 'text/html');
+        res.end('<!doctype html><body>test</body>');
+      }),
+  );
   await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
   try {
     const { targetId } = await send('Target.createTarget', { url: 'about:blank' });
     const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
-    await send('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/` }, sessionId);
+    if (width && height)
+      await send(
+        'Emulation.setDeviceMetricsOverride',
+        { width, height, deviceScaleFactor: 1, mobile: false },
+        sessionId,
+      );
+    await send('Page.navigate', { url: 'http://127.0.0.1:' + server.address().port + route }, sessionId);
     for (let i = 0; i < 60; i++) {
       const ready = await send(
         'Runtime.evaluate',
@@ -106,5 +119,16 @@ export async function inChrome(code, expression) {
     server.close();
     if (browser.exitCode === null) await send('Browser.close').catch(() => browser.kill());
     socket.close();
+    if (browser.exitCode === null)
+      await Promise.race([
+        new Promise((r) => browser.once('exit', r)),
+        new Promise((r) => setTimeout(r, 2000)),
+      ]);
+    if (browser.exitCode !== null)
+      try {
+        rmSync(profile, { recursive: true, force: true, maxRetries: 3 });
+      } catch {
+        /* Chrome can still hold a lock on Windows. */
+      }
   }
 }

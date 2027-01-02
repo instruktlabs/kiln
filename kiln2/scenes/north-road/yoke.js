@@ -60,28 +60,7 @@ export function tailor(body, cloak, map, nx) {
   body.add(basis);
   basis.matrixAutoUpdate = false;
   basis.name = 'Mantle fastenings';
-  for (const name of ['clasps', 'cord']) {
-    const mesh = get(name),
-      g = mesh.geometry.clone();
-    mesh.visible = false;
-    g.morphAttributes = {};
-    for (const attr of ['skinIndex', 'skinWeight', 'tangent']) g.deleteAttribute(attr);
-    const a = g.attributes.position;
-    for (let i = 0; i < a.count; i++) {
-      const t = name === 'clasps' ? (i < a.count / 2 ? 0 : 1) : Math.floor(i / 9) / 25;
-      tmp.fromBufferAttribute(a, i);
-      tmp.x += 0.098 - 0.196 * t - (0.05813 - 0.22395 * t);
-      tmp.y += 0.022 - (1.51785 + 0.00496 * t);
-      tmp.z += 0.064 - (0.05795 - 0.01646 * t);
-      a.setXYZ(i, tmp.x, tmp.y, tmp.z);
-    }
-    g.computeVertexNormals();
-    g.computeBoundingSphere();
-    const live = new T.Mesh(g, mesh.material);
-    live.name = `${name}_fitted`;
-    live.castShadow = live.receiveShadow = true;
-    basis.add(live);
-  }
+  // Brooches and cord already follow the chest in the exported rig.
   const pts = [],
     attr = cloak.original.geometry.attributes.position;
   const means = new Map();

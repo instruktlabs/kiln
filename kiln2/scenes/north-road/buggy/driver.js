@@ -138,16 +138,6 @@ export function driver(ctx, car, rim, gate, pedals) {
         orient(palm, pq);
       }
     }
-    // The garment's midpoint helpers are baked into the standing animation.
-    // Recompute them after IK so the sleeve bends at the new elbow.
-    for (const prefix of ['', 'right_']) {
-      for (const name of ['upper', 'fore', 'palm', 'thigh', 'shin', 'foot']) {
-        const half = get(`${prefix + name}_half`);
-        half.quaternion.identity().slerp(get(prefix + name).quaternion, 0.5);
-      }
-    }
-    get('hook_half').position.copy(hook.position);
-    get('hook_half').quaternion.identity().slerp(hook.quaternion, 0.5);
     body.updateMatrixWorld(true);
   }
   function cloth(data) {

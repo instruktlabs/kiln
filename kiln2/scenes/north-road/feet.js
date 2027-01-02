@@ -1,15 +1,41 @@
 import * as T from 'three';
-// Contact anchors for the real boot soles (lab/spots.mjs finds heel, ball, toe).
+// Use the bottom row of the actual boot, in the authored foot frame.
+export function bootSamples(body, side) {
+  const sole = body.getObjectByName(side ? 'right_sole' : 'left_sole');
+  if (!sole) throw Error('Missing boot sole');
+  const g = sole.geometry;
+  g.computeBoundingBox();
+  const { min, max } = g.boundingBox,
+    p = g.attributes.position;
+  const points = [0, 0.68, 1].map((f) => {
+    const z = T.MathUtils.lerp(min.z, max.z, f),
+      x = (min.x + max.x) / 2;
+    let best = Infinity,
+      index = -1;
+    for (let i = 0; i < p.count; i++) {
+      if (p.getY(i) > min.y + 0.002) continue;
+      const error = (p.getZ(i) - z) ** 2 + 0.2 * (p.getX(i) - x) ** 2;
+      if (error < best) {
+        best = error;
+        index = i;
+      }
+    }
+    if (index < 0) throw Error('Sole has no contact surface');
+    return index;
+  });
+  return { sole, points };
+}
 export function footing(body) {
-  const sole = body.getObjectByName('soles');
   const V = T.Vector3;
   const feet = ['', 'right_'].map((prefix, s) => {
+    const { sole, points } = bootSamples(body, s);
     const bone = body.getObjectByName(`${prefix}foot`);
     return {
       bone,
+      sole,
       rest: bone.position.clone(),
       shift: new V(),
-      points: (s ? [824, 832, 788] : [354, 362, 318]).map((v) => ({
+      points: points.map((v) => ({
         v,
         p: new V(),
         lock: null,
@@ -25,7 +51,7 @@ export function footing(body) {
   }
   function fix(dt) {
     for (const f of feet) {
-      const { bone, points, shift } = f;
+      const { bone, sole, points, shift } = f;
       let min = Infinity,
         speed = Infinity;
       for (const a of points) {

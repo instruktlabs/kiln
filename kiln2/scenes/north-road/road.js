@@ -86,9 +86,7 @@ const mixer = new T.AnimationMixer(body),
   clips = new Map(animations.map((c) => [c.name, c]));
 const get = (n) => body.getObjectByName(n),
   hips = get('hips'),
-  hook = get('hook'),
-  blade = get('held_1'),
-  palm = get('right_palm');
+  blade = get('held_1');
 
 import { clothes } from './fast.js';
 import { footing } from './feet.js';
@@ -97,7 +95,6 @@ import { carrier } from './garments.js';
 const fitCarrier = carrier(body);
 const feet = footing(body);
 const cloth = await clothes(body);
-const relative = (a, b) => a.matrixWorld.clone().invert().multiply(b.matrixWorld);
 function sample(name, time) {
   mixer.stopAllAction();
   const a = mixer.clipAction(clips.get(name));
@@ -108,24 +105,10 @@ function sample(name, time) {
   body.updateMatrixWorld(true);
 }
 sample('stand', 0);
-const stowed = relative(hook, blade);
-sample('to arms', 1.1);
-const held = relative(palm, blade);
 
 import { bladePoints, world } from './world.js';
 
-const endpoints = bladePoints(body, blade, palm);
-const local = new T.Matrix4();
-function constrain(hand) {
-  const anchor = hand ? palm : hook;
-  local
-    .copy(blade.parent.matrixWorld)
-    .invert()
-    .multiply(anchor.matrixWorld)
-    .multiply(hand ? held : stowed);
-  local.decompose(blade.position, blade.quaternion, blade.scale);
-  blade.updateMatrixWorld(true);
-}
+const endpoints = bladePoints(blade);
 let yaw = 0.012,
   pitch = 0.085,
   radius = 7.35,
@@ -392,7 +375,6 @@ function step(dt) {
   body.updateMatrixWorld(true);
   if (riding) buggy.pose(body, dt);
   else fitCarrier(clip, time, 1 - T.MathUtils.smoothstep(fade, 0, 0.19));
-  constrain(clip === 'to arms' ? time >= 1.1 : clip === 'sheathe' ? time < 1.9 : armed);
   if (!riding) feet.fix(dt || 1 / 60);
   cloth.update(dt, moving ? (run ? 2.97 : 1.35) : 0, riding && buggy.folds);
   if (riding) buggy.cloth?.(cloth);

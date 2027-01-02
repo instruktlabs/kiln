@@ -3,22 +3,14 @@ import { createBuggy } from './buggy/index.js';
 import { createCastle } from './castle/index.js';
 import { groves, height, inMoat, surface } from './layout.mjs';
 
-export function bladePoints(body, blade, palm) {
-  const mesh = body.getObjectByName('armour'),
-    a = mesh.geometry.attributes,
-    points = [];
-  for (let i = 0; i < a.position.count; i++) {
-    if (mesh.skeleton.bones[a.skinIndex.getX(i)] === blade && a.skinWeight.getX(i) > 0.9)
-      points.push(mesh.getVertexPosition(i, new T.Vector3()).applyMatrix4(mesh.matrixWorld));
-  }
-  if (!points.length) throw Error('Blade geometry missing');
-  const hand = palm.getWorldPosition(new T.Vector3()),
-    tip = points.reduce((a, b) => (a.distanceToSquared(hand) > b.distanceToSquared(hand) ? a : b));
-  const dir = tip.clone().sub(hand).normalize();
-  const base = tip.clone().addScaledVector(dir, -0.76);
-  const bind = [blade.worldToLocal(base), blade.worldToLocal(tip)],
-    out = bind.map((v) => v.clone());
-  return () => out.map((v, i) => v.copy(bind[i]).applyMatrix4(blade.matrixWorld));
+export function bladePoints(blade) {
+  const steel = blade.getObjectByName('blade');
+  if (!steel?.geometry) throw Error('Blade geometry missing');
+  steel.geometry.computeBoundingBox();
+  const { min, max } = steel.geometry.boundingBox;
+  const bind = [new T.Vector3(0, min.y, 0), new T.Vector3(0, max.y, 0)];
+  const out = bind.map((v) => v.clone());
+  return () => out.map((v, i) => v.copy(bind[i]).applyMatrix4(steel.matrixWorld));
 }
 export async function world(ctx, field) {
   const { body } = ctx;

@@ -79,7 +79,9 @@ function distance(a: Placed, b: Placed, contactOnly = false) {
     undefined,
     undefined,
     contactOnly ? tolerance : 0,
-    contactOnly ? tolerance + 1e-10 : Infinity,
+    // A finite maximum prunes coplanar faces in asymmetric BVH pairs.
+    // Stop at the first measured contact but retain the full search range.
+    Infinity,
   );
   if (contactOnly && !hit) return Infinity;
   if (!hit) throw Error('No triangle pair could be measured.');

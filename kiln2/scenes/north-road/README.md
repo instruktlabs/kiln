@@ -22,16 +22,20 @@ On a touch screen, drag the left stick and swipe the view. The actions change wh
 
 ## Local build
 
-This is the scene source for the preview. The current build takes prepared media. A checkout alone cannot yet recreate the knight, castle, car, maps and tree bakes. Generated files stay out of Git and the package. From the package directory, after installing the locked dependencies, use the following with the prepared media folder and the motion timing file for the same knight.
+From a checkout, install the locked dependencies at the repository root and in `kiln2/`. The site build uses Sharp from the root and the 2.0 engine in `kiln2/`. Use the pinned Bun and Node toolchains, a WebGPU-capable Chrome installation and Rust with the `wasm32-unknown-unknown` target installed. Set `KILN_CHROME` if Chrome is outside the default location.
 
 ```sh
-rustc --target wasm32-unknown-unknown --crate-type=cdylib -C opt-level=3 -C panic=abort -C strip=symbols scenes/north-road/kernel.rs -o "$MEDIA/pose.wasm"
-node tools/road.mjs "$MEDIA" "$CLOCKS" "$KNIGHT_GLB"
+bun install --frozen-lockfile
+cd kiln2
+bun install --frozen-lockfile
+bun run build:road
 ```
 
-Serve `.kiln/site` on localhost with a static server. Open `/north-road/` in a WebGPU browser. All URLs resolve inside the directory. The clock file maps clip time to motion. The live cloak uses the triangle order of the exported wool panel, including its hem and lining. Rebuild its binding when the cut or the export changes.
+Serve `.kiln/site` on localhost and open `/north-road/`. The browser editor is at `/north-road/editor.html`. To stage the site, copy the generated `north-road` directory into `site/public/` before the Astro build.
 
-The builder packs the full knight GLB, castle, pedal assembly and nine oak meshes without reordering their triangles. It also reads the packed buggy in `buggy/` and textures under `castle/`, `crowd/pictures/` and `oaks/`. It emits a self-contained JavaScript module, relocates large textures without resampling and derives the rig from the crowd programs. Omit the last argument to reuse a prepared web/sizes.json and compressed models. Geometry, maps and poses must be from the same revision.
+Each build starts with an empty directory. It compiles the cloth solver, runs the five sets of example programs through Kiln 2 and checks the resulting models. It bakes three oak variants, crowd skinning data and material maps. The portrait and clothing sheets use the four checked-in picture inputs under `pictures/inputs/`. No image generation service or downloaded model is needed to rebuild the scene.
+
+The page loads 13 packed models. Mesh compression retains triangle order so the live cloth can follow the exported panel. The boot contacts and action clocks come from the same build as the knight. Chrome renders the loading picture from the scene and the gallery cards from the five downloadable GLBs. The browser editor embeds the local SDK. After a successful build, the previous page stays under the printed staging directory as `previous/`. Generated files stay outside Git and the npm package.
 
 ## Where to look
 

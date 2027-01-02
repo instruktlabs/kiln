@@ -18,6 +18,7 @@ import {
   vec2,
   vec3,
 } from 'three/tsl';
+import { bootSamples } from './feet.js';
 import { pools } from './layout.mjs';
 
 // 6.25 cm texels. The top 24 bits record time at 60 Hz. New prints beat old
@@ -197,7 +198,7 @@ export async function createTracks(ctx) {
     layout: pipeline.getBindGroupLayout(0),
     entries: resources.map((buffer, binding) => ({ binding, resource: { buffer } })),
   });
-  const boots = body.getObjectByName('boots'),
+  const boots = body.getObjectByName('left_boot'),
     stain = uniform(0);
   const leather = new T.MeshStandardNodeMaterial();
   for (const key of [
@@ -224,7 +225,8 @@ export async function createTracks(ctx) {
     .mul(smoothstep(0.39, 0.76, speckle));
   leather.colorNode = mix(materialColor.rgb, vec3(0.14, 0.064, 0.024), staining);
   boots.material = leather;
-  const sole = body.getObjectByName('soles'),
+  body.getObjectByName('right_boot').material = leather;
+  const soles = [bootSamples(body, 0), bootSamples(body, 1)],
     foot = new T.Vector3();
   let tick = 0;
   function update(dt, frame) {
@@ -234,11 +236,8 @@ export async function createTracks(ctx) {
     buggy.wheels.forEach((w, j) => {
       data.set([...w.point.toArray(), w.load * 0.51, buggy.yaw, buggy.speed, 0, 0], 4 + j * 8);
     });
-    for (const [j, id] of [
-      [0, 362],
-      [1, 832],
-    ]) {
-      sole.getVertexPosition(id, foot).applyMatrix4(sole.matrixWorld);
+    for (const [j, { sole, points }] of soles.entries()) {
+      sole.getVertexPosition(points[1], foot).applyMatrix4(sole.matrixWorld);
       if (!frame.riding && foot.y - body.position.y < 0.02) {
         const wet = ctx.surface(foot.x, foot.z) === 'mud';
         stain.value = T.MathUtils.clamp(stain.value + dt * (wet ? 1.9 : -0.006), 0, 1);

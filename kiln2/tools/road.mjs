@@ -87,7 +87,7 @@ export async function makeRoad(
   destination,
   knightSource,
   meshes,
-  { hosted = false } = {},
+  { hosted = false, poster = true } = {},
 ) {
   const models = knightSource ? await packRoadModels(media, knightSource) : null;
   const list = planMedia(
@@ -98,7 +98,7 @@ export async function makeRoad(
   const files = new Map();
   for (const name of [
     'pose.wasm',
-    'road-poster.webp',
+    ...(poster ? ['road-poster.webp'] : []),
     'castle/relief.png',
     'crowd/pictures/shades.json',
     'crowd/pictures/portraits.png',
