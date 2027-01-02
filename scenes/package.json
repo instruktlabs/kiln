@@ -30,12 +30,12 @@
   },
   "devDependencies": {
     "@react-three/fiber": "9.8.2",
-    "@types/react": "^19.3.0",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@types/three": "0.187.0",
-    "@vitejs/plugin-react": "6.2.1",
-    "axe-core": "4.14.0",
-    "fflate": "0.8.3",
+    "@vitejs/plugin-react": "6.4.0",
+    "axe-core": "4.14.1",
+    "fflate": "0.8.4",
     "npm": "12.2.0",
     "pixelmatch": "7.2.0",
     "pngjs": "7.0.0",
@@ -43,9 +43,9 @@
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "three": "0.187.0",
-    "three-mesh-bvh": "0.9.18",
-    "typescript": "7.0.2",
+    "three-mesh-bvh": "0.10.1",
+    "typescript": "7.1.2",
     "typescript-6": "npm:typescript@6.0.3",
-    "vite": "8.3.7"
+    "vite": "8.4.6"
   }
 }
