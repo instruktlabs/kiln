@@ -1,6 +1,8 @@
 import * as T from 'three';
+import { bootSamples as joinedSoles } from './rider/feet.js';
 // Use the bottom row of the actual boot, in the authored foot frame.
 export function bootSamples(body, side) {
+  if (body.getObjectByName('soles')?.isSkinnedMesh) return joinedSoles(body, side);
   const sole = body.getObjectByName(side ? 'right_sole' : 'left_sole');
   if (!sole) throw Error('Missing boot sole');
   const g = sole.geometry;

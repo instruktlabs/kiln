@@ -2,14 +2,18 @@ import { Cache, LoadingManager } from 'three';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
-// One transfer per distinct file. The nine detailed oaks use six identical maps.
+import { useLevels } from './oak-view.mjs';
+
+// Each age of the oak shares its maps across all requested meshes.
 export async function loadModels(report) {
   const base = new URL('./web/', import.meta.url);
   const result = await fetch(new URL('sizes.json', base));
   if (!result.ok) throw Error('Could not load the model list.');
   const params = new URLSearchParams(location.search);
+  const levels = useLevels(location.search);
   const items = (await result.json())
     .filter((x) => !/^\d-3\.glb$/.test(x.file))
+    .filter((x) => levels || !/^\d-[12]\.glb$/.test(x.file))
     .filter(
       ({ file }) =>
         file === 'knight-full.glb' ||

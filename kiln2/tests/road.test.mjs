@@ -64,3 +64,13 @@ test('the hosted launch has a canonical page and a noindex hint without changing
   assert.equal(siteLaunch(published), published);
   assert.ok(!local.includes('kilnstudio.tools'));
 });
+
+test('the page can play the complete rig and derive its cape from the mesh', async () => {
+  const { inputs, entry } = await bundleRoad();
+  for (const f of ['rider/playback.js', 'rider/stride.js', 'rider/panels.js', 'stitch.mjs'])
+    assert(
+      inputs.some((p) => p.endsWith(f)),
+      f,
+    );
+  assert(!entry.includes('binding.json'));
+});

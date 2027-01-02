@@ -198,7 +198,7 @@ export async function createTracks(ctx) {
     layout: pipeline.getBindGroupLayout(0),
     entries: resources.map((buffer, binding) => ({ binding, resource: { buffer } })),
   });
-  const boots = body.getObjectByName('left_boot'),
+  const boots = body.getObjectByName('boots') ?? body.getObjectByName('left_boot'),
     stain = uniform(0);
   const leather = new T.MeshStandardNodeMaterial();
   for (const key of [
@@ -225,7 +225,8 @@ export async function createTracks(ctx) {
     .mul(smoothstep(0.39, 0.76, speckle));
   leather.colorNode = mix(materialColor.rgb, vec3(0.14, 0.064, 0.024), staining);
   boots.material = leather;
-  body.getObjectByName('right_boot').material = leather;
+  const right = body.getObjectByName('right_boot');
+  if (right) right.material = leather;
   const soles = [bootSamples(body, 0), bootSamples(body, 1)],
     foot = new T.Vector3();
   let tick = 0;

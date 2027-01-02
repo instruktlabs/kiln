@@ -122,3 +122,55 @@ test('motion kernel compiles from a project-relative path, even from a different
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('the published scene builds the original articulated knight through the checked SDK', async () => {
+  const { roadKnight, authorStages } = await import('../tools/road-knight.mjs');
+  const calls = [];
+  const result = await roadKnight('out', async (name, argv, env) => calls.push({ name, argv, env }));
+  assert.equal(calls.length, authorStages.length);
+  assert.equal(calls.find((s) => s.argv.includes('skin')).env.SHOW, 'bare');
+  assert(calls.some((s) => s.argv.includes('engine/fit.mjs')));
+  assert(calls.some((s) => s.argv.includes('engine/native.mjs') && s.env.KILN_SDK.endsWith('sdk.js')));
+  assert(result.path.endsWith('knight-full.glb'));
+  assert(result.clock.endsWith('clocks.json'));
+});
+
+test('a missing normal-map tangent frame is restored without reindexing a skinned primitive', async () => {
+  const { addMissingTangents } = await import('../tools/rider-tangents.mjs');
+  const { glb, unpack } = await import('../tools/scene-maps.mjs');
+  const attrs = { POSITION: 0, NORMAL: 1, TEXCOORD_0: 2 };
+  const a = [
+    [0, 0, 0, 1, 0, 0, 0, 1, 0],
+    [0, 0, 1, 0, 0, 1, 0, 0, 1],
+    [0, 0, 1, 0, 0, 1],
+    [0, 1, 2],
+  ].map((x) => Buffer.from(Float32Array.from(x).buffer));
+  a[3] = Buffer.from(Uint32Array.from([0, 1, 2]).buffer);
+  const data = Buffer.concat(a);
+  let offset = 0;
+  const source = glb(
+    {
+      buffers: [{ byteLength: data.length }],
+      bufferViews: a.map((b) => {
+        const byteOffset = offset;
+        offset += b.length;
+        return { buffer: 0, byteOffset, byteLength: b.length };
+      }),
+      accessors: a.map((_, i) => ({
+        bufferView: i,
+        type: ['VEC3', 'VEC3', 'VEC2', 'SCALAR'][i],
+        count: 3,
+        componentType: i === 3 ? 5125 : 5126,
+      })),
+      materials: [{ normalTexture: { index: 0 } }],
+      meshes: [{ primitives: [{ indices: 3, material: 0, attributes: attrs }] }],
+    },
+    data,
+  );
+  const result = addMissingTangents(source);
+  const { json, data: bin } = unpack(result);
+  assert.deepEqual(bin.subarray(0, data.length), data);
+  assert.equal(json.meshes[0].primitives[0].attributes.TANGENT, 4);
+  assert.equal(bin.readFloatLE(data.length), 1);
+  assert.deepEqual(addMissingTangents(result), result);
+});

@@ -99,6 +99,8 @@ test('Gate editor builds in the site sandbox, edits all files and invalidates st
 test('the seven editable projects keep separate sources with all their local imports', async () => {
   const { projects } = await import('../tools/editor.mjs');
   const choices = await projects();
+  assert.match(choices.knight.label, /study/i);
+  assert.match(choices.knight.hint, /North Road/);
   assert.deepEqual(Object.keys(choices), ['gate', 'chest', 'pony', 'house', 'knight', 'buggy', 'oak']);
   for (const [name, { files }] of Object.entries(choices)) {
     assert.ok(files[name + '.js']);

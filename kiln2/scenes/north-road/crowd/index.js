@@ -1,12 +1,15 @@
 import * as T from 'three';
+import { impactLoss } from '../buggy/traction.mjs';
 import { billboard, looks, model, outfit } from './draw.js';
 import { fall } from './fall.js';
+import { BODY_VECTORS } from './limbs.js';
 import { physics } from './physics.js';
 
 const url = (n) => new URL(`./crowd/${n}`, import.meta.url);
 const json = async (n) => (await fetch(url(n))).json();
-const MAX = 1056,
-  TOWN = 36;
+
+import { LIMIT, CAPACITY as MAX, spawnRow, TOWN } from './capacity.js';
+
 const fract = (x) => x - Math.floor(x);
 const rand = (i, j) => fract(Math.sin(i * 17.153 + j * 47.31 + 8.881) * 12741.327);
 function traits(i) {
@@ -44,7 +47,7 @@ export async function createCrowd(ctx) {
     queue.writeBuffer(b, 0, data);
     return b;
   }
-  const bodies = new T.StorageBufferAttribute(MAX * 48, 4),
+  const bodies = new T.StorageBufferAttribute(MAX * BODY_VECTORS, 4),
     order = new T.StorageBufferAttribute(MAX * 4, 1, Uint32Array),
     wardrobe = looks(MAX, shades, traits);
   const indirect = new T.IndirectStorageBufferAttribute(24, 1);
@@ -85,8 +88,9 @@ export async function createCrowd(ctx) {
           yaw = side * (i % 4 < 2 ? 1.06 : 2.15);
         }
       } else {
-        x = side * (15.5 + (Math.floor(n / 2) % 24) * 1.38 + rand(i, 3) * 0.33);
-        z = (side > 0 ? 18 : 21) - Math.floor(n / 48) * 1.78 + rand(i, 4) * 0.46;
+        [x, z] = spawnRow(n);
+        x += side * rand(i, 3) * 0.33;
+        z += rand(i, 4) * 0.46;
         yaw = Math.atan2(-x, -z);
       }
     }
@@ -190,7 +194,7 @@ export async function createCrowd(ctx) {
     const { position = new T.Vector3(), blade, hit, buggy = ctx.buggy } = frame;
     const car = buggy?.position ?? new T.Vector3(1000, 0, 1000);
     if (impact) {
-      buggy?.slow?.(Math.min(0.56, 0.062 * impact));
+      buggy?.slow?.(impactLoss(impact));
       impact = 0;
     }
     dt = Math.max(0, Math.min(0.1, dt));
@@ -300,10 +304,10 @@ export async function createCrowd(ctx) {
     update,
     stats,
     setCount(n) {
-      count = Math.max(0, Math.min(1000, Math.floor(n)));
+      count = Math.max(0, Math.min(LIMIT, Math.floor(n)));
     },
     place(id, x, z, yaw = 0) {
-      if (id < 0 || id >= 1000) throw Error('invalid index');
+      if (id < 0 || id >= LIMIT) throw Error('invalid index');
       put(id + TOWN, x, z, yaw);
     },
     placeTown(id, x, z, yaw = 0) {

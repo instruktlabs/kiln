@@ -116,11 +116,16 @@ export async function glb(record: RecordData) {
       s.indices.some((i) => i < 0 || !Number.isInteger(i) || i >= s.positions.length / 3)
     )
       throw Error('An index or normal is missing from this mesh.');
+    for (const [name, values] of Object.entries(s.normalTargets ?? {})) {
+      if (!s.targets?.[name] || values.length !== s.positions.length)
+        throw Error('Missing or incomplete morph normal ' + name);
+    }
     return {
       ...(s.targets
         ? {
-            targets: Object.values(s.targets).map((data) => ({
+            targets: Object.entries(s.targets).map(([name, data]) => ({
               POSITION: attribute(data, 3, 34962, true),
+              ...(s.normalTargets?.[name] ? { NORMAL: attribute(s.normalTargets[name], 3, 34962) } : {}),
             })),
           }
         : {}),
@@ -195,10 +200,10 @@ export async function glb(record: RecordData) {
   for (const n of nodes) if (n.matrix?.every((v, i) => v === (i % 5 === 0 ? 1 : 0))) delete n.matrix;
   const animations = channels.length ? [{ name: 'moves', samplers, channels }] : [];
   for (const clip of [...mechanismClips(record), ...(record.clips ?? [])]) {
-    const input = attribute(clip.times, 1, undefined, true);
+    const input = clip.tracks.length ? attribute(clip.times, 1, undefined, true) : -1;
     const samplers: object[] = [],
       channels: object[] = [];
-    for (const { id, translations, rotations } of clip.tracks) {
+    function animateNode(id: number) {
       const node = nodes[id];
       if (node.matrix) {
         const p = new Vector3(),
@@ -210,6 +215,9 @@ export async function glb(record: RecordData) {
         node.scale = scale.toArray();
         delete node.matrix;
       }
+    }
+    for (const { id, translations, rotations } of clip.tracks) {
+      animateNode(id);
       for (const [path, data, width] of [
         ['translation', translations, 3],
         ['rotation', rotations, 4],
@@ -219,6 +227,39 @@ export async function glb(record: RecordData) {
         channels.push({ sampler, target: { node: id, path } });
       }
     }
+    // A rigid plate, a cloth fold and the underlying skeleton can each
+    // have a different sample rate. Keep their source clocks intact.
+    const sampled = 'samples' in clip ? clip.samples : undefined;
+    const clocks = new Map<string, number>();
+    if (Array.isArray(sampled))
+      for (const { id, path, times, values } of sampled) {
+        const shape = record.things[id]?.shape;
+        const weights = shape === undefined ? 0 : Object.keys(record.shapes[shape].targets ?? {}).length;
+        const width = path === 'rotation' ? 4 : path === 'translation' ? 3 : weights;
+        if (!width || values.length !== times.length * width)
+          throw Error('Invalid ' + path + ' samples for node ' + id);
+        if (
+          !times.length ||
+          times.some(
+            (t: number, i: number) => t < 0 || (i > 0 && Math.fround(t) <= Math.fround(times[i - 1])),
+          )
+        )
+          throw Error('Key times must increase.');
+        animateNode(id);
+        const key = times.join(',');
+        let input = clocks.get(key);
+        if (input === undefined) {
+          input = attribute(times, 1, undefined, true);
+          clocks.set(key, input);
+        }
+        const sampler =
+          samplers.push({
+            input,
+            output: attribute(values, path === 'weights' ? 1 : width),
+            interpolation: 'LINEAR',
+          }) - 1;
+        channels.push({ sampler, target: { node: id, path } });
+      }
     animations.push({ name: clip.name, samplers, channels });
   }
   const images: object[] = [],

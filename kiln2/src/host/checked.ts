@@ -8,7 +8,10 @@ export async function checked(job: Job, execute: (job: Job, timeout: number) => 
   const { issues, value } = await execute(job, job.draft ? 15000 : 90000);
   if (issues.length)
     throw Error(issues.map((i) => [i.file, i.line].join(':') + ' ' + i.message).join('\n'));
-  const record = value as RecordData;
+  return checkRecord(value as RecordData, job);
+}
+
+export async function checkRecord(record: RecordData, job: Pick<Job, 'entry' | 'sizes'>) {
   if (!record?.shapes?.length || !record.things.length)
     throw Error('Return a part with at least one shape.');
   const fit = inspectFit(record);

@@ -40,10 +40,18 @@ export function stitch(indices, vertexCount, nx = 81, ny = 77) {
       for (const id of q) bind(id);
       faces.push(q);
     }
-  for (let i = 0; i < 2 * (nx + ny - 2); i++) {
-    const a = map[indices[cursor]],
-      b = map[indices[cursor + 1]];
-    if (a < 0 || b < 0) throw Error('Unbound hem');
+  // Tangent splits can give a hem vertex a new index. Use the oriented
+  // boundary of the authored grid, preserving the order of its faces.
+  const edge = new Map();
+  for (const face of faces)
+    for (const start of [0, 3])
+      for (let i = 0; i < 3; i++) {
+        const a = face[start + i],
+          b = face[start + ((i + 1) % 3)];
+        if (!edge.delete(b * nx * ny + a)) edge.set(a * nx * ny + b, [b, a]);
+      }
+  if (edge.size !== 2 * (nx + ny - 2)) throw Error('Unbound hem');
+  for (const [a, b] of edge.values()) {
     for (let strip = 0; strip < 3; strip++) for (const id of [a, b, b, a, b, a]) bind(id);
   }
   for (const [i, q] of faces.entries()) {

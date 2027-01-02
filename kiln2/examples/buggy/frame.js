@@ -104,7 +104,6 @@ export function frame({ front, rear }) {
       { bend: 0.05 },
     ),
   );
-  for (const y of [0.62, 0.84]) side.add(tube([pillar.along({ y }), hoop.along({ y })], 0.014, steel));
   side.add(tube([hoop.along({ y: 1.2 }), tail.along({ z: -1.34 })], 0.016, steel));
   for (const [z, rod] of /** @type {const} */ ([
     [1.38, nose],

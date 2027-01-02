@@ -18,6 +18,8 @@ import {
   vec3,
   vec4,
 } from 'three/tsl';
+import { CAPACITY } from './capacity.js';
+import { BODY_VECTORS, drawableLimbs } from './limbs.js';
 
 const colour = (s) => new T.Color(`#${s}`).toArray();
 export function looks(count, shades, traits) {
@@ -59,7 +61,7 @@ export function looks(count, shades, traits) {
 }
 export function outfit({ level, bodies, order, wardrobe, faces, clothes }) {
   const ids = storage(order, 'uint', order.count).toReadOnly();
-  const id = ids.element(instanceIndex.add(uint(level * 1056)));
+  const id = ids.element(instanceIndex.add(uint(level * CAPACITY)));
   const joints = storage(bodies, 'vec4', bodies.count).toReadOnly();
   const looks = storage(wardrobe, 'vec4', wardrobe.count).toReadOnly();
   const take = (j) => looks.element(id.mul(5).add(j));
@@ -99,8 +101,8 @@ export function outfit({ level, bodies, order, wardrobe, faces, clothes }) {
     );
   const mat = new T.MeshStandardNodeMaterial({ roughness: 0.86 });
   mat.positionNode = Fn(() => {
-    const a = id.mul(48).add(uint(skin.x).mul(2)),
-      b = id.mul(48).add(uint(skin.y).mul(2));
+    const a = id.mul(BODY_VECTORS).add(uint(skin.x).mul(2)),
+      b = id.mul(BODY_VECTORS).add(uint(skin.y).mul(2));
     const pa = joints.element(a),
       qa = joints.element(a.add(1)),
       pb = joints.element(b),
@@ -111,15 +113,24 @@ export function outfit({ level, bodies, order, wardrobe, faces, clothes }) {
       .add(attribute('cut', 'vec3').mul(hair.w));
     const first = pa.xyz.add(spin(qa, p.sub(attribute('pivotA', 'vec3'))).mul(pa.w));
     const second = pb.xyz.add(spin(qb, p.sub(attribute('pivotB', 'vec3'))).mul(pb.w));
-    normalLocal.assign(mix(spin(qa, n), spin(qb, n), skin.z).normalize());
+    // Once split, neither side may blend across the released joint.
+    const root = joints.element(id.mul(BODY_VECTORS).add(48)).w;
+    const lower = skin.w.abs().equal(1).or(skin.w.abs().equal(4)).or(skin.w.equal(6));
+    const crossA = skin.x.equal(root).and(skin.y.equal(root.sub(1)));
+    const crossB = skin.y.equal(root).and(skin.x.equal(root.sub(1)));
+    const weight = select(crossA, select(lower, 0, 1), select(crossB, select(lower, 1, 0), skin.z));
+    normalLocal.assign(mix(spin(qa, n), spin(qb, n), weight).normalize());
     const missing = skin.w.abs().equal(1).and(skin.w.equal(leather.w));
-    const place = mix(first, second, skin.z);
+    const place = mix(first, second, weight);
+    const capClosed = skin.w.greaterThan(4).and(skin.x.notEqual(root));
     const hide = skin.w
       .equal(3)
       .and(hair.w.lessThan(0.69))
       .or(skin.w.equal(2).and(hair.w.lessThan(0.014)));
-    const pivot = joints.element(id.mul(48).add(select(skin.w.lessThan(0), uint(10), uint(16)))).xyz;
-    return select(missing, pivot, select(hide, pa.xyz, place));
+    const pivot = joints.element(
+      id.mul(BODY_VECTORS).add(select(skin.w.lessThan(0), uint(10), uint(16))),
+    ).xyz;
+    return select(missing, pivot, select(hide.or(capClosed), pa.xyz, place));
   })();
   const face = texture(faces, map(head.w, 8)),
     coat = texture(clothes, map(wool.w, 4));
@@ -138,8 +149,15 @@ export function outfit({ level, bodies, order, wardrobe, faces, clothes }) {
   return mat;
 }
 export function model({ lod, bind }, data, level) {
-  const geo = new T.BufferGeometry(),
-    read = (name) => new Float32Array(data, ...[lod[level][name][0] * 4, lod[level][name][1]]);
+  const geo = new T.BufferGeometry();
+  const input = Object.fromEntries(
+    Object.entries(lod[level]).map(([name, [offset, length]]) => [
+      name,
+      new Float32Array(data, offset * 4, length),
+    ]),
+  );
+  const ready = drawableLimbs(input);
+  const read = (name) => Float32Array.from(ready[name]);
   const w = read('weights');
   geo.setIndex(Array.from(read('triangles')));
   for (const [k, n, s] of [
@@ -161,11 +179,11 @@ export function model({ lod, bind }, data, level) {
 
 export function billboard({ order, bodies, wardrobe, cards }) {
   const ids = storage(order, 'uint', order.count).toReadOnly();
-  const id = ids.element(instanceIndex.add(uint(3 * 1056)));
+  const id = ids.element(instanceIndex.add(uint(3 * CAPACITY)));
   const joints = storage(bodies, 'vec4', bodies.count).toReadOnly();
   const colours = storage(wardrobe, 'vec4', wardrobe.count).toReadOnly();
-  const origin = joints.element(id.mul(48).add(32)),
-    axis = joints.element(id.mul(48).add(33));
+  const origin = joints.element(id.mul(BODY_VECTORS).add(32)),
+    axis = joints.element(id.mul(BODY_VECTORS).add(33));
   const take = (j) => colours.element(id.mul(5).add(j));
   const mat = new T.MeshBasicNodeMaterial();
   mat.positionNode = origin.xyz

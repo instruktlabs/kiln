@@ -1,3 +1,4 @@
+import { CAPACITY } from './capacity.js';
 export const physics = /*wgsl*/ `
 struct Agent {
   loc:vec4f, // x z heading stride
@@ -16,7 +17,7 @@ struct Data {
   cuts:vec4f,
 }
 struct Joint { p:vec4f, q:vec4f }
-struct Body { joints:array<Joint,16>, prev:array<vec4f,16> }
+struct Body { joints:array<Joint,16>, prev:array<vec4f,16>,socket:vec4f,priorSocket:vec4f }
 @group(0) @binding(0) var<uniform> in_:Data;
 @group(0) @binding(1) var<storage,read_write> people:array<Agent>;
 @group(0) @binding(2) var<storage,read> poses:array<Joint>;
@@ -48,24 +49,61 @@ fn hitPoint(a:vec3f,b:vec3f,p:vec3f)->f32{
 }
 const parents=array<u32,16>(0,0,1,2,1,4,5,1,7,8,0,10,11,0,13,14);
 const radii=array<f32,16>(.139,.155,.081,.102,.075,.062,.046,.075,.062,.046,.093,.071,.057,.093,.071,.057);
-fn sword(id:u32)->bool{
+// A 0 region is a miss. Return the first contact in time, then the
+// nearest capsule at that time. A forearm absent at spawn cannot be struck.
+fn absent(id:u32,j:u32)->bool{
+ return (j==6u&&id%13u!=5u&&id%17u==7u)||(j==9u&&id%13u==5u);
+}
+fn sword(id:u32)->u32{
  let r=in_.swordB.xyz-in_.swordA.xyz;
  let s=in_.endB.xyz-in_.endA.xyz;
  let travel=max(distance(in_.swordA.xyz,in_.endA.xyz),distance(in_.swordB.xyz,in_.endB.xyz));
  let n=clamp(u32(ceil(travel/.035)),1u,96u);
  let h=people[id].fit.x;
- for(var j=0u;j<16u;j++){
-  let p=bodies[id].joints[j].p.xyz;
-  let e=bodies[id].joints[parents[j]].p.xyz;
-  let radius=radii[j]*h+.015;
-  for(var k=0u;k<=n;k++){
-   let t=f32(k)/f32(n);let a=mix(in_.swordA.xyz,in_.endA.xyz,t);let b=a+mix(r,s,t);
-   // Short chains are tested along the bone too, not a sphere around the player.
-   for(var m=0;m<=5;m++){if(hitPoint(a,b,mix(p,e,f32(m)*.2))<=radius){return true;}}
-   if(j==3u && hitPoint(a,b,p+rot(bodies[id].joints[j].q,vec3f(0,.13,.024)*h))<=radius){return true;}
+ for(var k=0u;k<=n;k++){
+  let t=f32(k)/f32(n);let a=mix(in_.swordA.xyz,in_.endA.xyz,t);let b=a+mix(r,s,t);
+  var best=0.;var region=0u;
+  for(var j=0u;j<16u;j++){
+   if(absent(id,j)){continue;}
+   let p=bodies[id].joints[j].p.xyz;
+   let e=bodies[id].joints[parents[j]].p.xyz;
+   let radius=radii[j]*h+.015;
+   var d=hitPoint(a,b,p);
+   for(var m=1;m<=5;m++){d=min(d,hitPoint(a,b,mix(p,e,f32(m)*.2)));}
+   if(j==3u){d=min(d,hitPoint(a,b,p+rot(bodies[id].joints[j].q,vec3f(0,.13,.024)*h)));}
+   if(d<=radius&&(region==0u||d-radius<best)){best=d-radius;region=j+1u;}
+  }
+  if(region!=0u){return region;}
+ }
+ return 0u;
+}
+fn releaseJoint(id:u32,root:u32){
+ if(root!=5u&&root!=8u&&root!=11u&&root!=14u){return;}
+ bodies[id].socket=vec4f(bodies[id].joints[root].p.xyz,f32(root));
+}
+// A sweeping front or rear tyre can catch a lower leg. The higher
+// bodywork can clip an outstretched arm outside its wheel track.
+fn vehicleJoint(id:u32,axis:vec2f,across:vec2f)->u32{
+ let car=in_.car;
+ if(abs(car.w)<7.||bodies[id].joints[0].p.w<=0.){return 0u;}
+ var best=1e4;var joint=0u;
+ for(var j=5u;j<=14u;j+=3u){
+  if(absent(id,j+1u)){continue;}
+  let leg=j>8u;
+  for(var sample=0;sample<=4;sample++){
+   let p=mix(bodies[id].joints[j].p.xyz,bodies[id].joints[j+1u].p.xyz,f32(sample)*.25);
+   let r=p.xz-car.xy;
+   let y=p.y-in_.lastCar.z;
+   let side=abs(dot(r,across));
+   let z=dot(r,axis)*sign(car.w);
+   let near=select(abs(side-.98),abs(side-.83),leg);
+   if(near>select(.14,.225,leg)||y<.01||y>select(1.24,.66,leg)||(!leg&&y<.68)){continue;}
+   if(z< -1.79-abs(car.w)*in_.step.x||z>1.8){continue;}
+   let score=near+abs(z-1.4)*.08;
+   if(score<best){best=score;joint=j;}
   }
  }
- return false;
+ return joint;
 }
 fn zone(p:vec2f,old:vec2f,alive:bool)->vec2f{
  if(alive){
@@ -88,6 +126,7 @@ fn walk(@builtin(global_invocation_id) idx:vec3u){
   people[id]=a;atomicAdd(&counts[23],1u);return;
  }
  if(a.act.y<=0.){return;}
+ bodies[id].socket=vec4f(0.);
  let town=a.fit.w>.5;
  let player=in_.player.xz;
  let gap=distance(x,player);
@@ -102,12 +141,16 @@ fn walk(@builtin(global_invocation_id) idx:vec3u){
  var push=vec2f(0.);
  if(!town){
   if(abs(car.w)>1.4 && abs(v)<1.16 && d>=-1.8-max(0.,car.w*dt)&&d<=1.8+max(0.,-car.w*dt) && abs(in_.lastCar.z-terrain(x))<1.16){
+   releaseJoint(id,vehicleJoint(id,axis,across));
    a.act.y=0.;a.work=vec4f(x,axis*car.w*.71+unit(offset)*1.2);a.act.z=0.;
    atomicAdd(&counts[22],1u);
-  }else if(in_.swordA.w>0.&&a.act.w!=in_.swordA.w&&gap<3.45&&sword(id)){
+  }else if(in_.swordA.w>0.&&a.act.w!=in_.swordA.w&&gap<3.45 ){
+   let region=sword(id);
+   if(region>0u){
    a.act.w=in_.swordA.w;a.act.y-=in_.swordB.w;atomicAdd(&counts[20],1u);
    a.act.z=.63;
-   if(a.act.y<=0.){a.work=vec4f(x,-toward*3.65);a.act.z=0.;atomicAdd(&counts[21],1u);}
+   if(a.act.y<=0.){releaseJoint(id,region-2u);a.work=vec4f(x,-toward*3.65);a.act.z=0.;atomicAdd(&counts[21],1u);}
+   }
   }
   if(a.act.y<=0.){people[id]=a;return;}
  }
@@ -276,7 +319,11 @@ fn cull(@builtin(global_invocation_id) idx:vec3u){
  let i=idx.x;if(i>=u32(in_.step.z)){return;}
  if(people[i].act.y==-2.&&people[i].act.z>1.2){return;}
  let p=bodies[i].joints[0].p;
- for(var j=0;j<6;j++){if(dot(in_.planes[j],vec4f(p.xyz,1.))< -2.){return;}}
+ let detached=u32(bodies[i].socket.w);
+ for(var j=0;j<6;j++){
+  if(dot(in_.planes[j],vec4f(p.xyz,1.))< -2. &&
+     (detached==0u||dot(in_.planes[j],vec4f(bodies[i].joints[detached].p.xyz,1.))< -1.)){return;}
+ }
  let px=in_.eye.w*p.w/max(.1,distance(in_.eye.xyz,p.xyz));
  var level=select(0u,1u,px<in_.cuts.x);
  if(px<in_.cuts.y){level=2u;}
@@ -290,6 +337,6 @@ fn cull(@builtin(global_invocation_id) idx:vec3u){
   bodies[i].prev[1]=vec4f(look.y,0.,-look.x,p.w);
  }
  let k=atomicAdd(&counts[level*5u+1u],1u);
- order[level*1056u+k]=i;
+ order[level*${CAPACITY}u+k]=i;
 }
 `;

@@ -78,6 +78,7 @@ export function touchControls(send, action) {
               ['Exit', 'use'],
               ['Recover', 'KeyF'],
               ['Reverse', 'KeyS'],
+              ['Drift', 'ShiftLeft'],
               ['Brake', 'Space'],
               ['Gas', 'KeyW'],
             ]

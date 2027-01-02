@@ -4,10 +4,10 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { writeEditor } from './editor.mjs';
 import { grove } from './grove.mjs';
-import { knight } from './knight.mjs';
 import { gallery, posters } from './posters.mjs';
 import { makeRoad } from './road.mjs';
 import { town, vehicle } from './road-art.mjs';
+import { roadKnight as knight } from './road-knight.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 export function physics(media, compile = execFileSync) {

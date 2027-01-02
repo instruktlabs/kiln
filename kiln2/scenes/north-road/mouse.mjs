@@ -25,10 +25,10 @@ export function mouseLook(canvas, button, look, strike, clear) {
     button.setAttribute('aria-pressed', String(locked()));
     button.disabled = false;
   };
-  function reset() {
+  function reset(clearHeld = true) {
     drag = null;
     pending = false;
-    clear();
+    if (clearHeld) clear();
     label();
   }
   function failed() {
@@ -45,7 +45,8 @@ export function mouseLook(canvas, button, look, strike, clear) {
     if (locked()) doc.exitPointerLock();
     else request();
   });
-  doc.addEventListener('pointerlockchange', reset);
+  // Acquiring capture does not generate a new keydown for a held W.
+  doc.addEventListener('pointerlockchange', () => reset(!locked()));
   doc.addEventListener('pointerlockerror', failed);
   doc.addEventListener('mousemove', (e) => {
     if (locked() && (e.movementX || e.movementY)) look(e.movementX, e.movementY);
